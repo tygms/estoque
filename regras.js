@@ -106,3 +106,10 @@ export function reduzirDims(w, h, max = 1280) {
 // Texto do carimbo da etiqueta (Etapa 2): código, nunca nome do produto.
 export const carimbo = (linhas, itens) =>
   '!! ' + linhas.map(l => `${l.qtd}x ${itens[l.item_id]?.codigo || l.item_id}`).join(' + ') + ' !!';
+
+// Caixa mista (Alaxe): cada cor recebe o padrão da caixa × nº de caixas; o Victor ajusta na tela (operador 04/12).
+export const distribuirCaixa = (cores, caixas) =>
+  Object.fromEntries(cores.map(c => [c.id, (Number(c.padrao_caixa) || 0) * caixas]));
+
+// Contagem: o Victor faz uma vez (balanço); depois o estoque vem da UpSeller. Admin conta sempre.
+export const podeContar = (perfil, contagens) => perfil === 'admin' || !contagens.some(c => c.quem === 'victor');

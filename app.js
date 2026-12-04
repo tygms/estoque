@@ -1,5 +1,5 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
-import { numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims } from './regras.js?v=202612041404';
+import { distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims } from './regras.js?v=202612041455';
 
 const API = 'https://script.google.com/macros/s/AKfycbx7lL3V6Q-HZq0x0SKEjXfhGTDTtnn78f8CTotzV72eD95AcAV9WBo2lKE6rrjoS-PbUw/exec';
 const app = document.getElementById('app');
@@ -67,7 +67,7 @@ function telaEntrar(msg = '') {
     } catch (e) { telaEntrar(MSG[e.message] || 'Sem conexão. Tente de novo.'); }
   } }, 'Entrar');
   inp.onkeydown = e => { if (e.key === 'Enter') bt.click(); };
-  montar(h('img', { src: 'logo.png?v=202612041404', alt: 'Logo', class: 'logo' }),
+  montar(h('img', { src: 'logo.png?v=202612041455', alt: 'Logo', class: 'logo' }),
     h('div', { class: 'card' }, h('h2', {}, 'Central de Estoque'), inp, msg && h('p', { class: 'erro' }, msg), bt));
 }
 
@@ -160,6 +160,7 @@ function campoComprovante() {
 // Dupla confirmação (operador 04/12): lançamento não pode ser alterado depois; mostra o registro e pede o ok.
 const NAO = new Error('');
 function confirmar(titulo, linhas) {
+  if (admin()) return Promise.resolve(true);  // só o Victor confirma (operador 04/12)
   return new Promise(ok => {
     let decidido = false;
     const fim = v => { if (decidido) return; decidido = true; fechar(); ok(v); };
@@ -184,66 +185,113 @@ function botaoSalvar(texto, acao) {
 
 // ---------- Comprei ----------
 function telaComprei() {
-  const id = novoId('c');
-  let produto = null, item = null, modo = null, outro = false, fileId = null;
+  const base = novoId('c');
+  let produto = null, item = null, emb = null, outro = false, fileId = null;
   const comp = campoComprovante();
   const caixa = h('div');
   const produtos = [...new Set(fisicos().map(i => i.produto))];
+  const variantes = p => fisicos().filter(i => i.produto === p);
+  // Caixa mista (Alaxe): a caixa vem com várias cores; escolhe "como veio" antes e lança uma linha por cor.
+  const mista = p => variantes(p).length > 1 && variantes(p).some(i => i.padrao_caixa !== '' && i.padrao_caixa != null);
+  const embsDe = i => [...(i.embalagens || []), { nome: 'Avulso', un: 1 }];
   const desenhar = () => {
     const filhos = [h('h2', {}, '1. Produto'),
       h('div', { class: 'opcoes' }, produtos.map(p => h('button', { class: p === produto && !outro ? 'on' : 'sec',
-        onclick: () => { produto = p; outro = false; const vs = fisicos().filter(i => i.produto === p); item = vs.length === 1 ? vs[0] : null; modo = null; desenhar(); } }, p)),
-        h('button', { class: outro ? 'on' : 'sec', onclick: () => { outro = true; produto = null; item = null; modo = 'avulso'; desenhar(); } }, 'Outro'))];
+        onclick: () => { produto = p; outro = false; const vs = variantes(p); item = vs.length === 1 ? vs[0] : null; emb = null; desenhar(); } }, p)),
+        h('button', { class: outro ? 'on' : 'sec', onclick: () => { outro = true; produto = null; item = null; emb = { nome: 'Avulso', un: 1 }; desenhar(); } }, 'Outro'))];
     if (outro) filhos.push(h('label', {}, 'Nome do produto'), h('input', { type: 'text', id: 'outro_nome', maxlength: '80' }));
-    if (produto) {
-      const vs = fisicos().filter(i => i.produto === produto);
-      if (vs.length > 1) filhos.push(h('h2', {}, '2. Variante'), h('div', { class: 'opcoes' }, vs.map(v => h('button', { class: v === item ? 'on' : 'sec',
-        onclick: () => { item = v; modo = null; desenhar(); } }, v.variante || v.produto))));
-    }
-    if (item) {
-      const cx = Number(item.un_caixa) || 0;
-      if (!modo) modo = cx ? 'caixa' : 'avulso';
-      filhos.push(h('h2', {}, 'Como veio'), h('div', { class: 'opcoes' },
-        cx ? h('button', { class: modo === 'caixa' ? 'on' : 'sec', onclick: () => { modo = 'caixa'; desenhar(); } }, `Caixa (${cx})`) : null,
-        h('button', { class: modo === 'avulso' ? 'on' : 'sec', onclick: () => { modo = 'avulso'; desenhar(); } }, 'Avulso')));
-    }
-    if (item || outro) {
-      const cx = item ? Number(item.un_caixa) || 0 : 0;
-      const qtd = h('input', { type: 'tel', inputmode: 'numeric', id: 'qtd', value: modo === 'caixa' ? '1' : '' });
-      const preco = h('input', { type: 'text', inputmode: 'decimal', id: 'preco', value: item && item.custo_atual ? String(item.custo_atual).replace('.', ',') : '' });
-      const prev = h('div', { class: 'prev' });
-      const atualizar = () => {
-        const q = inteiro(qtd.value), p = numero(preco.value);
-        const un = q > 0 ? q * (modo === 'caixa' ? cx : 1) : 0;
-        if (!item || !un || !p) { prev.textContent = un ? `${un} unidades` : ''; prev.hidden = !un; return; }
-        const b = bonifCompra(item, un, p, dados.cfg); prev.hidden = false;
-        prev.textContent = `${un} unidades · ${reais(un * p)} · bonificação ${reais(b.total)} (${reais(b.un)} por unidade)`;
-      };
-      qtd.oninput = preco.oninput = atualizar;
-      const [bt, msg] = botaoSalvar('Salvar compra', async () => {
-        const q = inteiro(qtd.value), p = numero(preco.value);
-        const nome = outro ? (document.getElementById('outro_nome').value || '').trim() : '';
-        if (outro && !nome) throw new Error('escreva o nome do produto');
-        if (!(q > 0)) throw new Error('quantidade');
-        if (!p) throw new Error('preço por unidade');
-        const un = q * (modo === 'caixa' ? cx : 1);
-        const b = item ? bonifCompra(item, un, p, dados.cfg) : null;
-        if (!(await confirmar('Lançar compra', [['Produto', item ? nomeItem(item) : `Outro: ${nome}`],
-          ['Quantidade', modo === 'caixa' ? `${q} caixa(s) = ${un} un` : `${un} un`], ['Preço por unidade', reais(p)], ['Total', reais(un * p)],
-          ['Bonificação', b ? reais(b.total) : 'depois que o item for ligado'], ['Comprovante', comp.arquivo() ? comp.arquivo().name : 'sem comprovante']]))) throw NAO;
-        if (!fileId && comp.arquivo()) { const a = await lerComprovante(comp.arquivo()); fileId = (await post('arquivo', a)).file_id; }
-        const antes = bonifMes(dados.compras, mesAgora()).total;
-        const r = await post('compra', { id, item_id: item ? item.id : '', outro_nome: nome, qtd: q * (modo === 'caixa' ? cx : 1), preco: p, file_id: fileId || '' });
-        await carregar(); voltarInicio();
-        const depois = bonifMes(dados.compras, mesAgora()).total;
-        subir(antes, depois, r.bonif ? r.bonif.total : 0);
-      });
-      filhos.push(h('label', {}, modo === 'caixa' ? `Quantas caixas (de ${cx})` : 'Quantas unidades'), qtd,
-        h('label', {}, 'Preço por unidade (R$)'), preco, prev, comp.el, bt, msg);
-      setTimeout(atualizar, 0);
+    if (produto && mista(produto)) {
+      const vs = variantes(produto), e0 = embsDe(vs[0]);
+      filhos.push(h('h2', {}, '2. Como veio'), h('div', { class: 'opcoes' }, e0.map(e => h('button', { class: emb && emb.nome === e.nome ? 'on' : 'sec',
+        onclick: () => { emb = e; desenhar(); } }, e.un > 1 ? `${e.nome} (${e.un})` : e.nome))));
+      if (emb) desenharMista(filhos, vs);
+    } else {
+      if (produto && variantes(produto).length > 1) filhos.push(h('h2', {}, '2. Variante'), h('div', { class: 'opcoes' }, variantes(produto).map(v =>
+        h('button', { class: v === item ? 'on' : 'sec', onclick: () => { item = v; emb = null; desenhar(); } }, v.variante || v.produto))));
+      if (item) {
+        const es = embsDe(item);
+        if (!emb) emb = es[es.length > 1 ? es.length - 2 : 0];  // padrão: a maior caixa; só avulso quando não tem caixa
+        if (es.length > 1) filhos.push(h('h2', {}, 'Como veio'), h('div', { class: 'opcoes' }, es.map(e => h('button', { class: emb.nome === e.nome ? 'on' : 'sec',
+          onclick: () => { emb = e; desenhar(); } }, e.un > 1 ? `${e.nome} (${e.un})` : e.nome))));
+      }
+      if (item || outro) desenharSimples(filhos);
     }
     caixa.replaceChildren(...filhos);
   };
+
+  const fimCompra = async (antes, ganho) => { await carregar(); voltarInicio(); subir(antes, bonifMes(dados.compras, mesAgora()).total, ganho); };
+  const enviarArquivo = async () => { if (!fileId && comp.arquivo()) { const a = await lerComprovante(comp.arquivo()); fileId = (await post('arquivo', a)).file_id; } };
+
+  function desenharSimples(filhos) {
+    const avulso = emb.un === 1;
+    const sug = item && item.sugerido ? String(item.sugerido) : '';
+    const qtd = h('input', { type: 'tel', inputmode: 'numeric', id: 'qtd', value: avulso ? sug : '1' });
+    const preco = h('input', { type: 'text', inputmode: 'decimal', id: 'preco', value: item && item.custo_atual ? String(item.custo_atual).replace('.', ',') : '' });
+    const prev = h('div', { class: 'prev' });
+    const atualizar = () => {
+      const q = inteiro(qtd.value), p = numero(preco.value), un = q > 0 ? q * emb.un : 0;
+      if (!item || !un || !p) { prev.textContent = un ? `${un} unidades` : ''; prev.hidden = !un; return; }
+      const b = bonifCompra(item, un, p, dados.cfg); prev.hidden = false;
+      prev.textContent = `${un} unidades · ${reais(un * p)} · bonificação ${reais(b.total)} (${reais(b.un)} por unidade)`;
+    };
+    qtd.oninput = preco.oninput = atualizar;
+    const [bt, msg] = botaoSalvar('Salvar compra', async () => {
+      const q = inteiro(qtd.value), p = numero(preco.value);
+      const nome = outro ? (document.getElementById('outro_nome').value || '').trim() : '';
+      if (outro && !nome) throw new Error('escreva o nome do produto');
+      if (!(q > 0)) throw new Error('quantidade');
+      if (!p) throw new Error('preço por unidade');
+      const un = q * emb.un, b = item ? bonifCompra(item, un, p, dados.cfg) : null;
+      if (!(await confirmar('Lançar compra', [['Produto', item ? nomeItem(item) : `Outro: ${nome}`],
+        ['Quantidade', avulso ? `${un} un` : `${q} × ${emb.nome} = ${un} un`], ['Preço por unidade', reais(p)], ['Total', reais(un * p)],
+        ['Bonificação', b ? reais(b.total) : 'depois que o item for ligado'], ['Comprovante', comp.arquivo() ? comp.arquivo().name : 'sem comprovante']]))) throw NAO;
+      await enviarArquivo();
+      const antes = bonifMes(dados.compras, mesAgora()).total;
+      const r = await post('compra', { id: base, item_id: item ? item.id : '', outro_nome: nome, qtd: un, preco: p, file_id: fileId || '' });
+      await fimCompra(antes, r.bonif ? r.bonif.total : 0);
+    });
+    filhos.push(h('label', {}, avulso ? 'Quantas unidades' : `Quantas (${emb.nome.toLowerCase()} de ${emb.un})`), qtd,
+      h('label', {}, 'Preço por unidade (R$)'), preco, prev, comp.el, bt, msg);
+    setTimeout(atualizar, 0);
+  }
+
+  function desenharMista(filhos, vs) {
+    const avulso = emb.un === 1;
+    const caixas = h('input', { type: 'tel', inputmode: 'numeric', value: '1' });
+    const campos = {};
+    const linhas = h('div', { class: 'card' });
+    const total = h('div', { class: 'prev' });
+    const preco = h('input', { type: 'text', inputmode: 'decimal', value: vs[0].custo_atual ? String(vs[0].custo_atual).replace('.', ',') : '' });
+    const somar = () => { const t = Object.values(campos).reduce((a, i) => a + (inteiro(i.value) || 0), 0), p = numero(preco.value);
+      total.textContent = `Total: ${t} unidades` + (p ? ` · ${reais(t * p)}` : '') + (!avulso ? ` (caixa: ${(inteiro(caixas.value) || 0) * emb.un})` : ''); };
+    const preencher = () => { const d = distribuirCaixa(vs, inteiro(caixas.value) || 0); for (const v of vs) campos[v.id].value = avulso ? '' : String(d[v.id] || ''); somar(); };
+    for (const v of vs) { const inp = h('input', { type: 'tel', inputmode: 'numeric', oninput: somar }); campos[v.id] = inp;
+      linhas.append(h('div', { class: 'linha' }, h('span', {}, v.variante), inp)); }
+    caixas.oninput = preencher; preco.oninput = somar;
+    const [bt, msg] = botaoSalvar('Salvar compra', async () => {
+      const p = numero(preco.value); if (!p) throw new Error('preço por unidade');
+      const ls = vs.map(v => ({ v, q: campos[v.id].value.trim() === '' ? 0 : inteiro(campos[v.id].value) }));
+      if (ls.some(l => l.q === null)) throw new Error('use só números inteiros');
+      const usar = ls.filter(l => l.q > 0); if (!usar.length) throw new Error('quantidade por cor');
+      const t = usar.reduce((a, l) => a + l.q, 0), bt2 = usar.reduce((a, l) => a + bonifCompra(l.v, l.q, p, dados.cfg).total, 0);
+      if (!(await confirmar('Lançar compra', [['Produto', produto], ['Como veio', avulso ? 'Avulso' : `${inteiro(caixas.value)} × ${emb.nome} (${emb.un})`],
+        ...usar.map(l => [l.v.variante, `${l.q} un`]), ['Preço por unidade', reais(p)], ['Total', `${t} un · ${reais(t * p)}`], ['Bonificação', reais(bt2)],
+        ['Comprovante', comp.arquivo() ? comp.arquivo().name : 'sem comprovante']]))) throw NAO;
+      await enviarArquivo();
+      const antes = bonifMes(dados.compras, mesAgora()).total;
+      let ganho = 0;
+      for (const l of usar) {  // uma linha por cor; ids fixos: reenvio não duplica
+        const r = await post('compra', { id: `${base}-${l.v.id.replace(/[^a-z0-9]/gi, '')}`, item_id: l.v.id, qtd: l.q, preco: p, file_id: fileId || '' });
+        ganho += r.bonif ? r.bonif.total : 0;
+      }
+      await fimCompra(antes, ganho);
+    });
+    if (!avulso) filhos.push(h('label', {}, `Quantas caixas (de ${emb.un})`), caixas);
+    filhos.push(h('label', {}, avulso ? 'Quantas de cada cor' : 'Quantas vieram de cada cor (ajuste se vier diferente)'), linhas,
+      h('label', {}, 'Preço por unidade (R$)'), preco, total, comp.el, bt, msg);
+    setTimeout(preencher, 0);
+  }
+
   desenhar();
   montar(h('h2', {}, '🛒 Comprei'), caixa, h('button', { class: 'sec enviar', onclick: voltarInicio }, 'Voltar'));
 }
@@ -274,6 +322,13 @@ function telaCusto() {
 
 // ---------- Contar ----------
 function telaContar() {
+  if (!podeContar(perfil, dados.contagens)) {
+    const feita = dados.contagens.filter(c => c.quem === 'victor').reduce((a, c) => (c.em > a ? c.em : a), '');
+    montar(h('h2', {}, '📋 Contar estoque'), h('div', { class: 'card' }, h('b', {}, `Contagem já feita em ${quando(feita)}.`),
+      h('p', { class: 'sub' }, 'A partir dela o estoque é atualizado sozinho pelos pedidos da UpSeller. Para corrigir algo, fale com o administrador.')),
+      h('button', { class: 'sec enviar', onclick: voltarInicio }, 'Voltar'));
+    return;
+  }
   const id = novoId('n');
   const campos = {};
   const grupos = {};
@@ -289,6 +344,8 @@ function telaContar() {
     await carregar(); voltarInicio(); plim();
   });
   montar(h('h2', {}, '📋 Contar estoque'),
+    !admin() && h('div', { class: 'card', style: 'border:2px solid var(--verm)' }, h('b', { class: 'neg' }, '⚠️ Você só pode fazer esta contagem UMA VEZ.'),
+      h('p', { class: 'sub' }, 'Conte tudo com calma antes de salvar. Depois dela, o estoque é atualizado sozinho pelos pedidos da UpSeller.')),
     h('p', { class: 'sub' }, 'Escreva quantas unidades tem de cada um. Deixe em branco o que não contou; 0 = acabou.'),
     Object.entries(grupos).map(([p, its]) => h('div', { class: 'card' }, h('b', {}, p),
       its.map(i => { const inp = h('input', { type: 'tel', inputmode: 'numeric' }); campos[i.id] = inp;
@@ -308,6 +365,9 @@ function telaEstoque() {
     Object.entries(grupos).map(([p, its]) => h('div', { class: 'card' }, h('b', {}, p),
       its.map(i => h('div', { class: 'linha' }, h('span', {}, i.variante || p), contado.has(i.id) || s[i.id]
         ? h('b', { class: s[i.id] <= 0 ? 'neg' : '' }, String(s[i.id])) : h('span', { class: 'sub' }, 'não contado'))))),
+    admin() && h('h2', {}, 'Contagens lançadas'),
+    admin() && Object.values(dados.contagens.reduce((a, c) => { (a[c.id] ||= { id: c.id, em: c.em, quem: c.quem, n: 0 }).n++; return a; }, {}))
+      .sort((a, b) => (a.em < b.em ? 1 : -1)).map(c => h('div', { class: 'linha' }, h('span', {}, `${quando(c.em)} · ${c.quem} · ${c.n} itens`), botaoExcluir('contagens', c.id, telaEstoque))),
     h('button', { class: 'sec enviar', onclick: voltarInicio }, 'Voltar'));
 }
 
@@ -325,6 +385,18 @@ function telaPendencias() {
     h('button', { class: 'sec enviar', onclick: voltarInicio }, 'Voltar'));
 }
 
+// Excluir lançamento: só admin (operador 04/12).
+function botaoExcluir(aba, id, depois) {
+  if (!admin()) return null;
+  return h('button', { class: 'sec', onclick: async e => {
+    const b = e.currentTarget;
+    if (b.dataset.certo !== 'sim') { b.dataset.certo = 'sim'; b.textContent = 'Toque de novo para excluir'; return; }
+    b.disabled = true; b.textContent = 'Excluindo…';
+    try { await post('excluir', { aba, id }); await carregar(); depois(); }
+    catch (err) { b.disabled = false; b.textContent = 'Excluir'; b.dataset.certo = ''; abrirModal(h('p', { class: 'erro' }, err.message === 'mes_fechado' ? 'Mês já fechado: não dá para excluir.' : String(err.message))); }
+  } }, 'Excluir');
+}
+
 // ---------- Compras lançadas (admin): a marca do preço alterado fica na própria compra ----------
 function telaCompras(mes = mesAgora()) {
   const its = porId();
@@ -338,7 +410,8 @@ function telaCompras(mes = mesAgora()) {
       h('div', { class: 'sub' }, `${quando(c.em)} · ${c.quem} · ${c.qtd} un × ${reais(c.preco)} = ${reais(c.qtd * c.preco)}`),
       h('div', { class: 'sub' }, `Bonificação ${reais(c.bonif_total)} (${c.mes_bonif ? nomeMes(c.mes_bonif) : ''})` +
         (c.preco_alterado === 'sim' && its[c.item_id] ? ` · base atual ${reais(its[c.item_id].custo_atual)}` : '')),
-      c.file_id && h('button', { class: 'sec', onclick: () => verComprovante(c.file_id) }, 'ver comprovante')))
+      h('div', { class: 'opcoes' }, c.file_id && h('button', { class: 'sec', onclick: () => verComprovante(c.file_id) }, 'ver comprovante'),
+        botaoExcluir('compras', c.id, () => telaCompras(mes)))))
       : h('p', { class: 'sub' }, 'Nenhuma compra no mês.'),
     h('button', { class: 'sec enviar', onclick: voltarInicio }, 'Voltar'));
 }
@@ -368,30 +441,36 @@ function telaAjuste() {
   montar(h('h2', {}, '➕➖ Ajuste de estoque'), h('p', { class: 'sub' }, 'Entrada ou saída fora de compra e de pedido (defeito, troca, brinde, perda).'),
     h('label', {}, 'Item'), sel, h('label', {}, 'Entrou ou saiu'), tipo, h('label', {}, 'Quantidade'), qtd, h('label', {}, 'Motivo'), motivo, bt, msg,
     ultimos.length && h('h2', {}, 'Últimos ajustes'),
-    ultimos.map(a => h('div', { class: 'linha' }, h('span', {}, `${quando(a.em)} · ${nomeItem(its[a.item_id])} · ${a.motivo}`), h('b', {}, `${Number(a.qtd) > 0 ? '+' : ''}${a.qtd}`))),
+    ultimos.map(a => h('div', { class: 'linha' }, h('span', {}, `${quando(a.em)} · ${nomeItem(its[a.item_id])} · ${a.motivo}`),
+      h('span', {}, h('b', {}, `${Number(a.qtd) > 0 ? '+' : ''}${a.qtd} `), botaoExcluir('ajustes', a.id, telaAjuste)))),
     h('button', { class: 'sec enviar', onclick: voltarInicio }, 'Voltar'));
 }
 
 // ---------- Base (admin) ----------
 function editarItem(it) {
-  const novo = !it; it = it || { id: '', produto: '', variante: '', codigo: '', un_caixa: '', custo_base: '', custo_atual: '', kit: [], ativo: true };
+  const novo = !it; it = it || { id: '', produto: '', variante: '', codigo: '', embalagens: [], padrao_caixa: '', sugerido: '', custo_base: '', custo_atual: '', kit: [], ativo: true };
   const f = {};
   const campo = (k, rot, attrs = {}) => { f[k] = h('input', { type: 'text', value: String(it[k] ?? '').replace(/^(\d+)\.(\d+)$/, '$1,$2'), ...attrs }); return [h('label', {}, rot), f[k]]; };
   const ativo = h('input', { type: 'checkbox' }); ativo.checked = it.ativo !== false;
   const kit = h('input', { type: 'text', value: (it.kit || []).map(k => `${k.qtd}x${k.item_id}`).join('+'), placeholder: 'ex.: 2xp4' });
+  const embs = h('input', { type: 'text', value: (it.embalagens || []).map(e => `${e.nome}:${e.un}`).join('|'), placeholder: 'Caixa:100' });
   const [bt, msg] = botaoSalvar('Salvar item', async () => {
     const id = (f.id.value || '').trim().toLowerCase();
     if (!/^[a-z0-9_-]{1,40}$/.test(id)) throw new Error('id: só letras minúsculas, números, _ e -');
     const k = kit.value.replace(/\s/g, '') ? kit.value.replace(/\s/g, '').split('+').map(p => { const m = p.match(/^(\d+)x([a-z0-9_-]+)$/);
       if (!m) throw new Error('kit no formato 2xp4'); return { item_id: m[2], qtd: Number(m[1]) }; }) : [];
     const n = x => x.trim() === '' ? null : numero(x);
+    const e = embs.value.trim() ? embs.value.split('|').map(p => { const m = p.trim().match(/^(.+):(\d+)$/);
+      if (!m) throw new Error('como vem: Nome:quantidade, separados por |'); return { nome: m[1].trim(), un: Number(m[2]) }; }) : [];
     await post('item', { item: { id, produto: f.produto.value.trim(), variante: f.variante.value.trim(), codigo: f.codigo.value.trim(),
-      un_caixa: n(f.un_caixa.value), custo_base: n(f.custo_base.value), custo_atual: n(f.custo_atual.value), kit: k, ativo: ativo.checked } });
+      embalagens: e, padrao_caixa: f.padrao_caixa.value.trim() === '' ? null : inteiro(f.padrao_caixa.value), sugerido: n(f.sugerido.value),
+      custo_base: n(f.custo_base.value), custo_atual: n(f.custo_atual.value), kit: k, ativo: ativo.checked } });
     fechar(); await carregar(); telaBase();
   });
   const fechar = abrirModal(h('b', {}, novo ? 'Novo item' : nomeItem(it)),
     campo('id', 'Id (não muda depois)', novo ? {} : { readonly: true }), campo('produto', 'Produto'), campo('variante', 'Variante'),
-    campo('codigo', 'Código da etiqueta (ex.: ALX_P)'), campo('un_caixa', 'Unidades por caixa', { inputmode: 'numeric' }),
+    campo('codigo', 'Código da etiqueta (ex.: TY_ALX_P)'), h('label', {}, 'Como vem (ex.: Meia caixa:50|Caixa:100; avulso sempre existe)'), embs,
+    campo('padrao_caixa', 'Quantas desta cor vêm na caixa mista (Alaxe)', { inputmode: 'numeric' }), campo('sugerido', 'Quantidade sugerida no avulso', { inputmode: 'numeric' }),
     campo('custo_base', 'Custo base (R$, trava da bonificação)', { inputmode: 'decimal' }), campo('custo_atual', 'Custo atual (R$, vem preenchido na compra)', { inputmode: 'decimal' }),
     h('label', {}, 'Kit (montado por nós)'), kit, h('label', {}, ativo, ' Ativo'), bt, msg);
 }
@@ -481,7 +560,7 @@ function telaFinanceiro(mes = mesAgora()) {
     Object.keys(porCat).length ? Object.entries(porCat).map(([cat, ls]) => h('div', { class: 'card' },
       h('div', { class: 'linha' }, h('b', {}, cat), h('b', {}, reais(ls.reduce((a, c) => a + Number(c.valor), 0)))),
       ls.map(c => h('div', { class: 'linha' }, h('span', {}, `${quando(c.em)} · ${c.motivo || ''} `, h('span', { class: 'sub' }, c.quem)),
-        h('span', {}, reais(c.valor), ' ', link(c))))))
+        h('span', {}, reais(c.valor), ' ', link(c), ' ', botaoExcluir('custos', c.id, () => telaFinanceiro(mes)))))))
       : h('p', { class: 'sub' }, 'Nenhum custo no mês.'),
     h('h2', {}, 'Compras por produto'),
     Object.keys(porProd).length ? h('div', { class: 'card' }, Object.entries(porProd).map(([p, v]) => h('div', { class: 'linha' }, h('span', {}, `${p} · ${v.qtd} un`), h('b', {}, reais(v.valor)))))
