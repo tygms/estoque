@@ -1,0 +1,108 @@
+// Regras puras da Central de Estoque (testadas em regras.test.mjs). Sem DOM, sem rede.
+const r2 = (x) => Math.round(x * 100) / 100;
+const r4 = (x) => Math.round(x * 10000) / 10000;
+
+// "35,5" | "R$ 1.234,50" | "1.5" → número > 0; senão null.
+export function numero(txt) {
+  if (txt === null || txt === undefined) return null;
+  let s = String(txt).replace(/R\$|\s/g, '');
+  if (!s) return null;
+  if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+  else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, '');  // "1.500" = mil e quinhentos (revisão I-2)
+  if (!/^\d+(\.\d+)?$/.test(s)) return null;
+  const n = Number(s);
+  return n > 0 ? n : null;
+}
+
+export const mesDe = (isoLocal) => String(isoLocal).slice(0, 7);
+
+// Contagem: só número inteiro; "1.000" = mil (revisão M-1). Outra coisa → null.
+export function inteiro(txt) {
+  const s = String(txt ?? '').trim().replace(/^(\d{1,3})((\.\d{3})+)$/, (m) => m.replace(/\./g, ''));
+  return /^\d+$/.test(s) ? Number(s) : null;
+}
+
+export const mesSeguinte = (m) => { let a = Number(m.slice(0, 4)), n = Number(m.slice(5, 7)) + 1; if (n > 12) { n = 1; a++; } return `${a}-${String(n).padStart(2, '0')}`; };
+
+// Mês da bonificação: o da data; se já fechado, o seguinte ainda aberto (revisão I-4).
+export function mesBonif(isoLocal, fechados) {
+  let m = mesDe(isoLocal);
+  while (fechados.includes(m)) m = mesSeguinte(m);
+  return m;
+}
+
+// Data/hora local de São Paulo ("AAAA-MM-DDTHH:MM") a partir de ms UTC.
+export function agoraSP(ms = Date.now()) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(ms)).map(x => [x.type, x.value]));
+  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:${p.second}.${String(((ms % 1000) + 1000) % 1000).padStart(3, '0')}`;
+}
+
+export function bonifUnit(item, preco, cfg) {
+  const cb = Number(item?.custo_base) || 0;
+  if (!cb) return { base: 0, extra: 0, un: 0 };
+  const base = r4(cb * cfg.pct_base);
+  const extra = r4(cfg.pct_extra * Math.max(0, cb - preco));
+  return { base, extra, un: r4(base + extra) };
+}
+
+export function bonifCompra(item, qtd, preco, cfg) {
+  const u = bonifUnit(item, preco, cfg);
+  return { ...u, total: r2(u.un * qtd) };
+}
+
+// Saldo por item: última contagem (ou 0) + compras e ajustes com data depois dela.
+export function saldos(itens, contagens, compras, ajustes) {
+  const ult = {};
+  for (const c of contagens) if (!ult[c.item_id] || c.em > ult[c.item_id].em) ult[c.item_id] = c;
+  const s = {};
+  for (const it of itens) s[it.id] = ult[it.id] ? Number(ult[it.id].qtd) : 0;
+  for (const m of [...compras, ...ajustes]) {
+    if (!m.item_id || !(m.item_id in s)) continue;
+    const c = ult[m.item_id];
+    if (c && m.em <= c.em) continue;
+    s[m.item_id] += Number(m.qtd);
+  }
+  return s;
+}
+
+export function bonifMes(compras, mes) {
+  const linhas = compras.filter(c => c.mes_bonif === mes);
+  const total = r2(linhas.reduce((a, c) => a + Number(c.bonif_total || 0), 0));
+  return { total, metade: r2(total / 2), linhas };
+}
+
+// Sobra de estoque no fechamento sai da bonificação: das compras do mês mais recentes para trás.
+export function fechamento(compras, mes, saldoFinal) {
+  const doMes = compras.filter(c => c.mes_bonif === mes && c.item_id);
+  const passa = [];
+  let tirar = 0;
+  const porItem = {};
+  for (const c of doMes) (porItem[c.item_id] ||= []).push(c);
+  for (const [item, lista] of Object.entries(porItem)) {
+    const comprado = lista.reduce((a, c) => a + Number(c.qtd), 0);
+    let falta = Math.min(Math.max(0, Number(saldoFinal[item]) || 0), comprado);
+    for (const c of [...lista].sort((a, b) => (a.em < b.em ? 1 : -1))) {
+      if (falta <= 0) break;
+      const q = Math.min(falta, Number(c.qtd));
+      passa.push({ id: c.id, qtd: q });
+      tirar += q * Number(c.bonif_un);
+      falta -= q;
+    }
+  }
+  const total = doMes.reduce((a, c) => a + Number(c.bonif_total || 0), 0);
+  return { pagar: r2(total - tirar), passa };
+}
+
+const DURACAO = { victor: 12 * 3600e3, admin: 30 * 86400e3 };
+export const sessaoValida = (perfil, desdeMs, agoraMs) => !!DURACAO[perfil] && agoraMs - desdeMs <= DURACAO[perfil];
+
+export function reduzirDims(w, h, max = 1280) {
+  const k = Math.min(1, max / Math.max(w, h));
+  return { w: Math.round(w * k), h: Math.round(h * k) };
+}
+
+// Texto do carimbo da etiqueta (Etapa 2): código, nunca nome do produto.
+export const carimbo = (linhas, itens) =>
+  '!! ' + linhas.map(l => `${l.qtd}x ${itens[l.item_id]?.codigo || l.item_id}`).join(' + ') + ' !!';

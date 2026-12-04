@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Estoque</title>
+<style>
+:root{--bg:#f6f6f4;--card:#fff;--txt:#161616;--sub:#5b5b5b;--linha:#e2e2de;--verm:#c62828;--verde:#1b7a3d;--amarelo:#a86b00;--azul:#1f5fbf;--ouro:#f2b705}
+[hidden]{display:none!important}*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--txt);font-size:16px}
+header{position:sticky;top:0;background:var(--txt);color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;z-index:5}
+.marca{display:flex;align-items:center;gap:8px}.marca img{width:30px;height:30px;object-fit:contain}
+main{padding:12px 16px 80px;max-width:640px;margin:0 auto}
+button{font:inherit;border:0;border-radius:10px;padding:12px 14px;background:var(--azul);color:#fff}
+button.sec{background:#e9e9e5;color:var(--txt)}button:disabled{opacity:.5}button.on{background:var(--txt);color:#fff}
+.card{background:var(--card);border:1px solid var(--linha);border-radius:12px;padding:12px;margin:10px 0}
+.logo{display:block;width:140px;height:140px;object-fit:contain;margin:28px auto 4px}
+h2{font-size:17px;margin:18px 0 6px}.sub{color:var(--sub);font-size:14px}.erro{color:var(--verm);font-weight:600;margin:8px 0}.ok{color:var(--verde);font-weight:600}
+.grande{display:grid;gap:10px;margin-top:10px}.grande button{padding:20px 14px;font-size:19px;font-weight:700;text-align:left}
+.opcoes{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0}.opcoes button{padding:12px 14px}
+input[type=text],input[type=tel],input[type=number],textarea,select{width:100%;font:inherit;padding:10px;border:1px solid var(--linha);border-radius:8px;background:#fff}
+label{display:block;margin:10px 0 4px;font-weight:600}
+.enviar{width:100%;margin-top:14px;font-weight:700;padding:16px}
+.cifrao{background:linear-gradient(135deg,#1b7a3d,#0f5a2b);color:#fff;border-radius:14px;padding:14px 16px;display:flex;align-items:center;gap:12px}
+.cifrao .ic{font-size:34px}.cifrao .v{font-size:28px;font-weight:800}.cifrao .sub{color:#d8f0e0}
+.cifrao.sobe{animation:sobe 1.2s ease-out}@keyframes sobe{20%{transform:scale(1.06);box-shadow:0 0 0 6px rgba(242,183,5,.6)}100%{transform:scale(1)}}
+.voa{position:fixed;left:50%;top:40%;transform:translate(-50%,0);font-size:30px;font-weight:800;color:var(--verde);z-index:60;animation:voa 1.4s ease-out forwards;pointer-events:none}
+@keyframes voa{0%{opacity:0;transform:translate(-50%,20px) scale(.8)}20%{opacity:1}100%{opacity:0;transform:translate(-50%,-140px) scale(1.2)}}
+.linha{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--linha)}
+.linha:first-child{border-top:0}.linha input{width:90px;text-align:right}
+.neg{color:var(--verm);font-weight:700}.tag{font-size:12px;font-weight:700;padding:3px 8px;border-radius:999px;background:#fff2d6;color:var(--amarelo)}
+.voltar{background:transparent;color:#fff;font-size:15px;padding:4px 8px}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.6);display:flex;align-items:flex-end;z-index:40}.modal .card{width:100%;max-height:88vh;overflow:auto;margin:0;border-radius:16px 16px 0 0}
+.prev{background:#e2f4e8;color:var(--verde);border-radius:10px;padding:10px;margin-top:10px;font-weight:600}
+</style></head>
+<body><header><span class="marca"><img src="logo.png?v=202612041404" alt=""><b>Estoque</b></span><span id="status" class="sub" style="color:#ccc"></span><button id="sair" class="voltar" hidden>Sair</button></header>
+<main id="app"></main>
+<script type="module" src="app.js?v=202612041404"></script>
+</body></html>
