@@ -127,3 +127,9 @@ export function baldes(movimentos) {
 
 // Compra a prazo ainda não paga (débito com o fornecedor).
 export const aPagar = (compras) => compras.filter(c => c.prazo && !c.pago_em);
+
+// Pedido a partir da ref do movimento do Renato (uid "plataforma:pedido"), para o admin ligar o item certo (04/12).
+export function pedidoDaRef(ref) {
+  const s = String(ref || '');
+  return s.includes(':') ? s.slice(s.lastIndexOf(':') + 1) : s;
+}
