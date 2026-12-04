@@ -40,7 +40,7 @@ export function agoraSP(ms = Date.now()) {
 }
 
 export function bonifUnit(item, preco, cfg) {
-  const cb = Number(item?.custo_base) || 0;
+  const cb = Number(item?.custo_base) || preco;  // sem custo base: a primeira compra vira o custo base (operador 04/12)
   if (!cb) return { base: 0, extra: 0, un: 0 };
   const base = r4(cb * cfg.pct_base);
   const extra = r4(cfg.pct_extra * Math.max(0, cb - preco));
@@ -113,3 +113,16 @@ export const distribuirCaixa = (cores, caixas) =>
 
 // Contagem: o Victor faz uma vez (balanço); depois o estoque vem da UpSeller. Admin conta sempre.
 export const podeContar = (perfil, contagens) => perfil === 'admin' || !contagens.some(c => c.quem === 'victor');
+
+// Saldos laterais por item (operador 04/12): retorno de devoluções, incompletos (falta caixa/cabo) e troca com fornecedor.
+export function baldes(movimentos) {
+  const r = {};
+  for (const m of movimentos) {
+    if (!['retorno', 'incompleto', 'troca'].includes(m.saldo)) continue;
+    (r[m.item_id] ||= { retorno: 0, incompleto: 0, troca: 0 })[m.saldo] += Number(m.qtd);
+  }
+  return r;
+}
+
+// Compra a prazo ainda não paga (débito com o fornecedor).
+export const aPagar = (compras) => compras.filter(c => c.prazo && !c.pago_em);
