@@ -114,12 +114,13 @@ export const distribuirCaixa = (cores, caixas) =>
 // Contagem: o Victor faz uma vez (balanço); depois o estoque vem da UpSeller. Admin conta sempre.
 export const podeContar = (perfil, contagens) => perfil === 'admin' || !contagens.some(c => c.quem === 'victor');
 
-// Saldos laterais por item (operador 04/12): retorno de devoluções, incompletos (falta caixa/cabo) e troca com fornecedor.
+// Saldos laterais por item (operador 04/12): retorno de devoluções, incompletos (falta caixa/cabo), troca com fornecedor
+// e negado (o fornecedor recusou: inativo, tenta outro fornecedor).
 export function baldes(movimentos) {
   const r = {};
   for (const m of movimentos) {
-    if (!['retorno', 'incompleto', 'troca'].includes(m.saldo)) continue;
-    (r[m.item_id] ||= { retorno: 0, incompleto: 0, troca: 0 })[m.saldo] += Number(m.qtd);
+    if (!['retorno', 'incompleto', 'troca', 'negado'].includes(m.saldo)) continue;
+    (r[m.item_id] ||= { retorno: 0, incompleto: 0, troca: 0, negado: 0 })[m.saldo] += Number(m.qtd);
   }
   return r;
 }

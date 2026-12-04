@@ -1,5 +1,5 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
-import { baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims } from './regras.js?v=202612041537';
+import { baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims } from './regras.js?v=202612041600';
 
 const API = 'https://script.google.com/macros/s/AKfycbx7lL3V6Q-HZq0x0SKEjXfhGTDTtnn78f8CTotzV72eD95AcAV9WBo2lKE6rrjoS-PbUw/exec';
 const app = document.getElementById('app');
@@ -67,7 +67,7 @@ function telaEntrar(msg = '') {
     } catch (e) { telaEntrar(MSG[e.message] || 'Sem conexão. Tente de novo.'); }
   } }, 'Entrar');
   inp.onkeydown = e => { if (e.key === 'Enter') bt.click(); };
-  montar(h('img', { src: 'logo.png?v=202612041537', alt: 'Logo', class: 'logo' }),
+  montar(h('img', { src: 'logo.png?v=202612041600', alt: 'Logo', class: 'logo' }),
     h('div', { class: 'card' }, h('h2', {}, 'Central de Estoque'), inp, msg && h('p', { class: 'erro' }, msg), bt));
 }
 
@@ -158,15 +158,11 @@ const paraBase64 = blob => new Promise((ok, erro) => { const r = new FileReader(
   r.onload = () => ok(String(r.result).split(',')[1]); r.onerror = erro; r.readAsDataURL(blob); });
 function campoComprovante(comPrazo = false) {
   const inp = h('input', { type: 'file', accept: 'image/*,application/pdf' });
-  const amanha = new Date(Date.now() + 86400e3).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
-  const venc = h('input', { type: 'date', value: amanha });
   const chk = h('input', { type: 'checkbox' });
-  const blocoVenc = h('div', { hidden: true }, h('label', {}, 'Vence em'), venc);
-  chk.onchange = () => { blocoVenc.hidden = !chk.checked; };
-  // A prazo (operador 04/12): vira débito com o fornecedor; o comprovante do pagamento é anexado depois.
-  const prazo = comPrazo ? h('div', {}, h('label', { class: 'chk' }, chk, ' A prazo (pagar depois)'), blocoVenc) : null;
+  // A prazo (operador 04/12, sem vencimento): vira débito com o fornecedor; quando pagar, anexa o comprovante na compra.
+  const prazo = comPrazo ? h('label', { class: 'chk' }, chk, ' A prazo (pagar depois)') : null;
   return { el: h('div', {}, h('label', {}, 'Comprovante (foto ou PDF)'), inp, prazo), arquivo: () => inp.files[0] || null,
-    prazo: () => (comPrazo && chk.checked ? venc.value : '') };
+    prazo: () => (comPrazo && chk.checked ? 'sim' : '') };
 }
 
 // Dupla confirmação (operador 04/12): lançamento não pode ser alterado depois; mostra o registro e pede o ok.
@@ -256,7 +252,7 @@ function telaComprei() {
       const un = q * emb.un, b = item ? bonifCompra(item, un, p, dados.cfg) : null;
       if (!(await confirmar('Lançar compra', [['Produto', item ? nomeItem(item) : `Outro: ${nome}`],
         ['Quantidade', avulso ? `${un} un` : `${q} × ${emb.nome} = ${un} un`], ['Preço por unidade', reais(p)], ['Total', reais(un * p)],
-        ['Bonificação', b ? reais(b.total) : 'depois que o item for ligado'], ['Comprovante', comp.prazo() ? `A PRAZO, vence ${comp.prazo().split('-').reverse().join('/')}` : (comp.arquivo() ? comp.arquivo().name : 'sem comprovante')]]))) throw NAO;
+        ['Bonificação', b ? reais(b.total) : 'depois que o item for ligado'], ['Comprovante', comp.prazo() ? 'A PRAZO (anexar o pagamento depois)' : (comp.arquivo() ? comp.arquivo().name : 'sem comprovante')]]))) throw NAO;
       await enviarArquivo();
       const antes = bonifMes(dados.compras, mesAgora()).total;
       const r = await post('compra', { id: base, item_id: item ? item.id : '', outro_nome: nome, qtd: un, preco: p, file_id: fileId || '', prazo: comp.prazo() });
@@ -304,7 +300,7 @@ function telaComprei() {
       const bt2 = usar.reduce((a, l) => a + bonifCompra(l.v, l.q, l.p, dados.cfg).total, 0);
       if (!(await confirmar('Lançar compra', [['Produto', produto], ['Como veio', avulso ? 'Avulso' : `${inteiro(caixas.value)} × ${emb.nome} (${emb.un})`],
         ...usar.map(l => [l.v.variante + (l.sufixo ? ' (avulsa)' : ''), `${l.q} un × ${reais(l.p)}`]), ['Total', `${t} un · ${reais(valor)}`], ['Bonificação', reais(bt2)],
-        ['Comprovante', comp.prazo() ? `A PRAZO, vence ${comp.prazo().split('-').reverse().join('/')}` : (comp.arquivo() ? comp.arquivo().name : 'sem comprovante')]]))) throw NAO;
+        ['Comprovante', comp.prazo() ? 'A PRAZO (anexar o pagamento depois)' : (comp.arquivo() ? comp.arquivo().name : 'sem comprovante')]]))) throw NAO;
       await enviarArquivo();
       const antes = bonifMes(dados.compras, mesAgora()).total;
       let ganho = 0;
@@ -388,6 +384,7 @@ function telaEstoque() {
   const contado = new Set(dados.contagens.map(c => c.item_id));
   const bl = baldes(dados.movimentos || []);
   const faltas = id => (dados.movimentos || []).filter(m => m.item_id === id && m.saldo === 'incompleto' && Number(m.qtd) > 0).map(m => `${m.qtd}: ${m.motivo.replace(/^falta: /, '')}`).join(' · ');
+  const tentativas = id => [...new Set((dados.movimentos || []).filter(m => m.item_id === id && m.saldo === 'negado' && Number(m.qtd) > 0).map(m => m.motivo))].join(' · ');
   // Admin usa unidades do retorno/incompletos no saldo normal (dia perto de zero / muito negativo).
   const usar = (i, k) => {
     const id = novoId('u'), qtd = h('input', { type: 'tel', inputmode: 'numeric' }), mot = h('input', { type: 'text', maxlength: '150' });
@@ -404,10 +401,12 @@ function telaEstoque() {
     Object.entries(grupos).map(([p, its]) => h('div', { class: 'card' }, h('b', {}, p),
       its.map(i => [h('div', { class: 'linha' }, h('span', {}, i.variante || p), contado.has(i.id) || s[i.id]
         ? h('b', { class: s[i.id] <= 0 ? 'neg' : '' }, String(s[i.id])) : h('span', { class: 'sub' }, 'não contado')),
-        ...[['retorno', '↩️ Retorno de devoluções'], ['incompleto', '🧩 Incompletos (falta algo)'], ['troca', '🔁 Troca com fornecedor (travado)']]
+        ...[['retorno', '↩️ Retorno de devoluções'], ['incompleto', '🧩 Incompletos (falta algo)'], ['troca', '🔁 Troca com fornecedor (travado)'],
+            ['negado', '⛔ Negado pelo fornecedor (inativo)']]
           .filter(([k]) => (bl[i.id] || {})[k]).map(([k, txt]) => h('div', { class: 'linha', style: 'padding-left:14px' },
-            h('span', { class: 'sub' }, txt, k === 'incompleto' ? h('div', { class: 'sub' }, faltas(i.id)) : null),
-            h('span', {}, h('b', {}, String(bl[i.id][k]) + ' '), admin() && k !== 'troca' ? h('button', { class: 'sec', onclick: () => usar(i, k) }, 'Usar') : null)))]))),
+            h('span', { class: 'sub' }, txt, k === 'incompleto' ? h('div', { class: 'sub' }, faltas(i.id)) : null,
+              k === 'negado' ? h('div', { class: 'sub' }, tentativas(i.id)) : null),
+            h('span', {}, h('b', {}, String(bl[i.id][k]) + ' '), admin() && ['retorno', 'incompleto'].includes(k) ? h('button', { class: 'sec', onclick: () => usar(i, k) }, 'Usar') : null)))]))),
     admin() && h('h2', {}, 'Contagens lançadas'),
     admin() && Object.values(dados.contagens.reduce((a, c) => { (a[c.id] ||= { id: c.id, em: c.em, quem: c.quem, n: 0 }).n++; return a; }, {}))
       .sort((a, b) => (a.em < b.em ? 1 : -1)).map(c => h('div', { class: 'linha' }, h('span', {}, `${quando(c.em)} · ${c.quem} · ${c.n} itens`), botaoExcluir('contagens', c.id, telaEstoque))),
@@ -421,7 +420,7 @@ function resolverTroca(t) {
   const valor = h('input', { type: 'text', inputmode: 'decimal' }), obs = h('input', { type: 'text', maxlength: '200' });
   const linhas = t.linhas.map(l => ({ l, qtd: h('input', { type: 'tel', inputmode: 'numeric', value: String(l.qtd) }),
     estado: h('select', {}, h('option', { value: 'completa' }, 'Completa (volta ao retorno)'), h('option', { value: 'incompleta' }, 'Faltando algo'),
-      h('option', { value: 'descartar' }, 'Fornecedor negou: descartar')), falta: h('input', { type: 'text', placeholder: 'O que falta (ex.: sem caixa, sem cabo)' }) }));
+      h('option', { value: 'negado' }, 'Fornecedor negou (volta como inativo)')), falta: h('input', { type: 'text', placeholder: 'O que falta (ex.: sem caixa, sem cabo)' }) }));
   const corpo = h('div');
   const pintar = () => corpo.replaceChildren(...[
     h('div', { class: 'opcoes' }, [['credito', 'Crédito'], ['abatimento', 'Abatimento de dívida'], ['mercadoria', 'Mercadoria devolvida']].map(([k, txt]) =>
@@ -437,12 +436,12 @@ function resolverTroca(t) {
       if (ls.some(x => x.estado === 'incompleta' && !x.falta)) throw new Error('escreva o que falta');
     } else if (!numero(valor.value)) throw new Error('valor');
     const v = tipo === 'mercadoria' ? 0 : numero(valor.value);
-    if (!(await confirmar('Resolver troca', [['Fornecedor', t.fornecedor], ['Resolução', { credito: 'Crédito', abatimento: 'Abatimento de dívida', mercadoria: 'Mercadoria devolvida' }[tipo]],
-      ...(tipo === 'mercadoria' ? ls.map(x => [nomeItem(its[x.item_id]), `${x.qtd} un · ${x.estado === 'completa' ? 'completa' : x.estado === 'descartar' ? 'descartar' : 'falta: ' + x.falta}`]) : [['Valor', reais(v)]])]))) throw NAO;
+    if (!(await confirmar('Resolver troca', [['Código', t.codigo || '—'], ['Fornecedor', t.fornecedor], ['Resolução', { credito: 'Crédito', abatimento: 'Abatimento de dívida', mercadoria: 'Mercadoria devolvida' }[tipo]],
+      ...(tipo === 'mercadoria' ? ls.map(x => [nomeItem(its[x.item_id]), `${x.qtd} un · ${x.estado === 'completa' ? 'completa' : x.estado === 'negado' ? 'negado (inativo)' : 'falta: ' + x.falta}`]) : [['Valor', reais(v)]])]))) throw NAO;
     await post('resolver_troca', { troca_id: t.id, tipo, valor: v, linhas: ls, obs: obs.value.trim() });
     fechar(); await carregar(); telaPendencias();
   });
-  const fechar = abrirModal(h('b', {}, `Troca enviada a ${t.fornecedor || 'fornecedor'} em ${quando(t.em)}`),
+  const fechar = abrirModal(h('b', {}, `${t.codigo ? t.codigo + ' · ' : ''}Troca enviada a ${t.fornecedor || 'fornecedor'} em ${quando(t.em)}`),
     h('div', { class: 'sub' }, t.linhas.map(l => `${l.qtd}× ${nomeItem(its[l.item_id])}`).join(' · ')), h('h2', {}, 'Como o fornecedor resolveu?'), corpo);
   pintar();
 }
@@ -455,14 +454,14 @@ function telaPendencias() {
   const pagar = aPagar(dados.compras);
   montar(h('h2', {}, '⚠️ Pendências'),
     h('h2', {}, `Trocas com fornecedor (${trocas.length})`),
-    trocas.length ? trocas.map(t => h('div', { class: 'card' }, h('b', {}, t.fornecedor || 'Fornecedor'), h('div', { class: 'sub' }, `Enviado pelo Renato em ${quando(t.em)}`),
+    trocas.length ? trocas.map(t => h('div', { class: 'card' }, h('b', {}, `${t.codigo ? t.codigo + ' · ' : ''}${t.fornecedor || 'Fornecedor'}`), h('div', { class: 'sub' }, `Enviado pelo Renato em ${quando(t.em)}`),
       h('div', {}, t.linhas.map(l => `${l.qtd}× ${nomeItem(its[l.item_id])}`).join(' · ')), h('button', { class: 'enviar', onclick: () => resolverTroca(t) }, 'Resolver')))
       : h('p', { class: 'sub' }, 'Nenhuma.'),
     admin() && h('h2', {}, `A pagar: compras a prazo (${pagar.length})`),
     admin() && pagar.map(c => { const comp = campoComprovante(); const [bt, msg] = botaoSalvar('Anexar pagamento', async () => {
         if (!comp.arquivo()) throw new Error('escolha o comprovante do pagamento');
         const f = (await post('arquivo', await lerComprovante(comp.arquivo()))).file_id; await post('pagar', { compra_id: c.id, file_id: f }); await carregar(); telaPendencias(); });
-      return h('div', { class: 'card' }, h('span', { class: 'tag' }, `A PRAZO · vence ${c.prazo.split('-').reverse().join('/')}`),
+      return h('div', { class: 'card' }, h('span', { class: 'tag' }, 'A PRAZO · a pagar'),
         h('div', {}, h('b', {}, c.item_id ? nomeItem(its[c.item_id]) : `Outro: ${c.outro_nome}`)),
         h('div', { class: 'sub' }, `${quando(c.em)} · ${c.qtd} un × ${reais(c.preco)} = ${reais(c.qtd * c.preco)}`), comp.el, bt, msg); }),
     admin() && (dados.movimentos || []).some(m => !m.item_id) && h('h2', {}, 'Devoluções do Renato sem item (escolha a variante)'),
@@ -499,7 +498,7 @@ function telaCompras(mes = mesAgora()) {
     h('select', { onchange: e => telaCompras(e.target.value) }, meses.map(m => { const o = h('option', { value: m }, nomeMes(m)); if (m === mes) o.selected = true; return o; })),
     ls.length ? ls.map(c => h('div', { class: 'card' },
       c.preco_alterado === 'sim' && h('span', { class: 'tag' }, 'Victor alterou o preço de compra'),
-      c.prazo && h('span', { class: 'tag' }, c.pago_em ? `A prazo · pago em ${quando(c.pago_em)}` : `A PRAZO · vence ${c.prazo.split('-').reverse().join('/')}`),
+      c.prazo && h('span', { class: 'tag' }, c.pago_em ? `A prazo · pago em ${quando(c.pago_em)}` : 'A PRAZO · a pagar'),
       h('div', {}, h('b', {}, c.item_id ? nomeItem(its[c.item_id]) : `Outro: ${c.outro_nome}`)),
       h('div', { class: 'sub' }, `${quando(c.em)} · ${c.quem} · ${c.qtd} un × ${reais(c.preco)} = ${reais(c.qtd * c.preco)}`),
       h('div', { class: 'sub' }, `Bonificação ${reais(c.bonif_total)} (${c.mes_bonif ? nomeMes(c.mes_bonif) : ''})` +
@@ -665,7 +664,15 @@ function telaFinanceiro(mes = mesAgora()) {
 }
 
 // ---------- início ----------
-(async () => {
+// Falha de rede ao abrir não tira a pessoa da sessão (operador 04/12: "saiu a senha" durante a publicação).
+async function abrir() {
   if (!senha) return telaEntrar();
-  try { await carregar(); telaInicio(); } catch (e) { telaEntrar(MSG[e.message] || ''); }
-})();
+  try { await carregar(); telaInicio(); }
+  catch (e) {
+    if (MSG[e.message]) return telaEntrar(MSG[e.message]);
+    status.textContent = '';
+    montar(h('img', { src: 'logo.png?v=202612041600', alt: 'Logo', class: 'logo' }),
+      h('div', { class: 'card' }, h('p', { class: 'erro' }, 'Sem conexão com o servidor.'), h('button', { class: 'enviar', onclick: abrir }, 'Tentar de novo')));
+  }
+}
+abrir();
