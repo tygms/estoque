@@ -1,5 +1,5 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
-import { baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar } from './regras.js?v=202612050510';
+import { baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar } from './regras.js?v=202612050530';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbx7lL3V6Q-HZq0x0SKEjXfhGTDTtnn78f8CTotzV72eD95AcAV9WBo2lKE6rrjoS-PbUw/exec';
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: backend/teste/servidor.mjs (Code.gs no simulador)
@@ -74,7 +74,7 @@ function telaEntrar(msg = '') {
     } catch (e) { telaEntrar(MSG[e.message] || 'Sem conexão. Tente de novo.'); }
   } }, 'Entrar');
   inp.onkeydown = e => { if (e.key === 'Enter') bt.click(); };
-  montar(h('img', { src: 'logo.png?v=202612050510', alt: 'Logo', class: 'logo' }),
+  montar(h('img', { src: 'logo.png?v=202612050530', alt: 'Logo', class: 'logo' }),
     h('div', { class: 'card' }, h('h2', {}, 'Entrar'), h('p', { class: 'sub' }, 'Estoque e Devoluções: a sua senha abre a sua área.'), inp, msg && h('p', { class: 'erro' }, msg), bt));
 }
 
@@ -237,10 +237,13 @@ function botaoSalvar(texto, acao) {
 }
 
 // ---------- Comprei (operador 05/12: volta ao formato de antes, uma compra por vez; sem pedido, fornecedor nem trava) ----------
-function telaComprei() {
+// Compra com vários produtos no mesmo pagamento (operador 05/12): o 1º produto define a prazo/parcelado e o comprovante;
+// depois "Compra em andamento" junta os produtos (mesmo grupo) e aceita mais comprovantes. Sem fornecedor, código nem trava.
+function telaComprei(compra = null) {
   const base = novoId('c');
   let produto = null, item = null, emb = null, outro = false, fileId = null;
-  const comp = campoComprovante(true, true);
+  const comp = compra ? { el: null, arquivo: () => null, prazo: () => compra.prazo, parcelas: () => compra.parcelas, conferir: () => {} }
+    : campoComprovante(true, true);
   const caixa = h('div');
   const produtos = [...new Set(fisicos().map(i => i.produto))];
   const variantes = p => fisicos().filter(i => i.produto === p);
@@ -269,13 +272,18 @@ function telaComprei() {
       }
       if (item || outro) desenharSimples(filhos);
     }
-    caixa.replaceChildren(...filhos);
+    caixa.replaceChildren(...filhos.flat().filter(x => x != null && x !== false));
   };
 
-  const fimCompra = async (antes, ganho) => { await carregar(); voltarInicio(); subir(antes, bonifMes(dados.compras, mesAgora()).total, ganho); };
+  const grupo = compra ? compra.grupo : base;
+  const fimCompra = async (antes, ganho) => {
+    await carregar();
+    const c = compra || { grupo, prazo: comp.prazo(), parcelas: comp.parcelas() || '' };
+    telaCompraAtual(c); subir(antes, bonifMes(dados.compras, mesAgora()).total, ganho);
+  };
   // Parcelado no cartão e a prazo ficam na própria compra (operador 05/12); as cores da mesma compra levam o mesmo grupo.
-  const extra = () => ({ file_id: fileId || '', prazo: comp.prazo(), parcelas: comp.parcelas() || '', grupo: base });
-  const pagamento = () => comp.prazo() ? 'A PRAZO (anexar o pagamento depois)' : (comp.arquivo() ? comp.arquivo().name : 'sem comprovante');
+  const extra = () => ({ file_id: fileId || (compra && compra.file_id) || '', prazo: comp.prazo(), parcelas: comp.parcelas() || '', grupo });
+  const pagamento = () => comp.prazo() ? 'A PRAZO (anexar o pagamento depois)' : compra ? 'o da compra' : (comp.arquivo() ? comp.arquivo().name : 'sem comprovante');
   const enviarArquivo = async () => { if (!fileId && comp.arquivo()) { const a = await lerComprovante(comp.arquivo()); fileId = (await post('arquivo', a)).file_id; } };
 
   function desenharSimples(filhos) {
@@ -370,7 +378,33 @@ function telaComprei() {
   }
 
   desenhar();
-  montar(h('h2', {}, '🛒 Comprei'), caixa, h('button', { class: 'sec enviar', onclick: voltarInicio }, 'Voltar'));
+  montar(h('h2', {}, compra ? '🛒 Outro produto nesta compra' : '🛒 Comprei'), caixa,
+    h('button', { class: 'sec enviar', onclick: () => compra ? telaCompraAtual(compra) : voltarInicio() }, compra ? 'Voltar à compra' : 'Voltar'));
+}
+
+function telaCompraAtual(compra) {
+  const its = porId();
+  const ls = dados.compras.filter(c => (c.grupo || c.id) === compra.grupo);
+  const total = ls.reduce((a, c) => a + Number(c.qtd) * Number(c.preco), 0), un = ls.reduce((a, c) => a + Number(c.qtd), 0);
+  const comps = [...new Set(ls.flatMap(c => [c.file_id, ...(c.comprovantes || [])]).filter(Boolean))];
+  compra.file_id = comps[0] || '';
+  const comp = campoComprovante();
+  const [anexar, msgA] = botaoSalvar('Anexar este comprovante', async () => {
+    if (!comp.arquivo()) throw new Error('cole ou escolha o comprovante');
+    const f = (await post('arquivo', await lerComprovante(comp.arquivo()))).file_id;
+    await post('compra_comprovante', { grupo: compra.grupo, file_id: f }); await carregar(); telaCompraAtual(compra); plim();
+  });
+  montar(h('h2', {}, '🛒 Compra em andamento'),
+    h('div', {}, compra.prazo === 'sim' && h('span', { class: 'tag' }, 'A PRAZO · a pagar'), ' ', Number(compra.parcelas) > 1 && h('span', { class: 'tag' }, `${compra.parcelas}x no cartão`)),
+    h('div', { class: 'card' }, ls.map(c => h('div', { class: 'linha' },
+        h('span', {}, c.item_id ? nomeItem(its[c.item_id]) : `Outro: ${c.outro_nome}`, h('div', { class: 'sub' }, `${c.qtd} un × ${reais(c.preco)} · bonificação ${reais(c.bonif_total)}`)),
+        h('b', {}, reais(Number(c.qtd) * Number(c.preco))))),
+      h('div', { class: 'linha' }, h('b', {}, `Total: ${un} un`), h('b', {}, reais(total)))),
+    h('button', { class: 'enviar', onclick: () => telaComprei(compra) }, '+ Adicionar outro produto nesta compra'),
+    h('h2', {}, `Comprovantes (${comps.length})`),
+    admin() && comps.map((f, i) => h('button', { class: 'sec', onclick: () => verComprovante(f) }, `ver ${i + 1}`)),
+    compra.prazo === 'sim' ? h('p', { class: 'sub' }, 'A prazo: o comprovante do pagamento entra depois, em Pendências.') : [comp.el, anexar, msgA],
+    h('button', { class: 'sec enviar', onclick: voltarInicio }, 'Concluir compra'));
 }
 
 // ---------- Custo ----------
@@ -561,7 +595,8 @@ function telaCompras(mes = mesAgora()) {
       h('div', { class: 'sub' }, `${quando(c.em)} · ${c.quem} · ${c.qtd} un × ${reais(c.preco)} = ${reais(c.qtd * c.preco)}`),
       h('div', { class: 'sub' }, `Bonificação ${reais(c.bonif_total)} (${c.mes_bonif ? nomeMes(c.mes_bonif) : ''})` +
         (c.preco_alterado === 'sim' && its[c.item_id] ? ` · base atual ${reais(its[c.item_id].custo_atual)}` : '')),
-      h('div', { class: 'opcoes' }, c.file_id && h('button', { class: 'sec', onclick: () => verComprovante(c.file_id) }, 'ver comprovante'),
+      h('div', { class: 'opcoes' }, [...new Set([c.file_id, ...(c.comprovantes || [])].filter(Boolean))].map((f, i, t) =>
+          h('button', { class: 'sec', onclick: () => verComprovante(f) }, t.length > 1 ? `ver comprovante ${i + 1}` : 'ver comprovante')),
         botaoExcluir('compras', c.id, () => telaCompras(mes)))))
       : h('p', { class: 'sub' }, 'Nenhuma compra no mês.'),
     h('button', { class: 'sec enviar', onclick: voltarInicio }, 'Voltar'));
@@ -733,7 +768,7 @@ async function abrir() {
   catch (e) {
     if (MSG[e.message]) return telaEntrar(MSG[e.message]);
     status.textContent = '';
-    montar(h('img', { src: 'logo.png?v=202612050510', alt: 'Logo', class: 'logo' }),
+    montar(h('img', { src: 'logo.png?v=202612050530', alt: 'Logo', class: 'logo' }),
       h('div', { class: 'card' }, h('p', { class: 'erro' }, 'Sem conexão com o servidor.'), h('button', { class: 'enviar', onclick: abrir }, 'Tentar de novo')));
   }
 }
