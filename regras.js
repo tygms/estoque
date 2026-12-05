@@ -138,3 +138,41 @@ export function pedidoDaRef(ref) {
 // Login único (junção 05/12): mesmo lugar, cada um na sua área.
 export const AREAS = { admin: ['estoque', 'devolucoes'], victor: ['estoque'], renato: ['devolucoes'] };
 export const destinoDoPerfil = perfil => (AREAS[perfil] || []).includes('estoque') ? null : AREAS[perfil] ? 'devolucoes/' : null;
+
+// ---------- Pedido de compra (spec 04/12 19h/20h) ----------
+const somaMes = (m, k) => { let a = Number(m.slice(0, 4)), n = Number(m.slice(5, 7)) - 1 + k; a += Math.floor(n / 12); n = ((n % 12) + 12) % 12 + 1; return `${a}-${String(n).padStart(2, '0')}`; };
+// Parcelado no cartão: 1/n em cada mês a partir do mês da compra; a última parcela fecha a conta.
+export function parcelaDoMes(valor, parcelas, mesInicio, mes) {
+  const n = Math.max(1, parseInt(parcelas, 10) || 1), v = Number(valor) || 0;
+  for (let k = 0; k < n; k++) if (somaMes(mesInicio, k) === mes) {
+    const c = Math.round(v * 100), p = Math.floor(c / n);  // em centavos (revisão 05/12)
+    return (k < n - 1 ? p : c - p * (n - 1)) / 100;
+  }
+  return 0;
+}
+// Trava (operador 04/12 20h): comprovante anexado E "Finalizar pedido". A prazo: trava ao finalizar (o pagamento vem depois).
+export const pedidoTravado = p => !!p.finalizado_em && ((p.comprovantes || []).length > 0 || p.prazo === 'sim');
+export function resumoPedido(pedido, compras, itens) {
+  const linhas = compras.filter(c => c.pedido_id === pedido.id).map(c => {
+    const it = itens[c.item_id];
+    return { id: c.id, nome: it ? `${it.produto}${it.variante ? ' · ' + it.variante : ''}` : `Outro: ${c.outro_nome || ''}`,
+      qtd: Number(c.qtd), preco: Number(c.preco), valor: r2(Number(c.qtd) * Number(c.preco)), bonif: r2(Number(c.bonif_total || 0)) };
+  });
+  const soma = k => r2(linhas.reduce((a, l) => a + l[k], 0));
+  return { linhas, unidades: linhas.reduce((a, l) => a + l.qtd, 0), valor: soma('valor'), bonif: soma('bonif') };
+}
+// Só pedido finalizado e com produto (revisão 05/12: pedido abandonado não vira pendência eterna).
+export const pedidosAPagar = (pedidos, compras = []) => pedidos.filter(p => p.prazo === 'sim' && !p.pago_em && p.finalizado_em
+  && compras.some(c => c.pedido_id === p.id));
+export const comprasSemPedido = compras => compras.filter(c => !c.pedido_id);
+// Quanto sai no mês (Financeiro): compra/custo parcelado entra 1/n por mês; o resto no mês em que foi lançado.
+export function valorNoMes(pedidos, compras, custos, mes) {
+  const ped = Object.fromEntries(pedidos.map(p => [p.id, p]));
+  let c = 0;
+  for (const x of compras) {
+    const p = ped[x.pedido_id], v = Number(x.qtd) * Number(x.preco);
+    c += p ? parcelaDoMes(v, p.parcelas, mesDe(p.em), mes) : (mesDe(x.em) === mes ? v : 0);
+  }
+  const k = custos.reduce((a, x) => a + parcelaDoMes(Number(x.valor), x.parcelas, mesDe(x.em), mes), 0);
+  return { compras: r2(c), custos: r2(k) };
+}
