@@ -150,29 +150,16 @@ export function parcelaDoMes(valor, parcelas, mesInicio, mes) {
   }
   return 0;
 }
-// Trava (operador 04/12 20h): comprovante anexado E "Finalizar pedido". A prazo: trava ao finalizar (o pagamento vem depois).
-export const pedidoTravado = p => !!p.finalizado_em && ((p.comprovantes || []).length > 0 || p.prazo === 'sim');
-export function resumoPedido(pedido, compras, itens) {
-  const linhas = compras.filter(c => c.pedido_id === pedido.id).map(c => {
-    const it = itens[c.item_id];
-    return { id: c.id, nome: it ? `${it.produto}${it.variante ? ' · ' + it.variante : ''}` : `Outro: ${c.outro_nome || ''}`,
-      qtd: Number(c.qtd), preco: Number(c.preco), valor: r2(Number(c.qtd) * Number(c.preco)), bonif: r2(Number(c.bonif_total || 0)) };
-  });
-  const soma = k => r2(linhas.reduce((a, l) => a + l[k], 0));
-  return { linhas, unidades: linhas.reduce((a, l) => a + l.qtd, 0), valor: soma('valor'), bonif: soma('bonif') };
+// A pagar (operador 05/12): uma pendência por compra; as cores lançadas juntas têm o mesmo grupo.
+export function comprasAPagar(compras) {
+  const gs = new Map();
+  for (const c of aPagar(compras)) { const k = c.grupo || c.id; if (!gs.has(k)) gs.set(k, { grupo: k, em: c.em, linhas: [], valor: 0 });
+    const g = gs.get(k); g.linhas.push(c); g.valor = r2(g.valor + Number(c.qtd) * Number(c.preco)); }
+  return [...gs.values()];
 }
-// Só pedido finalizado e com produto (revisão 05/12: pedido abandonado não vira pendência eterna).
-export const pedidosAPagar = (pedidos, compras = []) => pedidos.filter(p => p.prazo === 'sim' && !p.pago_em && p.finalizado_em
-  && compras.some(c => c.pedido_id === p.id));
-export const comprasSemPedido = compras => compras.filter(c => !c.pedido_id);
 // Quanto sai no mês (Financeiro): compra/custo parcelado entra 1/n por mês; o resto no mês em que foi lançado.
-export function valorNoMes(pedidos, compras, custos, mes) {
-  const ped = Object.fromEntries(pedidos.map(p => [p.id, p]));
-  let c = 0;
-  for (const x of compras) {
-    const p = ped[x.pedido_id], v = Number(x.qtd) * Number(x.preco);
-    c += p ? parcelaDoMes(v, p.parcelas, mesDe(p.em), mes) : (mesDe(x.em) === mes ? v : 0);
-  }
+export function valorNoMes(compras, custos, mes) {
+  const c = compras.reduce((a, x) => a + parcelaDoMes(Number(x.qtd) * Number(x.preco), x.parcelas, mesDe(x.em), mes), 0);
   const k = custos.reduce((a, x) => a + parcelaDoMes(Number(x.valor), x.parcelas, mesDe(x.em), mes), 0);
   return { compras: r2(c), custos: r2(k) };
 }

@@ -7,15 +7,31 @@ const PERGUNTAS = {
   faltando: [{ id: 'vazio', texto: 'O pacote veio vazio?' }, { id: 'caixa_original', texto: 'Veio na caixa original?' }, ARRANHOES],
   avariado: [{ id: 'caixa_envio', texto: 'Caixa de envio amassada ou rasgada?' }, { id: 'danificado', texto: 'Produto danificado?' }, ARRANHOES],
   mudou_ideia: [{ id: 'intacto', texto: 'Está intacto (sem uso)?' }, { id: 'com_caixa', texto: 'Voltou com a caixa?' }, ARRANHOES],
-  // Devolução intacta (sem abertura; operador 05/12): o pacote que nós enviamos e não foi entregue, voltando.
+  // Devolução lacrada (sem abertura; operador 05/12: antes "intacta"): o pacote que nós enviamos e não foi entregue, voltando.
   ida: [{ id: 'chegou', texto: 'O pacote voltou ao galpão?' }],
   extravio: [{ id: 'chamado_aberto', texto: 'Abriu o chamado na plataforma?' }],
 };
 
 // Abas da área Devoluções (junção 05/12).
 export const ABAS = [{ id: 'conferir', nome: 'Conferir' }, { id: 'vencidas', nome: 'Vencidas' },
-  { id: 'intactas', nome: 'Devolução intacta' }, { id: 'extraviadas', nome: 'Extraviadas' }, { id: 'respondidas', nome: 'Respondidas' }];
-export function aba(t) { return { vencida: 'vencidas', ida: 'intactas', extravio: 'extraviadas' }[t.faixa] || 'conferir'; }
+  { id: 'intactas', nome: 'Devolução lacrada' }, { id: 'extraviadas', nome: 'Extraviadas' }, { id: 'respondidas', nome: 'Respondidas' }];
+export function aba(t) { return { vencida: 'vencidas', ida: 'intactas', extravio: 'extraviadas', respondida: 'respondidas' }[t.faixa] || 'conferir'; }
+
+// Item do estoque no ticket (operador 05/12): item já conhecido → fixo, sem perguntar; família conhecida e variante não
+// (Alaxe "aleatória") → só as cores; erro de despacho (grupo "errado") → todos os itens da base + "Outro".
+export function modoItem(t) {
+  const ops = t.item_opcoes || [];
+  if (t.grupo === 'errado') return ops.length ? 'todos' : null;
+  if (t.item_id) return 'fixo';
+  return ops.length ? 'cores' : null;
+}
+export const ITEM_OUTRO = 'outro';
+export function rotuloItem(nome, modo) {
+  if (modo !== 'cores') return nome;
+  const v = String(nome).split(' · ')[1];
+  return v ? v.replace(/\s*\([^)]*\)\s*$/, '') : nome;
+}
+export const faltaItem = (t, r) => ['cores', 'todos'].includes(modoItem(t)) && !r.item_id;
 
 // Bolinha de cor no botão do item (variante pelo nome).
 const CORES = [['azul claro', '#6fa8dc'], ['verde claro', '#93c47d'], ['preto', '#111'], ['branco', '#fff'], ['azul', '#1f5fbf'],

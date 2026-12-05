@@ -1,6 +1,6 @@
 // Tela do Renato (design 03/12). Dados: backend Apps Script (CONTRATO.md). Nada de dado do comprador aqui.
-import { abrirCamera } from './camera.js?v=202612050332';
-import { aba, ABAS, buscar, campoDoNome, corDaVariante, novidade, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612050332';
+import { abrirCamera } from './camera.js?v=202612050420';
+import { aba, ABAS, buscar, campoDoNome, corDaVariante, faltaItem, ITEM_OUTRO, modoItem, novidade, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612050420';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbxtEOzAMY1nbEFzHWWwwqafz8I38sEYDo7k69J7G4dbZhy1SGYMvHSwgcl8awXonbYz/exec';  // backend Apps Script
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: servidor falso (scripts de teste)
@@ -47,12 +47,16 @@ window.addEventListener('popstate', () => {
   const m = document.querySelector('.modal'); if (m) { m.remove(); return; }
   if (atual) telaLista();
 });
-let toque = null;
-document.addEventListener('touchstart', e => { toque = e.touches.length === 1 ? [e.touches[0].clientX, e.touches[0].clientY] : null; }, { passive: true });
+// Operador 05/12: um gesto voltava duas telas (o celular já volta sozinho pelo gesto da borda, e este voltava de novo,
+// saindo para o estoque). Agora só volta se o celular não voltou: espera um instante e confere.
+let toque = null, ultimoPop = 0;
+window.addEventListener('popstate', () => { ultimoPop = Date.now(); });
+document.addEventListener('touchstart', e => { toque = e.touches.length === 1 ? [e.touches[0].clientX, e.touches[0].clientY, Date.now()] : null; }, { passive: true });
 document.addEventListener('touchend', e => {
   if (!toque || document.querySelector('.cam')) return;
-  const dx = e.changedTouches[0].clientX - toque[0], dy = e.changedTouches[0].clientY - toque[1]; toque = null;
-  if (dx > 90 && Math.abs(dy) < 60 && history.state && history.state.p) history.back();
+  const [x0, y0, t0] = toque, dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; toque = null;
+  if (x0 < 30 || !(dx > 90 && Math.abs(dy) < 60)) return;  // começou na borda: é o gesto do próprio celular
+  setTimeout(() => { if (ultimoPop < t0 && history.state && history.state.p) history.back(); }, 350);
 }, { passive: true });
 async function camera(modo) { empilhar(); const cap = await abrirCamera(modo); if (porVoltar) porVoltar = false; else desempilhar(); return cap; }
 const abrirTicket = t => { empilhar(); telaTicket(t); };
@@ -77,7 +81,7 @@ async function post(acao, corpo = {}) {
 function telaSenha(msg = '') {
   atual = null; topo(false); status.textContent = '';
   const inp = h('input', { type: 'tel', inputmode: 'numeric', maxlength: '6', placeholder: 'Senha do dia (6 números)' });
-  montar(h('img', { src: 'logo.png?v=202612050332', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
+  montar(h('img', { src: 'logo.png?v=202612050420', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
     h('p', { class: 'sub' }, 'A senha do dia está no PDF das 6h. Admin: a sua senha do estoque.'), inp, msg && h('p', { class: 'erro' }, msg),
     h('button', { class: 'enviar', onclick: async () => { senha = inp.value.trim(); try { await carregar(); reenviarPendentes(); }
       catch (e) { telaSenha(e.message === 'bloqueado' ? 'Este celular foi bloqueado por senha errada. Peça o desbloqueio.' : 'Senha errada.'); } } }, 'Entrar')));
@@ -92,7 +96,7 @@ async function carregar() {
 
 const NOMES = { shopee: 'Shopee', tiktok: 'TikTok', mercadolivre: 'Mercado Livre' };
 const TAG = { nao_localizada: 'URGENTE', urgente: 'URGENTE', amanha: 'Para amanhã', semana: 'Esta semana', depois: 'Depois', a_caminho: 'A caminho',
-  vencida: 'Vencida', ida: 'Devolução intacta', extravio: 'Extraviada' };
+  vencida: 'Vencida', ida: 'Devolução lacrada', extravio: 'Extraviada', respondida: 'Respondida' };
 const SIMPLES = ['vencida', 'ida', 'extravio'];  // etiqueta sem contador
 const respondida = t => !!dados.respostas[t.uid];
 // Urgente (operador 04/12): o dia de folga do Renato já passou; o prazo que aparece é o da plataforma. Texto do operador,
@@ -106,7 +110,7 @@ const etiqueta = (t, attrs = {}) => t.faixa === 'a_caminho' || SIMPLES.includes(
   : h('span', { class: 'tag ' + t.faixa, ...attrs }, h('span', {}, prefixo(t)),
       h('span', { class: 'vivo', 'data-alvo': t.alvo || '' }, t.alvo ? falta(t.alvo) : t.contador));
 setInterval(() => document.querySelectorAll('.vivo[data-alvo]').forEach(e => { if (e.dataset.alvo) e.textContent = falta(e.dataset.alvo); }), 30000);
-const chegaram = () => dados.tickets.filter(t => novidade(t.chegou_em));
+const chegaram = () => dados.tickets.filter(t => novidade(t.chegou_em) && !respondida(t));  // respondida sai do sino (operador 05/12)
 // Não identificada vira "ticket" de histórico: rastreio no lugar do pedido.
 const comoTicket = n => ({ uid: 'ni:' + (n.id || n.em), pedido: n.rastreio || 'Sem rastreio', rastreio: n.rastreio, ni: n });
 
@@ -140,20 +144,25 @@ function topo(ligado) {
 // Item da Central de Estoque (SKU base, operador 04/12): vem do ticket; quando não dá para saber (ex.: Alaxe
 // "aleatória"), o Renato escolhe a variante que voltou.
 function itemEscolhido(t, r) {
-  const id = r.item_id || t.item_id || '';
+  const modo = modoItem(t);
+  if (r.item_id === ITEM_OUTRO) return { item_id: '', item_nome: 'Outro produto (não é do estoque)' };
+  const id = r.item_id || (modo === 'todos' ? '' : t.item_id) || '';  // erro de despacho: o esperado não vale
   const op = (t.item_opcoes || []).find(o => o.id === id);
-  return { item_id: id, item_nome: op ? op.nome : (t.item_nome || '') };
+  return { item_id: id, item_nome: op ? op.nome : (id === t.item_id ? t.item_nome || '' : '') };
 }
+// Operador 05/12: item conhecido só aparece escrito; "aleatória" mostra só as cores da família; erro de despacho mostra
+// todos os itens da base e "Outro" (o cliente mandou um produto que não é nosso).
 function campoItem(t, r, salvar) {
-  const ops = t.item_opcoes || [];
-  if (!ops.length) return null;
-  // Botões (junção 05/12): o item do pedido já vem marcado; a cor da variante em bolinha.
+  const modo = modoItem(t);
+  if (!modo) return null;
+  if (modo === 'fixo') return h('div', { class: 'sub' }, 'Item do estoque: ', h('b', {}, t.item_nome || t.item_id));
+  const ops = [...(t.item_opcoes || []), ...(modo === 'todos' ? [{ id: ITEM_OUTRO, nome: 'Outro (não é nosso)' }] : [])];
   const caixa = h('div', { class: 'itens' });
-  const desenhar = () => caixa.replaceChildren(...ops.map(o => { const cor = corDaVariante(o.nome);
-    return h('button', { class: o.id === (r.item_id || t.item_id) ? 'on' : 'sec', onclick: () => { r.item_id = o.id; salvar(); desenhar(); } },
-      cor ? h('span', { class: 'bola', style: 'background:' + cor }) : null, o.nome); }));
+  const desenhar = () => caixa.replaceChildren(...ops.map(o => { const cor = corDaVariante(rotuloItem(o.nome, 'cores'));
+    return h('button', { class: o.id === r.item_id ? 'on' : 'sec', onclick: () => { r.item_id = o.id; salvar(); desenhar(); } },
+      cor ? h('span', { class: 'bola', style: 'background:' + cor }) : null, rotuloItem(o.nome, modo)); }));
   desenhar();
-  return h('div', {}, h('b', {}, 'Item do estoque (qual voltou)'), caixa);
+  return h('div', {}, h('b', {}, modo === 'cores' ? 'Qual cor voltou?' : 'Qual produto voltou?'), caixa);
 }
 
 // Caixinha 📦 (operador 04/12): o que o Renato mandou para o estoque e para troca; "Enviei ao fornecedor".
@@ -207,7 +216,7 @@ function abrirEstoque() {
 
 function telaLista() {
   atual = null;
-  const pend = dados.tickets.filter(t => !respondida(t) || t.uid === saindo);
+  const pend = dados.tickets.filter(t => (!respondida(t) && t.faixa !== 'respondida') || t.uid === saindo);
   const urgentes = pend.filter(t => ['urgente', 'nao_localizada'].includes(t.faixa) && t.uid !== saindo);
   const conferir = pend.filter(t => t.faixa !== 'a_caminho');  // todas as abas menos A caminho
   const caminho = pend.filter(t => t.faixa === 'a_caminho');
@@ -346,7 +355,7 @@ function telaTicket(t, erro = '') {
     const ok = (r.arquivos || []).filter(a => a.estado === 'ok');
     const resumo = { ...resumoArquivos(r.arquivos || []), faltando: r.faltando, outro: r.outro, estoque: r.estoque, marcacoes: r.marcacoes };
     const v = podeEnviar(t, resumo); if (!v.ok) return telaTicket(t, v.motivo);
-    if ((t.item_opcoes || []).length && !itemEscolhido(t, r).item_id) return telaTicket(t, 'Escolha qual variante voltou (item do estoque).');
+    if (faltaItem(t, r)) return telaTicket(t, modoItem(t) === 'cores' ? 'Escolha a cor que voltou.' : 'Escolha qual produto voltou.');
     enviar.disabled = true; enviar.textContent = 'enviando…';
     const payload = { uid: t.uid, plataforma: t.plataforma, pedido: t.pedido, marcacoes: r.marcacoes, faltando: r.faltando,
       outro: r.outro || '', estoque: r.estoque, observacao: r.observacao || '', arquivos: ok.map(a => a.file_id), nomes: ok.map(a => a.nome),
@@ -387,7 +396,7 @@ function telaTicket(t, erro = '') {
     enviar);
 }
 
-// Devolução intacta e extraviada (junção 05/12): uma pergunta, sem as fotos da conferência.
+// Devolução lacrada e extraviada (junção 05/12): uma pergunta, sem as fotos da conferência.
 function telaSimples(t, erro = '') {
   atual = t.uid;
   const r = rascunho(t.uid); r.marcacoes = r.marcacoes || {};
@@ -399,7 +408,7 @@ function telaSimples(t, erro = '') {
     const v = podeEnviar(t, { pendentes: 0, marcacoes: r.marcacoes, estoque: r.estoque, observacao: r.observacao });
     if (!v.ok) return telaSimples(t, v.motivo);
     const voltou = ida && r.marcacoes.chegou === 'sim';
-    if (voltou && (t.item_opcoes || []).length && !itemEscolhido(t, r).item_id) return telaSimples(t, 'Escolha qual variante voltou (item do estoque).');
+    if (voltou && faltaItem(t, r)) return telaSimples(t, modoItem(t) === 'cores' ? 'Escolha a cor que voltou.' : 'Escolha qual produto voltou.');
     enviar.disabled = true; enviar.textContent = 'enviando…';
     const payload = { uid: t.uid, plataforma: t.plataforma, pedido: t.pedido, marcacoes: r.marcacoes, faltando: [], outro: '',
       estoque: voltou ? r.estoque : '', observacao: (r.observacao || '').trim(), arquivos: [], nomes: [],
