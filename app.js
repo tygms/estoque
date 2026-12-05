@@ -1,5 +1,5 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
-import { baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar } from './regras.js?v=202612050420';
+import { baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar } from './regras.js?v=202612050445';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbx7lL3V6Q-HZq0x0SKEjXfhGTDTtnn78f8CTotzV72eD95AcAV9WBo2lKE6rrjoS-PbUw/exec';
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: backend/teste/servidor.mjs (Code.gs no simulador)
@@ -74,7 +74,7 @@ function telaEntrar(msg = '') {
     } catch (e) { telaEntrar(MSG[e.message] || 'Sem conexão. Tente de novo.'); }
   } }, 'Entrar');
   inp.onkeydown = e => { if (e.key === 'Enter') bt.click(); };
-  montar(h('img', { src: 'logo.png?v=202612050420', alt: 'Logo', class: 'logo' }),
+  montar(h('img', { src: 'logo.png?v=202612050445', alt: 'Logo', class: 'logo' }),
     h('div', { class: 'card' }, h('h2', {}, 'Entrar'), h('p', { class: 'sub' }, 'Estoque e Devoluções: a sua senha abre a sua área.'), inp, msg && h('p', { class: 'erro' }, msg), bt));
 }
 
@@ -181,8 +181,21 @@ function campoComprovante(comPrazo = false, comParcelas = false) {
   const inp = h('input', { type: 'file', accept: 'image/*,application/pdf', hidden: true, onchange: () => { colado = null; mostrar(); } });
   const arquivo = () => colado || inp.files[0] || null;
   const mostrar = () => { const a = arquivo(); nome.textContent = a ? `✓ ${a.name === 'colado.png' || a.name === 'colado.pdf' ? 'comprovante colado' : a.name}` : 'Nenhum comprovante.'; };
+  // iPhone (05/12): o Safari só entrega a imagem se a pessoa tocar no balão "Colar" que ele mostra; se negar ou não
+  // aparecer, abre um quadro para tocar e segurar → Colar (evento de colar do próprio teclado, que sempre funciona).
+  const quadro = h('div', { class: 'colar', contenteditable: 'true', hidden: true }, 'Toque e segure aqui e escolha "Colar"');
+  quadro.addEventListener('paste', e => {
+    e.preventDefault();
+    const f = [...(e.clipboardData ? e.clipboardData.items : [])].map(i => i.kind === 'file' ? i.getAsFile() : null)
+      .find(f => f && (f.type.startsWith('image/') || f.type === 'application/pdf'));
+    if (!f) { erro.textContent = 'O que foi colado não é imagem nem PDF.'; return; }
+    colado = new File([f], f.type === 'application/pdf' ? 'colado.pdf' : 'colado.png', { type: f.type });
+    inp.value = ''; erro.textContent = ''; quadro.hidden = true; mostrar();
+  });
   const colar = h('button', { class: 'sec', onclick: async () => { erro.textContent = '';
-    try { colado = await doClipboard(); inp.value = ''; mostrar(); } catch (e) { erro.textContent = e.message; } } }, '📋 Colar');
+    try { colado = await doClipboard(); inp.value = ''; quadro.hidden = true; mostrar(); }
+    catch (e) { quadro.hidden = false; quadro.focus();
+      erro.textContent = /não há imagem/.test(e.message) ? e.message : 'Não deu para colar direto: toque e segure no quadro abaixo e escolha "Colar".'; } } }, '📋 Colar');
   const escolher = h('button', { class: 'sec', onclick: () => inp.click() }, '📎 Arquivo');
   const chk = h('input', { type: 'checkbox' });
   // A prazo (operador 04/12, sem vencimento): vira débito com o fornecedor; quando pagar, anexa o comprovante em Pendências.
@@ -191,7 +204,7 @@ function campoComprovante(comPrazo = false, comParcelas = false) {
   parc.onchange = () => { nParc.hidden = !parc.checked; if (!parc.checked) nParc.value = ''; };
   const parcelas = () => (comParcelas && parc.checked ? inteiro(nParc.value) || 0 : 0);
   mostrar();
-  return { el: h('div', {}, h('label', {}, 'Comprovante (foto ou PDF)'), h('div', { class: 'opcoes' }, colar, escolher), inp, nome, erro, prazo,
+  return { el: h('div', {}, h('label', {}, 'Comprovante (foto ou PDF)'), h('div', { class: 'opcoes' }, colar, escolher), inp, quadro, nome, erro, prazo,
       comParcelas && h('label', { class: 'chk' }, parc, ' Parcelado no cartão'), comParcelas && nParc),
     arquivo, prazo: () => (comPrazo && chk.checked ? 'sim' : ''), parcelas,
     conferir: () => { if (comParcelas && parc.checked && !(parcelas() > 1 && parcelas() <= 24)) throw new Error('número de parcelas (2 a 24)'); } };
@@ -720,7 +733,7 @@ async function abrir() {
   catch (e) {
     if (MSG[e.message]) return telaEntrar(MSG[e.message]);
     status.textContent = '';
-    montar(h('img', { src: 'logo.png?v=202612050420', alt: 'Logo', class: 'logo' }),
+    montar(h('img', { src: 'logo.png?v=202612050445', alt: 'Logo', class: 'logo' }),
       h('div', { class: 'card' }, h('p', { class: 'erro' }, 'Sem conexão com o servidor.'), h('button', { class: 'enviar', onclick: abrir }, 'Tentar de novo')));
   }
 }
