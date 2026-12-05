@@ -1,5 +1,5 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
-import { baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar } from './regras.js?v=202612050530';
+import { baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar } from './regras.js?v=202612050600';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbx7lL3V6Q-HZq0x0SKEjXfhGTDTtnn78f8CTotzV72eD95AcAV9WBo2lKE6rrjoS-PbUw/exec';
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: backend/teste/servidor.mjs (Code.gs no simulador)
@@ -74,7 +74,7 @@ function telaEntrar(msg = '') {
     } catch (e) { telaEntrar(MSG[e.message] || 'Sem conexão. Tente de novo.'); }
   } }, 'Entrar');
   inp.onkeydown = e => { if (e.key === 'Enter') bt.click(); };
-  montar(h('img', { src: 'logo.png?v=202612050530', alt: 'Logo', class: 'logo' }),
+  montar(h('img', { src: 'logo.png?v=202612050600', alt: 'Logo', class: 'logo' }),
     h('div', { class: 'card' }, h('h2', {}, 'Entrar'), h('p', { class: 'sub' }, 'Estoque e Devoluções: a sua senha abre a sua área.'), inp, msg && h('p', { class: 'erro' }, msg), bt));
 }
 
@@ -241,7 +241,10 @@ function botaoSalvar(texto, acao) {
 // depois "Compra em andamento" junta os produtos (mesmo grupo) e aceita mais comprovantes. Sem fornecedor, código nem trava.
 function telaComprei(compra = null) {
   const base = novoId('c');
-  let produto = null, item = null, emb = null, outro = false, fileId = null;
+  let produto = null, item = null, emb = null, outro = false, fileId = null, n = 0;
+  // Carrinho (operador 05/12): os produtos entram numa lista antes de salvar; "Salvar compra" grava tudo de uma vez.
+  const carrinho = [];
+  const lista = h('div'), rodape = h('div');
   const comp = compra ? { el: null, arquivo: () => null, prazo: () => compra.prazo, parcelas: () => compra.parcelas, conferir: () => {} }
     : campoComprovante(true, true);
   const caixa = h('div');
@@ -274,6 +277,17 @@ function telaComprei(compra = null) {
     }
     caixa.replaceChildren(...filhos.flat().filter(x => x != null && x !== false));
   };
+  const limparProduto = () => { produto = null; item = null; emb = null; outro = false; desenhar(); desenharLista(); window.scrollTo(0, 0); };
+  const adicionar = linhas => { carrinho.push(...linhas); plim(); limparProduto(); };
+  const desenharLista = () => {
+    const tot = carrinho.reduce((a, l) => a + l.qtd * l.preco, 0), un = carrinho.reduce((a, l) => a + l.qtd, 0);
+    lista.replaceChildren(...(carrinho.length ? [h('h2', {}, `Nesta compra (${carrinho.length})`), h('div', { class: 'card' },
+      carrinho.map((l, k) => h('div', { class: 'linha' }, h('span', {}, l.nome, h('div', { class: 'sub' }, `${l.qtd} un × ${reais(l.preco)}`)),
+        h('span', {}, h('b', {}, reais(l.qtd * l.preco)), ' ', h('button', { class: 'sec', onclick: () => { carrinho.splice(k, 1); desenharLista(); } }, '✕')))),
+      h('div', { class: 'linha' }, h('b', {}, `Total: ${un} un`), h('b', {}, reais(tot))))] : []));
+    salvar.disabled = !carrinho.length;
+    salvar.textContent = carrinho.length ? `Salvar compra (${carrinho.length} produto${carrinho.length > 1 ? 's' : ''})` : 'Salvar compra';
+  };
 
   const grupo = compra ? compra.grupo : base;
   const fimCompra = async (antes, ganho) => {
@@ -299,24 +313,18 @@ function telaComprei(compra = null) {
       prev.textContent = `${un} unidades · ${reais(un * p)} · bonificação ${reais(b.total)} (${reais(b.un)} por unidade)`;
     };
     qtd.oninput = preco.oninput = atualizar;
-    const [bt, msg] = botaoSalvar('Salvar compra', async () => {
+    const [bt, msg] = botaoSalvar('+ Adicionar à compra', async () => {
       const q = inteiro(qtd.value), p = numero(preco.value);
       const nome = outro ? (document.getElementById('outro_nome').value || '').trim() : '';
       if (outro && !nome) throw new Error('escreva o nome do produto');
       if (!(q > 0)) throw new Error('quantidade');
       if (!p) throw new Error('preço por unidade');
-      const un = q * emb.un, b = item ? bonifCompra(item, un, p, dados.cfg) : null;
-      comp.conferir();
-      if (!(await confirmar('Lançar compra', [['Produto', item ? nomeItem(item) : `Outro: ${nome}`],
-        ['Quantidade', avulso ? `${un} un` : `${q} × ${emb.nome} = ${un} un`], ['Preço por unidade', reais(p)], ['Total', reais(un * p)],
-        ['Bonificação', b ? reais(b.total) : 'depois que o item for ligado'], ...(comp.parcelas() ? [['Parcelado', `${comp.parcelas()}x no cartão`]] : []), ['Comprovante', pagamento()]]))) throw NAO;
-      await enviarArquivo();
-      const antes = bonifMes(dados.compras, mesAgora()).total;
-      const r = await post('compra', { id: base, item_id: item ? item.id : '', outro_nome: nome, qtd: un, preco: p, ...extra() });
-      await fimCompra(antes, r.bonif ? r.bonif.total : 0);
+      const un = q * emb.un;
+      adicionar([{ id: `${base}-${++n}`, item_id: item ? item.id : '', outro_nome: nome, qtd: un, preco: p,
+        nome: (item ? nomeItem(item) : `Outro: ${nome}`) + (avulso ? '' : ` (${q} × ${emb.nome})`) }]);
     });
     filhos.push(h('label', {}, avulso ? 'Quantas unidades' : `Quantas (${emb.nome.toLowerCase()} de ${emb.un})`), qtd,
-      h('label', {}, 'Preço por unidade (R$)'), preco, prev, comp.el, bt, msg);
+      h('label', {}, 'Preço por unidade (R$)'), preco, prev, bt, msg);
     setTimeout(atualizar, 0);
   }
 
@@ -345,7 +353,7 @@ function telaComprei(compra = null) {
       linhasExtra.append(h('div', { class: 'linha' }, h('span', {}, v.variante), ex)); }
     caixas.oninput = preencher; preco.oninput = somar; precoExtra.oninput = somar;
     const abrirExtra = h('label', { class: 'chk' }, marcaExtra, ' Avulsas com outro preço nesta compra');
-    const [bt, msg] = botaoSalvar('Salvar compra', async () => {
+    const [bt, msg] = botaoSalvar('+ Adicionar à compra', async () => {
       const p = numero(preco.value); if (!p) throw new Error('preço por unidade');
       const ls = vs.map(v => ({ v, q: campos[v.id].value.trim() === '' ? 0 : inteiro(campos[v.id].value) }));
       if (ls.some(l => l.q === null)) throw new Error('use só números inteiros');
@@ -356,29 +364,36 @@ function telaComprei(compra = null) {
       if (usarEx.length && !pe) throw new Error('preço das avulsas');
       usarEx.forEach(l => usar.push({ ...l, p: pe, sufixo: 'x' }));
       if (!usar.length) throw new Error('quantidade por cor');
-      comp.conferir();
-      const t = usar.reduce((a, l) => a + l.q, 0), valor = usar.reduce((a, l) => a + l.q * l.p, 0);
-      const bt2 = usar.reduce((a, l) => a + bonifCompra(l.v, l.q, l.p, dados.cfg).total, 0);
-      if (!(await confirmar('Lançar compra', [['Produto', produto], ['Como veio', avulso ? 'Avulso' : `${inteiro(caixas.value)} × ${emb.nome} (${emb.un})`],
-        ...usar.map(l => [l.v.variante + (l.sufixo ? ' (avulsa)' : ''), `${l.q} un × ${reais(l.p)}`]), ['Total', `${t} un · ${reais(valor)}`], ['Bonificação', reais(bt2)],
-        ...(comp.parcelas() ? [['Parcelado', `${comp.parcelas()}x no cartão`]] : []), ['Comprovante', pagamento()]]))) throw NAO;
-      await enviarArquivo();
-      const antes = bonifMes(dados.compras, mesAgora()).total;
-      let ganho = 0;
-      for (const l of usar) {  // uma linha por cor; ids fixos: reenvio não duplica
-        const r = await post('compra', { id: `${base}-${l.v.id.replace(/[^a-z0-9]/gi, '')}${l.sufixo}`, item_id: l.v.id, qtd: l.q, preco: l.p, ...extra() });
-        ganho += r.bonif ? r.bonif.total : 0;
-      }
-      await fimCompra(antes, ganho);
+      const k = ++n;
+      adicionar(usar.map(l => ({ id: `${base}-${k}-${l.v.id.replace(/[^a-z0-9]/gi, '')}${l.sufixo}`, item_id: l.v.id, outro_nome: '', qtd: l.q, preco: l.p,
+        nome: `${nomeItem(l.v)}${l.sufixo ? ' (avulsa)' : ''}` })));
     });
     if (!avulso) filhos.push(h('label', {}, `Quantas caixas (de ${emb.un})`), caixas);
     filhos.push(h('label', {}, avulso ? 'Quantas de cada cor' : 'Quantas vieram de cada cor (ajuste se vier diferente)'), linhas,
-      h('label', {}, avulso ? 'Preço por unidade (R$)' : 'Preço por unidade da caixa (R$)'), preco, !avulso && abrirExtra, !avulso && blocoExtra, total, comp.el, bt, msg);
+      h('label', {}, avulso ? 'Preço por unidade (R$)' : 'Preço por unidade da caixa (R$)'), preco, !avulso && abrirExtra, !avulso && blocoExtra, total, bt, msg);
     setTimeout(preencher, 0);
   }
 
-  desenhar();
-  montar(h('h2', {}, compra ? '🛒 Outro produto nesta compra' : '🛒 Comprei'), caixa,
+  const [salvar, msgSalvar] = botaoSalvar('Salvar compra', async () => {
+    if (!carrinho.length) throw new Error('adicione pelo menos um produto');
+    comp.conferir();
+    const its = porId(), bon = l => (its[l.item_id] ? bonifCompra(its[l.item_id], l.qtd, l.preco, dados.cfg).total : 0);
+    const tot = carrinho.reduce((a, l) => a + l.qtd * l.preco, 0), un = carrinho.reduce((a, l) => a + l.qtd, 0);
+    if (!(await confirmar('Lançar compra', [...carrinho.map(l => [l.nome, `${l.qtd} un × ${reais(l.preco)}`]),
+      ['Total', `${un} un · ${reais(tot)}`], ['Bonificação', reais(carrinho.reduce((a, l) => a + bon(l), 0))],
+      ...(comp.parcelas() ? [['Parcelado', `${comp.parcelas()}x no cartão`]] : []), ['Comprovante', pagamento()]]))) throw NAO;
+    await enviarArquivo();
+    const antes = bonifMes(dados.compras, mesAgora()).total;
+    let ganho = 0;
+    for (const l of carrinho) {  // ids fixos: tocar de novo depois de uma falha não duplica
+      const r = await post('compra', { id: l.id, item_id: l.item_id, outro_nome: l.outro_nome, qtd: l.qtd, preco: l.preco, ...extra() });
+      ganho += r.bonif ? r.bonif.total : 0;
+    }
+    await fimCompra(antes, ganho);
+  });
+  rodape.replaceChildren(...[comp.el, salvar, msgSalvar].filter(Boolean));
+  desenhar(); desenharLista();
+  montar(h('h2', {}, compra ? '🛒 Mais produtos nesta compra' : '🛒 Comprei'), lista, caixa, h('h2', {}, 'Pagamento'), rodape,
     h('button', { class: 'sec enviar', onclick: () => compra ? telaCompraAtual(compra) : voltarInicio() }, compra ? 'Voltar à compra' : 'Voltar'));
 }
 
@@ -394,13 +409,13 @@ function telaCompraAtual(compra) {
     const f = (await post('arquivo', await lerComprovante(comp.arquivo()))).file_id;
     await post('compra_comprovante', { grupo: compra.grupo, file_id: f }); await carregar(); telaCompraAtual(compra); plim();
   });
-  montar(h('h2', {}, '🛒 Compra em andamento'),
+  montar(h('h2', {}, '✅ Compra salva'),
     h('div', {}, compra.prazo === 'sim' && h('span', { class: 'tag' }, 'A PRAZO · a pagar'), ' ', Number(compra.parcelas) > 1 && h('span', { class: 'tag' }, `${compra.parcelas}x no cartão`)),
     h('div', { class: 'card' }, ls.map(c => h('div', { class: 'linha' },
         h('span', {}, c.item_id ? nomeItem(its[c.item_id]) : `Outro: ${c.outro_nome}`, h('div', { class: 'sub' }, `${c.qtd} un × ${reais(c.preco)} · bonificação ${reais(c.bonif_total)}`)),
         h('b', {}, reais(Number(c.qtd) * Number(c.preco))))),
       h('div', { class: 'linha' }, h('b', {}, `Total: ${un} un`), h('b', {}, reais(total)))),
-    h('button', { class: 'enviar', onclick: () => telaComprei(compra) }, '+ Adicionar outro produto nesta compra'),
+    h('button', { class: 'enviar', onclick: () => telaComprei(compra) }, '+ Adicionar mais produtos nesta compra'),
     h('h2', {}, `Comprovantes (${comps.length})`),
     admin() && comps.map((f, i) => h('button', { class: 'sec', onclick: () => verComprovante(f) }, `ver ${i + 1}`)),
     compra.prazo === 'sim' ? h('p', { class: 'sub' }, 'A prazo: o comprovante do pagamento entra depois, em Pendências.') : [comp.el, anexar, msgA],
@@ -768,7 +783,7 @@ async function abrir() {
   catch (e) {
     if (MSG[e.message]) return telaEntrar(MSG[e.message]);
     status.textContent = '';
-    montar(h('img', { src: 'logo.png?v=202612050530', alt: 'Logo', class: 'logo' }),
+    montar(h('img', { src: 'logo.png?v=202612050600', alt: 'Logo', class: 'logo' }),
       h('div', { class: 'card' }, h('p', { class: 'erro' }, 'Sem conexão com o servidor.'), h('button', { class: 'enviar', onclick: abrir }, 'Tentar de novo')));
   }
 }
