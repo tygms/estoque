@@ -42,6 +42,7 @@ export function agoraSP(ms = Date.now()) {
 export function bonifUnit(item, preco, cfg) {
   const cb = Number(item?.custo_base) || preco;  // sem custo base: a primeira compra vira o custo base (operador 04/12)
   if (!cb) return { base: 0, extra: 0, un: 0 };
+  if (preco > cb) return { base: 0, extra: 0, un: 0 };  // acima do preço base: sem bonificação (operador 04/12)
   const base = r4(cb * cfg.pct_base);
   const extra = r4(cfg.pct_extra * Math.max(0, cb - preco));
   return { base, extra, un: r4(base + extra) };
@@ -133,3 +134,7 @@ export function pedidoDaRef(ref) {
   const s = String(ref || '');
   return s.includes(':') ? s.slice(s.lastIndexOf(':') + 1) : s;
 }
+
+// Login único (junção 05/12): mesmo lugar, cada um na sua área.
+export const AREAS = { admin: ['estoque', 'devolucoes'], victor: ['estoque'], renato: ['devolucoes'] };
+export const destinoDoPerfil = perfil => (AREAS[perfil] || []).includes('estoque') ? null : AREAS[perfil] ? 'devolucoes/' : null;

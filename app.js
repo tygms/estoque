@@ -1,5 +1,5 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
-import { baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef } from './regras.js?v=202612041951';
+import { baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil } from './regras.js?v=202612050258';
 
 const API = 'https://script.google.com/macros/s/AKfycbx7lL3V6Q-HZq0x0SKEjXfhGTDTtnn78f8CTotzV72eD95AcAV9WBo2lKE6rrjoS-PbUw/exec';
 const app = document.getElementById('app');
@@ -61,14 +61,17 @@ function telaEntrar(msg = '') {
   const bt = h('button', { class: 'enviar', onclick: async () => {
     senha = inp.value.trim(); bt.disabled = true;
     try {
-      const r = await post('entrar'); perfil = r.perfil;
+      const r = await post('entrar');
+      // Login único (05/12): a senha do dia do Renato abre direto a área Devoluções (sessão de lá: 6 h).
+      if (destinoDoPerfil(r.perfil)) { guardar('senha', senha); guardar('senha_em', String(Date.now())); location.href = destinoDoPerfil(r.perfil); return; }
+      perfil = r.perfil;
       guardar('senha', senha); guardar('perfil', perfil); guardar('desde', String(Date.now()));
       await carregar(); telaInicio();
     } catch (e) { telaEntrar(MSG[e.message] || 'Sem conexão. Tente de novo.'); }
   } }, 'Entrar');
   inp.onkeydown = e => { if (e.key === 'Enter') bt.click(); };
-  montar(h('img', { src: 'logo.png?v=202612041400', alt: 'Logo', class: 'logo' }),
-    h('div', { class: 'card' }, h('h2', {}, 'Central de Estoque'), inp, msg && h('p', { class: 'erro' }, msg), bt));
+  montar(h('img', { src: 'logo.png?v=202612050258', alt: 'Logo', class: 'logo' }),
+    h('div', { class: 'card' }, h('h2', {}, 'Entrar'), h('p', { class: 'sub' }, 'Estoque e Devoluções: a sua senha abre a sua área.'), inp, msg && h('p', { class: 'erro' }, msg), bt));
 }
 
 async function carregar() {
@@ -108,6 +111,7 @@ function telaInicio() {
       b('🛒 Comprei', ir(telaComprei)), b('💸 Paguei um custo', ir(telaCusto)),
       b('📋 Contar estoque', ir(telaContar)), b('📦 Estoque', ir(telaEstoque)),
       admin() && b('🧾 Compras lançadas', ir(telaCompras)), admin() && b('➕➖ Ajuste de estoque', ir(telaAjuste)),
+      admin() && b('↩️ Devoluções', () => { guardar('senha_em', String(Date.now())); location.href = 'devolucoes/'; }),
       admin() && b('⚙️ Base', ir(telaBase)), admin() && b('📊 Financeiro', ir(telaFinanceiro)),
       b(`⚠️ Pendências${pend ? ` (${pend})` : ''}`, ir(telaPendencias))),
     h('p', { class: 'sub' }, admin() ? 'Você entrou como administrador.' : 'Você entrou como Victor.'));
@@ -671,7 +675,7 @@ async function abrir() {
   catch (e) {
     if (MSG[e.message]) return telaEntrar(MSG[e.message]);
     status.textContent = '';
-    montar(h('img', { src: 'logo.png?v=202612041400', alt: 'Logo', class: 'logo' }),
+    montar(h('img', { src: 'logo.png?v=202612050258', alt: 'Logo', class: 'logo' }),
       h('div', { class: 'card' }, h('p', { class: 'erro' }, 'Sem conexão com o servidor.'), h('button', { class: 'enviar', onclick: abrir }, 'Tentar de novo')));
   }
 }
