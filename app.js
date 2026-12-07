@@ -1,5 +1,5 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
-import { baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar } from './regras.js?v=202612071028';
+import { baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar } from './regras.js?v=202612071113';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbx7lL3V6Q-HZq0x0SKEjXfhGTDTtnn78f8CTotzV72eD95AcAV9WBo2lKE6rrjoS-PbUw/exec';
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: backend/teste/servidor.mjs (Code.gs no simulador)
@@ -74,7 +74,7 @@ function telaEntrar(msg = '') {
     } catch (e) { telaEntrar(MSG[e.message] || 'Sem conexão. Tente de novo.'); }
   } }, 'Entrar');
   inp.onkeydown = e => { if (e.key === 'Enter') bt.click(); };
-  montar(h('img', { src: 'logo.png?v=202612071028', alt: 'Logo', class: 'logo' }),
+  montar(h('img', { src: 'logo.png?v=202612071113', alt: 'Logo', class: 'logo' }),
     h('div', { class: 'card' }, h('h2', {}, 'Entrar'), h('p', { class: 'sub' }, 'Estoque e Devoluções: a sua senha abre a sua área.'), inp, msg && h('p', { class: 'erro' }, msg), bt));
 }
 
@@ -114,6 +114,7 @@ function telaInicio() {
   const pend = pendencias().length;
   montar(cifrao(),
     h('div', { class: 'grande' },
+      b('🔎 Pesquisa de produto', ir(telaPesquisa)),
       b('🛒 Comprei', ir(telaComprei)), b('💸 Paguei um custo', ir(telaCusto)),
       b('📋 Contar estoque', ir(telaContar)), b('📦 Estoque', ir(telaEstoque)),
       b(admin() ? '🧾 Compras lançadas' : '🧾 Histórico de compras', ir(telaCompras)), admin() && b('➕➖ Ajuste de estoque', ir(telaAjuste)),
@@ -601,6 +602,68 @@ function blocosDeCompra(ls) {
   return [...m.values()].map(g => g.sort((a, b) => (a.em < b.em ? -1 : 1)));
 }
 
+// ---------- Pesquisa de produto (operador 07/12) ----------
+// Produtos conferidos pela pesquisa de mercado com margem de 20%+ (já com imposto e taxas), do que mais vende para o que
+// menos vende. O Victor vê foto, link, preço de compra sugerido, volume (caixas/mês), fornecedor e telefone, e responde
+// se conseguiu contato e o preço atual. Margem, preço de venda, taxas e lucro: só admin (o servidor nem manda ao Victor).
+function telaPesquisa(filtro = 'abertos') {
+  const cards = (dados.pesquisa || []).slice().sort((a, b) => (Number(b.un_mes) || 0) - (Number(a.un_mes) || 0));
+  const abertos = cards.filter(c => !c.resposta), resp = cards.filter(c => c.resposta);
+  const lista = filtro === 'abertos' ? abertos : resp;
+  const volume = c => c.caixas_mes != null && c.caixas_mes !== '' ? `${Math.max(1, Math.round(Number(c.caixas_mes)))} caixa${Math.round(Number(c.caixas_mes)) > 1 ? 's' : ''}/mês`
+    : (c.un_mes ? `${Math.round(Number(c.un_mes))} un/mês` : '—');
+  const tel = t => t ? h('a', { href: `https://wa.me/${String(t).replace(/\D/g, '')}`, target: '_blank' }, String(t)) : 'sem telefone';
+  montar(h('h2', {}, '🔎 Pesquisa de produto'),
+    h('div', { class: 'opcoes' },
+      h('button', { class: filtro === 'abertos' ? 'on' : 'sec', onclick: () => telaPesquisa('abertos') }, `Para contatar (${abertos.length})`),
+      h('button', { class: filtro === 'resp' ? 'on' : 'sec', onclick: () => telaPesquisa('resp') }, `Respondidos (${resp.length})`)),
+    lista.length ? lista.map(c => h('div', { class: 'card pesq' },
+      h('div', { class: 'pesq-topo' },
+        c.img ? h('img', { src: c.img, alt: '', class: 'pesq-foto', loading: 'lazy' }) : h('div', { class: 'pesq-foto' }),
+        h('div', {},
+          h('b', {}, c.titulo),
+          c.link_ml && h('div', {}, h('a', { href: c.link_ml, target: '_blank' }, 'ver no Mercado Livre')),
+          h('div', { class: 'sub' }, `Preço de compra sugerido: ${reais(c.custo)}`),
+          h('div', { class: 'sub' }, `Volume: ${volume(c)}`),
+          h('div', { class: 'sub' }, 'Fornecedor: ', h('b', {}, c.fornecedor || '—'), c.codigo_fornecedor ? ` (cód. ${c.codigo_fornecedor})` : ''),
+          h('div', { class: 'sub' }, 'Telefone: ', tel(c.telefone), c.telefone_obs ? ` (${c.telefone_obs})` : ''))),
+      admin() && c.lucro_rs != null && h('div', { class: 'pesq-conta' },
+        h('div', {}, `Preço de venda ${reais(c.preco_venda)}`),
+        h('div', {}, `− Custo do produto ${reais(c.custo)}`),
+        h('div', {}, `− Imposto (${Math.round(Number(c.imposto_pct) * 100)}%) ${reais(c.imposto_rs)}`),
+        h('div', {}, `− Taxas da plataforma (comissão ${Math.round(Number(c.comissao_pct) * 1000) / 10}% + frete) ${reais(Number(c.comissao_rs) + Number(c.frete || 0))}`),
+        h('div', { class: 'pesq-lucro' }, h('b', {}, `Lucro líquido ${reais(c.lucro_rs)}`), h('b', {}, `${String(c.margem_pct).replace('.', ',')}%`)),
+        (c.alternativas || []).length > 0 && h('div', { class: 'sub' }, 'Outros fornecedores: ' + c.alternativas.map(a => `${a.fornecedor} ${reais(a.custo)}`).join(' · '))),
+      c.resposta ? h('div', { class: 'pesq-resp' },
+        `${c.resposta.contato === 'sim' ? '✅ Conseguiu contato' : '❌ Não conseguiu contato'}` +
+          (c.resposta.preco_atual ? ` · preço atual ${reais(c.resposta.preco_atual)}` : '') + ` · ${quando(c.resposta.em)} ${c.resposta.quem}` +
+          (c.resposta.obs ? ` · ${c.resposta.obs}` : ''),
+        h('div', {}, h('button', { class: 'sec', onclick: () => responderPesquisa(c, filtro) }, 'Responder de novo')))
+        : h('button', { class: 'sec', onclick: () => responderPesquisa(c, filtro) }, 'Responder')))
+      : h('p', { class: 'sub' }, filtro === 'abertos' ? 'Nenhum produto para contatar.' : 'Nenhuma resposta ainda.'),
+    h('button', { class: 'sec enviar', onclick: voltarInicio }, 'Voltar'));
+}
+
+function responderPesquisa(c, filtro) {
+  let contato = '';
+  const opc = h('div', { class: 'opcoes' });
+  const pintar = () => opc.replaceChildren(
+    h('button', { class: contato === 'sim' ? 'on' : 'sec', onclick: () => { contato = 'sim'; pintar(); } }, '✅ Sim'),
+    h('button', { class: contato === 'nao' ? 'on' : 'sec', onclick: () => { contato = 'nao'; pintar(); } }, '❌ Não'));
+  pintar();
+  const preco = h('input', { type: 'text', inputmode: 'decimal', placeholder: 'Ex.: 6,90' });
+  const obs = h('input', { type: 'text', maxlength: '300', placeholder: 'Observação (opcional)' });
+  const [bt, msg] = botaoSalvar('Salvar resposta', async () => {
+    if (!contato) throw new Error('marque se conseguiu contato');
+    const p = preco.value.trim() ? numero(preco.value) : '';
+    if (preco.value.trim() && !(p > 0)) throw new Error('preço inválido');
+    await post('pesquisa_responder', { card_id: c.id, contato, preco_atual: p, obs: obs.value.trim() });
+    await carregar(); fechar(); telaPesquisa(filtro);
+  });
+  const fechar = abrirModal(h('h2', {}, c.titulo), h('p', {}, 'Conseguiu contato com o fornecedor?'), opc,
+    h('p', {}, 'Preço atual do fornecedor (R$)'), preco, obs, bt, msg);
+}
+
 // ---------- Compras lançadas (admin): a marca do preço alterado fica na própria compra ----------
 function telaCompras(mes = mesAgora()) {
   const its = porId();
@@ -797,7 +860,7 @@ async function abrir() {
   catch (e) {
     if (MSG[e.message]) return telaEntrar(MSG[e.message]);
     status.textContent = '';
-    montar(h('img', { src: 'logo.png?v=202612071028', alt: 'Logo', class: 'logo' }),
+    montar(h('img', { src: 'logo.png?v=202612071113', alt: 'Logo', class: 'logo' }),
       h('div', { class: 'card' }, h('p', { class: 'erro' }, 'Sem conexão com o servidor.'), h('button', { class: 'enviar', onclick: abrir }, 'Tentar de novo')));
   }
 }
