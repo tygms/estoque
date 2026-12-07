@@ -1,5 +1,5 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
-import { baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar } from './regras.js?v=202612071128';
+import { baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar } from './regras.js?v=202612071147';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbx7lL3V6Q-HZq0x0SKEjXfhGTDTtnn78f8CTotzV72eD95AcAV9WBo2lKE6rrjoS-PbUw/exec';
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: backend/teste/servidor.mjs (Code.gs no simulador)
@@ -74,7 +74,7 @@ function telaEntrar(msg = '') {
     } catch (e) { telaEntrar(MSG[e.message] || 'Sem conexão. Tente de novo.'); }
   } }, 'Entrar');
   inp.onkeydown = e => { if (e.key === 'Enter') bt.click(); };
-  montar(h('img', { src: 'logo.png?v=202612071128', alt: 'Logo', class: 'logo' }),
+  montar(h('img', { src: 'logo.png?v=202612071147', alt: 'Logo', class: 'logo' }),
     h('div', { class: 'card' }, h('h2', {}, 'Entrar'), h('p', { class: 'sub' }, 'Estoque e Devoluções: a sua senha abre a sua área.'), inp, msg && h('p', { class: 'erro' }, msg), bt));
 }
 
@@ -115,7 +115,7 @@ function telaInicio() {
   montar(cifrao(),
     h('div', { class: 'grande' },
       b('🔎 Pesquisa de produto', ir(telaPesquisa)),
-      b('🛒 Comprei', ir(telaComprei)), b('💸 Paguei um custo', ir(telaCusto)),
+      b('🛒 Compras', ir(telaComprei)), b('💸 Paguei um custo', ir(telaCusto)),
       b('📋 Contar estoque', ir(telaContar)), b('📦 Estoque', ir(telaEstoque)),
       b(admin() ? '🧾 Compras lançadas' : '🧾 Histórico de compras', ir(telaCompras)), admin() && b('➕➖ Ajuste de estoque', ir(telaAjuste)),
       admin() && b('↩️ Devoluções', irDevolucoes),
@@ -176,7 +176,7 @@ async function doClipboard() {
   }
   throw new Error('não há imagem nem PDF copiado');
 }
-function campoComprovante(comPrazo = false, comParcelas = false) {
+function campoComprovante(comPrazo = false, comParcelas = false, comParcial = false) {
   let colado = null;
   const nome = h('div', { class: 'sub' }), erro = h('p', { class: 'erro' });
   const inp = h('input', { type: 'file', accept: 'image/*,application/pdf', hidden: true, onchange: () => { colado = null; mostrar(); } });
@@ -201,14 +201,27 @@ function campoComprovante(comPrazo = false, comParcelas = false) {
   const chk = h('input', { type: 'checkbox' });
   // A prazo (operador 04/12, sem vencimento): vira débito com o fornecedor; quando pagar, anexa o comprovante em Pendências.
   const prazo = comPrazo ? h('label', { class: 'chk' }, chk, ' A prazo (pagar depois)') : null;
+  // Compra parcial (operador 07/12): uma parte paga agora (com este comprovante) e o resto a prazo, pago depois em Pendências.
+  const chkParc = h('input', { type: 'checkbox' }), valorParc = h('input', { type: 'text', inputmode: 'decimal', placeholder: 'Valor pago agora (R$)', hidden: true });
+  chkParc.onchange = () => { valorParc.hidden = !chkParc.checked; if (chkParc.checked) chk.checked = false; else valorParc.value = ''; };
+  chk.addEventListener('change', () => { if (chk.checked) { chkParc.checked = false; valorParc.hidden = true; valorParc.value = ''; } });
+  const parcialEl = comParcial ? h('div', {}, h('label', { class: 'chk' }, chkParc, ' Compra parcial (parte paga agora, o resto depois)'), valorParc) : null;
+  const parcial = () => (comParcial && chkParc.checked ? numero(valorParc.value) || 0 : 0);
   const parc = h('input', { type: 'checkbox' }), nParc = h('input', { type: 'tel', inputmode: 'numeric', placeholder: 'Nº de parcelas', hidden: true });
   parc.onchange = () => { nParc.hidden = !parc.checked; if (!parc.checked) nParc.value = ''; };
   const parcelas = () => (comParcelas && parc.checked ? inteiro(nParc.value) || 0 : 0);
   mostrar();
-  return { el: h('div', {}, h('label', {}, 'Comprovante (foto ou PDF)'), h('div', { class: 'opcoes' }, colar, escolher), inp, quadro, nome, erro, prazo,
+  return { el: h('div', {}, h('label', {}, 'Comprovante (foto ou PDF)'), h('div', { class: 'opcoes' }, colar, escolher), inp, quadro, nome, erro, prazo, parcialEl,
       comParcelas && h('label', { class: 'chk' }, parc, ' Parcelado no cartão'), comParcelas && nParc),
-    arquivo, prazo: () => (comPrazo && chk.checked ? 'sim' : ''), parcelas,
-    conferir: () => { if (comParcelas && parc.checked && !(parcelas() > 1 && parcelas() <= 24)) throw new Error('número de parcelas (2 a 24)'); } };
+    arquivo, prazo: () => (comPrazo && (chk.checked || (comParcial && chkParc.checked)) ? 'sim' : ''), parcelas, parcial,
+    conferir: (total = Infinity) => {
+      if (comParcelas && parc.checked && !(parcelas() > 1 && parcelas() <= 24)) throw new Error('número de parcelas (2 a 24)');
+      if (comParcial && chkParc.checked) {
+        if (!(parcial() > 0)) throw new Error('valor pago agora');
+        if (parcial() >= total) throw new Error('o valor pago agora é o total: desmarque "compra parcial"');
+        if (!arquivo()) throw new Error('cole ou escolha o comprovante da parte paga');
+      }
+    } };
 }
 
 // Dupla confirmação (operador 04/12): lançamento não pode ser alterado depois; mostra o registro e pede o ok.
@@ -246,8 +259,8 @@ function telaComprei(compra = null) {
   // Carrinho (operador 05/12): os produtos entram numa lista antes de salvar; "Salvar compra" grava tudo de uma vez.
   const carrinho = [];
   const lista = h('div'), rodape = h('div');
-  const comp = compra ? { el: null, arquivo: () => null, prazo: () => compra.prazo, parcelas: () => compra.parcelas, conferir: () => {} }
-    : campoComprovante(true, true);
+  const comp = compra ? { el: null, arquivo: () => null, prazo: () => compra.prazo, parcelas: () => compra.parcelas, parcial: () => Number(compra.pago_parcial) || 0, conferir: () => {} }
+    : campoComprovante(true, true, true);
   const caixa = h('div');
   const produtos = [...new Set(fisicos().map(i => i.produto))];
   const variantes = p => fisicos().filter(i => i.produto === p);
@@ -293,12 +306,13 @@ function telaComprei(compra = null) {
   const grupo = compra ? compra.grupo : base;
   const fimCompra = async (antes, ganho) => {
     await carregar();
-    const c = compra || { grupo, prazo: comp.prazo(), parcelas: comp.parcelas() || '' };
+    const c = compra || { grupo, prazo: comp.prazo(), parcelas: comp.parcelas() || '', pago_parcial: comp.parcial() || '' };
     telaCompraAtual(c); subir(antes, bonifMes(dados.compras, mesAgora()).total, ganho);
   };
   // Parcelado no cartão e a prazo ficam na própria compra (operador 05/12); as cores da mesma compra levam o mesmo grupo.
-  const extra = () => ({ file_id: fileId || (compra && compra.file_id) || '', prazo: comp.prazo(), parcelas: comp.parcelas() || '', grupo });
-  const pagamento = () => comp.prazo() ? 'A PRAZO (anexar o pagamento depois)' : compra ? 'o da compra' : (comp.arquivo() ? comp.arquivo().name : 'sem comprovante');
+  const extra = () => ({ file_id: fileId || (compra && compra.file_id) || '', prazo: comp.prazo(), parcelas: comp.parcelas() || '', grupo, pago_parcial: comp.parcial() || '' });
+  const pagamento = () => comp.parcial() ? `PARCIAL: ${reais(comp.parcial())} pago agora, o resto a prazo` : comp.prazo() ? 'A PRAZO (anexar o pagamento depois)'
+    : compra ? 'o da compra' : (comp.arquivo() ? comp.arquivo().name : 'sem comprovante');
   const enviarArquivo = async () => { if (!fileId && comp.arquivo()) { const a = await lerComprovante(comp.arquivo()); fileId = (await post('arquivo', a)).file_id; } };
 
   function desenharSimples(filhos) {
@@ -377,7 +391,7 @@ function telaComprei(compra = null) {
 
   const [salvar, msgSalvar] = botaoSalvar('Salvar compra', async () => {
     if (!carrinho.length) throw new Error('adicione pelo menos um produto');
-    comp.conferir();
+    comp.conferir(carrinho.reduce((a, l) => a + l.qtd * l.preco, 0));
     const its = porId(), bon = l => (its[l.item_id] ? bonifCompra(its[l.item_id], l.qtd, l.preco, dados.cfg).total : 0);
     const tot = carrinho.reduce((a, l) => a + l.qtd * l.preco, 0), un = carrinho.reduce((a, l) => a + l.qtd, 0);
     if (!(await confirmar('Lançar compra', [...carrinho.map(l => [l.nome, `${l.qtd} un × ${reais(l.preco)}`]),
@@ -394,7 +408,7 @@ function telaComprei(compra = null) {
   });
   rodape.replaceChildren(...[comp.el, salvar, msgSalvar].filter(Boolean));
   desenhar(); desenharLista();
-  montar(h('h2', {}, compra ? '🛒 Mais produtos nesta compra' : '🛒 Comprei'), lista, caixa, h('h2', {}, 'Pagamento'), rodape,
+  montar(h('h2', {}, compra ? '🛒 Mais produtos nesta compra' : '🛒 Compras'), lista, caixa, h('h2', {}, 'Pagamento'), rodape,
     h('button', { class: 'sec enviar', onclick: () => compra ? telaCompraAtual(compra) : voltarInicio() }, compra ? 'Voltar à compra' : 'Voltar'));
 }
 
@@ -411,7 +425,8 @@ function telaCompraAtual(compra) {
     await post('compra_comprovante', { grupo: compra.grupo, file_id: f }); await carregar(); telaCompraAtual(compra); plim();
   });
   montar(h('h2', {}, '✅ Compra salva'),
-    h('div', {}, compra.prazo === 'sim' && h('span', { class: 'tag' }, 'A PRAZO · a pagar'), ' ', Number(compra.parcelas) > 1 && h('span', { class: 'tag' }, `${compra.parcelas}x no cartão`)),
+    h('div', {}, compra.prazo === 'sim' && h('span', { class: 'tag' }, Number(compra.pago_parcial) > 0
+      ? `PARCIAL · pago ${reais(compra.pago_parcial)} · falta ${reais(total - Number(compra.pago_parcial))}` : 'A PRAZO · a pagar'), ' ', Number(compra.parcelas) > 1 && h('span', { class: 'tag' }, `${compra.parcelas}x no cartão`)),
     h('div', { class: 'card' }, ls.map(c => h('div', { class: 'linha' },
         h('span', {}, c.item_id ? nomeItem(its[c.item_id]) : `Outro: ${c.outro_nome}`, h('div', { class: 'sub' }, `${c.qtd} un × ${reais(c.preco)} · bonificação ${reais(c.bonif_total)}`)),
         h('b', {}, reais(Number(c.qtd) * Number(c.preco))))),
@@ -558,8 +573,8 @@ function telaPendencias() {
   const pagar = comprasAPagar(dados.compras), custPagar = custosAPagar();
   const anexarPag = (rot, corpo) => { const comp = campoComprovante(); const [bt, msg] = botaoSalvar('Anexar pagamento', async () => {
     if (!comp.arquivo()) throw new Error('cole ou escolha o comprovante do pagamento');
-    const f = (await post('arquivo', await lerComprovante(comp.arquivo()))).file_id; await post('pagar', { ...corpo, file_id: f }); await carregar(); telaPendencias(); });
-    return h('div', { class: 'card' }, h('span', { class: 'tag' }, 'A PRAZO · a pagar'), rot, comp.el, bt, msg); };
+    const f = (await post('arquivo', await lerComprovante(comp.arquivo()))).file_id; await post('pagar', { grupo: corpo.grupo, custo_id: corpo.custo_id, file_id: f }); await carregar(); telaPendencias(); });
+    return h('div', { class: 'card' }, h('span', { class: 'tag' }, corpo.parcial ? 'PARCIAL · falta pagar' : 'A PRAZO · a pagar'), rot, comp.el, bt, msg); };
   montar(h('h2', {}, '⚠️ Pendências'),
     h('h2', {}, `Trocas com fornecedor (${trocas.length})`),
     trocas.length ? trocas.map(t => h('div', { class: 'card' }, h('b', {}, `${t.codigo ? t.codigo + ' · ' : ''}${t.fornecedor || 'Fornecedor'}`), h('div', { class: 'sub' }, `Enviado pelo Renato em ${quando(t.em)}`),
@@ -568,7 +583,8 @@ function telaPendencias() {
     admin() && h('h2', {}, `A pagar: compras e custos a prazo (${pagar.length + custPagar.length})`),
     // Uma pendência por compra (operador 05/12): as cores lançadas juntas pagam com um comprovante só.
     admin() && pagar.map(g => anexarPag([g.linhas.map(c => h('div', {}, h('b', {}, c.item_id ? nomeItem(its[c.item_id]) : `Outro: ${c.outro_nome}`),
-        h('span', { class: 'sub' }, ` · ${c.qtd} un × ${reais(c.preco)}`))), h('div', { class: 'sub' }, `${quando(g.em)} · total ${reais(g.valor)}`)], { grupo: g.grupo })),
+        h('span', { class: 'sub' }, ` · ${c.qtd} un × ${reais(c.preco)}`))), h('div', { class: 'sub' }, g.pago_parcial ? `${quando(g.em)} · compra de ${reais(g.total)} · já pago ${reais(g.pago_parcial)} · falta ${reais(g.valor)}`
+          : `${quando(g.em)} · total ${reais(g.valor)}`)], { grupo: g.grupo, parcial: g.pago_parcial > 0 })),
     admin() && custPagar.map(c => anexarPag([h('div', {}, h('b', {}, `${c.categoria}: ${reais(c.valor)}`)), h('div', { class: 'sub' }, `${quando(c.em)} · ${c.motivo || ''}`)], { custo_id: c.id })),
     admin() && (dados.movimentos || []).some(m => !m.item_id) && h('h2', {}, 'Devoluções do Renato sem item (escolha o item pelo pedido)'),
     admin() && (dados.movimentos || []).filter(m => !m.item_id).map(m => { const s = sel(); const [bt, msg] = botaoSalvar('Ligar a este item', async () => {
@@ -719,7 +735,9 @@ function telaCompras(mes = mesAgora()) {
       h('div', {}, h('b', {}, `Pedido #${String(c.grupo || c.id).slice(-6).toUpperCase()}`), ` · ${quando(c.em)} · ${c.quem}`),
       Number(c.parcelas) > 1 && h('span', { class: 'tag' }, `${c.parcelas}x no cartão`),
       g.some(x => x.preco_alterado === 'sim') && h('span', { class: 'tag' }, 'Victor alterou o preço de compra'),
-      c.prazo && h('span', { class: 'tag' }, c.pago_em ? `A prazo · pago em ${quando(c.pago_em)}` : 'A PRAZO · a pagar'),
+      Number(c.pago_parcial) > 0 ? h('span', { class: 'tag' }, `Parcial · ${reais(c.pago_parcial)} pago na compra · ` +
+          (c.pago_em ? `resto pago em ${quando(c.pago_em)}` : `falta ${reais(total - Number(c.pago_parcial))}`))
+        : c.prazo && h('span', { class: 'tag' }, c.pago_em ? `A prazo · pago em ${quando(c.pago_em)}` : 'A PRAZO · a pagar'),
       g.map(x => h('div', { class: 'linha-compra' },
         h('div', {}, h('b', {}, `${x.qtd} un · ${x.item_id ? nomeItem(its[x.item_id]) : `Outro: ${x.outro_nome}`}`)),
         h('div', { class: 'sub' }, `${x.qtd} × ${reais(x.preco)} = ${reais(x.qtd * x.preco)} · bonificação ${reais(x.bonif_total)}` +
@@ -900,7 +918,7 @@ async function abrir() {
   catch (e) {
     if (MSG[e.message]) return telaEntrar(MSG[e.message]);
     status.textContent = '';
-    montar(h('img', { src: 'logo.png?v=202612071128', alt: 'Logo', class: 'logo' }),
+    montar(h('img', { src: 'logo.png?v=202612071147', alt: 'Logo', class: 'logo' }),
       h('div', { class: 'card' }, h('p', { class: 'erro' }, 'Sem conexão com o servidor.'), h('button', { class: 'enviar', onclick: abrir }, 'Tentar de novo')));
   }
 }

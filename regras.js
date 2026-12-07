@@ -153,9 +153,11 @@ export function parcelaDoMes(valor, parcelas, mesInicio, mes) {
 // A pagar (operador 05/12): uma pendência por compra; as cores lançadas juntas têm o mesmo grupo.
 export function comprasAPagar(compras) {
   const gs = new Map();
-  for (const c of aPagar(compras)) { const k = c.grupo || c.id; if (!gs.has(k)) gs.set(k, { grupo: k, em: c.em, linhas: [], valor: 0 });
-    const g = gs.get(k); g.linhas.push(c); g.valor = r2(g.valor + Number(c.qtd) * Number(c.preco)); }
-  return [...gs.values()];
+  for (const c of aPagar(compras)) { const k = c.grupo || c.id; if (!gs.has(k)) gs.set(k, { grupo: k, em: c.em, linhas: [], valor: 0, pago_parcial: 0 });
+    const g = gs.get(k); g.linhas.push(c); g.valor = r2(g.valor + Number(c.qtd) * Number(c.preco));
+    g.pago_parcial = Math.max(g.pago_parcial, Number(c.pago_parcial) || 0); }
+  // Compra parcial (07/12): a pendência é só o que falta pagar.
+  return [...gs.values()].map(g => ({ ...g, total: g.valor, valor: r2(g.valor - g.pago_parcial) }));
 }
 // Quanto sai no mês (Financeiro): compra/custo parcelado entra 1/n por mês; o resto no mês em que foi lançado.
 export function valorNoMes(compras, custos, mes) {
