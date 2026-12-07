@@ -1,5 +1,5 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
-import { baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar } from './regras.js?v=202612050600';
+import { baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar } from './regras.js?v=202612071028';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbx7lL3V6Q-HZq0x0SKEjXfhGTDTtnn78f8CTotzV72eD95AcAV9WBo2lKE6rrjoS-PbUw/exec';
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: backend/teste/servidor.mjs (Code.gs no simulador)
@@ -74,7 +74,7 @@ function telaEntrar(msg = '') {
     } catch (e) { telaEntrar(MSG[e.message] || 'Sem conexão. Tente de novo.'); }
   } }, 'Entrar');
   inp.onkeydown = e => { if (e.key === 'Enter') bt.click(); };
-  montar(h('img', { src: 'logo.png?v=202612050600', alt: 'Logo', class: 'logo' }),
+  montar(h('img', { src: 'logo.png?v=202612071028', alt: 'Logo', class: 'logo' }),
     h('div', { class: 'card' }, h('h2', {}, 'Entrar'), h('p', { class: 'sub' }, 'Estoque e Devoluções: a sua senha abre a sua área.'), inp, msg && h('p', { class: 'erro' }, msg), bt));
 }
 
@@ -594,6 +594,13 @@ function botaoExcluir(aba, id, depois) {
   } }, 'Excluir');
 }
 
+// Compras do mesmo pagamento (mesmo `grupo`) juntas, na ordem da mais recente; dentro do bloco, na ordem em que entraram.
+function blocosDeCompra(ls) {
+  const m = new Map();
+  for (const c of ls) { const k = c.grupo || c.id; if (!m.has(k)) m.set(k, []); m.get(k).push(c); }
+  return [...m.values()].map(g => g.sort((a, b) => (a.em < b.em ? -1 : 1)));
+}
+
 // ---------- Compras lançadas (admin): a marca do preço alterado fica na própria compra ----------
 function telaCompras(mes = mesAgora()) {
   const its = porId();
@@ -602,17 +609,24 @@ function telaCompras(mes = mesAgora()) {
   // Victor vê o histórico só para leitura (excluir é só do admin).
   montar(h('h2', {}, admin() ? '🧾 Compras lançadas' : '🧾 Histórico de compras'),
     h('select', { onchange: e => telaCompras(e.target.value) }, meses.map(m => { const o = h('option', { value: m }, nomeMes(m)); if (m === mes) o.selected = true; return o; })),
-    ls.length ? ls.map(c => h('div', { class: 'card' },
+    // Uma compra = um bloco (operador 07/12): os produtos lançados juntos (mesmo grupo) aparecem juntos, com um
+    // código de pedido e os comprovantes uma vez só.
+    ls.length ? blocosDeCompra(ls).map(g => { const c = g[0]; const total = g.reduce((a, x) => a + x.qtd * x.preco, 0);
+      return h('div', { class: 'card' },
+      h('div', {}, h('b', {}, `Pedido #${String(c.grupo || c.id).slice(-6).toUpperCase()}`), ` · ${quando(c.em)} · ${c.quem}`),
       Number(c.parcelas) > 1 && h('span', { class: 'tag' }, `${c.parcelas}x no cartão`),
-      c.preco_alterado === 'sim' && h('span', { class: 'tag' }, 'Victor alterou o preço de compra'),
+      g.some(x => x.preco_alterado === 'sim') && h('span', { class: 'tag' }, 'Victor alterou o preço de compra'),
       c.prazo && h('span', { class: 'tag' }, c.pago_em ? `A prazo · pago em ${quando(c.pago_em)}` : 'A PRAZO · a pagar'),
-      h('div', {}, h('b', {}, c.item_id ? nomeItem(its[c.item_id]) : `Outro: ${c.outro_nome}`)),
-      h('div', { class: 'sub' }, `${quando(c.em)} · ${c.quem} · ${c.qtd} un × ${reais(c.preco)} = ${reais(c.qtd * c.preco)}`),
-      h('div', { class: 'sub' }, `Bonificação ${reais(c.bonif_total)} (${c.mes_bonif ? nomeMes(c.mes_bonif) : ''})` +
-        (c.preco_alterado === 'sim' && its[c.item_id] ? ` · base atual ${reais(its[c.item_id].custo_atual)}` : '')),
-      h('div', { class: 'opcoes' }, [...new Set([c.file_id, ...(c.comprovantes || [])].filter(Boolean))].map((f, i, t) =>
-          h('button', { class: 'sec', onclick: () => verComprovante(f) }, t.length > 1 ? `ver comprovante ${i + 1}` : 'ver comprovante')),
-        botaoExcluir('compras', c.id, () => telaCompras(mes)))))
+      g.map(x => h('div', { class: 'linha-compra' },
+        h('div', {}, h('b', {}, `${x.qtd} un · ${x.item_id ? nomeItem(its[x.item_id]) : `Outro: ${x.outro_nome}`}`)),
+        h('div', { class: 'sub' }, `${x.qtd} × ${reais(x.preco)} = ${reais(x.qtd * x.preco)} · bonificação ${reais(x.bonif_total)}` +
+          (x.preco_alterado === 'sim' && its[x.item_id] ? ` · base atual ${reais(its[x.item_id].custo_atual)}` : '')),
+        botaoExcluir('compras', x.id, () => telaCompras(mes)))),
+      g.length > 1 && h('div', {}, h('b', {}, `Total do pedido: ${reais(total)}`)),
+      h('div', { class: 'sub' }, `Bonificação de ${c.mes_bonif ? nomeMes(c.mes_bonif) : ''}`),
+      h('div', { class: 'opcoes' }, [...new Set(g.flatMap(x => [x.file_id, ...(x.comprovantes || [])]).filter(Boolean))].map((f, i, t) =>
+          h('button', { class: 'sec', onclick: () => verComprovante(f) }, t.length > 1 ? `ver comprovante ${i + 1}` : 'ver comprovante'))));
+    })
       : h('p', { class: 'sub' }, 'Nenhuma compra no mês.'),
     h('button', { class: 'sec enviar', onclick: voltarInicio }, 'Voltar'));
 }
@@ -783,7 +797,7 @@ async function abrir() {
   catch (e) {
     if (MSG[e.message]) return telaEntrar(MSG[e.message]);
     status.textContent = '';
-    montar(h('img', { src: 'logo.png?v=202612050600', alt: 'Logo', class: 'logo' }),
+    montar(h('img', { src: 'logo.png?v=202612071028', alt: 'Logo', class: 'logo' }),
       h('div', { class: 'card' }, h('p', { class: 'erro' }, 'Sem conexão com o servidor.'), h('button', { class: 'enviar', onclick: abrir }, 'Tentar de novo')));
   }
 }
