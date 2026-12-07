@@ -1,5 +1,5 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
-import { baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar } from './regras.js?v=202612071200';
+import { baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar } from './regras.js?v=202612071206';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbx7lL3V6Q-HZq0x0SKEjXfhGTDTtnn78f8CTotzV72eD95AcAV9WBo2lKE6rrjoS-PbUw/exec';
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: backend/teste/servidor.mjs (Code.gs no simulador)
@@ -74,7 +74,7 @@ function telaEntrar(msg = '') {
     } catch (e) { telaEntrar(MSG[e.message] || 'Sem conexão. Tente de novo.'); }
   } }, 'Entrar');
   inp.onkeydown = e => { if (e.key === 'Enter') bt.click(); };
-  montar(h('img', { src: 'logo.png?v=202612071200', alt: 'Logo', class: 'logo' }),
+  montar(h('img', { src: 'logo.png?v=202612071206', alt: 'Logo', class: 'logo' }),
     h('div', { class: 'card' }, h('h2', {}, 'Entrar'), h('p', { class: 'sub' }, 'Estoque e Devoluções: a sua senha abre a sua área.'), inp, msg && h('p', { class: 'erro' }, msg), bt));
 }
 
@@ -624,15 +624,20 @@ function blocosDeCompra(ls) {
 // se conseguiu contato e o preço atual. Margem, preço de venda, taxas e lucro: só admin (o servidor nem manda ao Victor).
 function telaPesquisa(filtro = 'abertos') {
   const cards = (dados.pesquisa || []).slice().sort((a, b) => (Number(b.un_mes) || 0) - (Number(a.un_mes) || 0));
-  const abertos = cards.filter(c => !c.resposta), resp = cards.filter(c => c.resposta);
-  const lista = filtro === 'abertos' ? abertos : resp;
+  // abas (operador 07/12): para contatar · respondidos · sem correspondência (o produto do fornecedor não bate com o anúncio)
+  const estado = c => !c.resposta || c.resposta.status === 'reaberto' ? 'abertos' : c.resposta.status === 'sem_correspondencia' ? 'semcorr' : 'resp';
+  const abertos = cards.filter(c => estado(c) === 'abertos'), resp = cards.filter(c => estado(c) === 'resp'),
+    semcorr = cards.filter(c => estado(c) === 'semcorr');
+  const lista = { abertos, resp, semcorr }[filtro] || abertos;
+  const marcar = async (c, status, obs = '') => { await post('pesquisa_responder', { card_id: c.id, status, obs }); await carregar(); telaPesquisa(filtro); };
   const volume = c => c.caixas_mes != null && c.caixas_mes !== '' ? `${Math.max(1, Math.round(Number(c.caixas_mes)))} caixa${Math.round(Number(c.caixas_mes)) > 1 ? 's' : ''}/mês`
     : (c.un_mes ? `${Math.round(Number(c.un_mes))} un/mês` : '—');
   const tel = t => t ? h('a', { href: `https://wa.me/${String(t).replace(/\D/g, '')}`, target: '_blank' }, String(t)) : 'sem telefone';
   montar(h('h2', {}, '🔎 Pesquisa de produto'),
     h('div', { class: 'opcoes' },
       h('button', { class: filtro === 'abertos' ? 'on' : 'sec', onclick: () => telaPesquisa('abertos') }, `Para contatar (${abertos.length})`),
-      h('button', { class: filtro === 'resp' ? 'on' : 'sec', onclick: () => telaPesquisa('resp') }, `Respondidos (${resp.length})`)),
+      h('button', { class: filtro === 'resp' ? 'on' : 'sec', onclick: () => telaPesquisa('resp') }, `Respondidos (${resp.length})`),
+      h('button', { class: filtro === 'semcorr' ? 'on' : 'sec', onclick: () => telaPesquisa('semcorr') }, `Sem correspondência (${semcorr.length})`)),
     lista.length ? lista.map(c => h('div', { class: 'card pesq' },
       h('div', { class: 'pesq-topo' },
         // foto do catálogo do fornecedor como principal (07/12); a do Mercado Livre pequena, de referência
@@ -654,10 +659,14 @@ function telaPesquisa(filtro = 'abertos') {
         h('div', {}, `− Taxas da plataforma (comissão ${Math.round(Number(c.comissao_pct) * 1000) / 10}% + frete) ${reais(Number(c.comissao_rs) + Number(c.frete || 0))}`),
         h('div', { class: 'pesq-lucro' }, h('b', {}, `Lucro líquido ${reais(c.lucro_rs)}`), h('b', {}, `${String(c.margem_pct).replace('.', ',')}%`)),
         (c.alternativas || []).length > 0 && h('div', { class: 'sub' }, 'Outros fornecedores: ' + c.alternativas.map(a => `${a.fornecedor} ${reais(a.custo)}`).join(' · '))),
-      c.resposta ? h('div', { class: 'pesq-resp' }, ...respostaPesquisa(c),
-        h('div', {}, h('button', { class: 'sec', onclick: () => responderPesquisa(c, filtro) }, 'Responder de novo')))
-        : h('button', { class: 'sec', onclick: () => responderPesquisa(c, filtro) }, 'Responder')))
-      : h('p', { class: 'sub' }, filtro === 'abertos' ? 'Nenhum produto para contatar.' : 'Nenhuma resposta ainda.'),
+      estado(c) === 'semcorr' ? h('div', { class: 'pesq-resp' },
+          h('div', {}, `❓ Sem correspondência · ${quando(c.resposta.em)} ${c.resposta.quem}`), c.resposta.obs && h('div', { class: 'sub' }, c.resposta.obs),
+          h('button', { class: 'sec', onclick: () => marcar(c, 'reaberto') }, '↩️ Voltar para contato'))
+        : estado(c) === 'resp' ? (() => { const caixa = h('div');
+          return h('div', { class: 'pesq-resp' }, ...respostaPesquisa(c), caixa,
+            h('button', { class: 'sec', onclick: e => { e.currentTarget.remove(); caixa.replaceChildren(responderPesquisa(c, filtro)); } }, 'Responder de novo')); })()
+        : h('div', {}, responderPesquisa(c, filtro), semCorresp(c, marcar))))
+      : h('p', { class: 'sub' }, { abertos: 'Nenhum produto para contatar.', resp: 'Nenhuma resposta ainda.', semcorr: 'Nenhum produto sem correspondência.' }[filtro]),
     h('button', { class: 'sec enviar', onclick: voltarInicio }, 'Voltar'));
 }
 
@@ -719,9 +728,20 @@ function responderPesquisa(c, filtro) {
       Object.assign(corpo, { fornecedores: fs, disponivel, dias: disponivel === 'nao' ? inteiro(dias.value) : '' });
     }
     await post('pesquisa_responder', corpo);
-    await carregar(); fechar(); telaPesquisa(filtro);
+    await carregar(); telaPesquisa(filtro);
   });
-  const fechar = abrirModal(h('h2', {}, c.titulo), h('p', {}, 'Conseguiu contato com o fornecedor?'), opc, blocoSim, obs, bt, msg);
+  bt.classList.remove('enviar');  // dentro do card: botão do tamanho normal
+  return h('div', { class: 'pesq-form' }, h('p', {}, h('b', {}, 'Conseguiu contato com o fornecedor?')), opc, blocoSim, obs, bt, msg);
+}
+
+// Botão "Sem correspondência" (operador 07/12): pede o motivo curto e manda o card para a aba de reanálise.
+function semCorresp(c, marcar) {
+  const motivo = h('input', { type: 'text', maxlength: '300', placeholder: 'O que não bate? (opcional)', hidden: true });
+  const bt = h('button', { class: 'sec', onclick: async () => {
+    if (motivo.hidden) { motivo.hidden = false; bt.textContent = 'Confirmar: sem correspondência'; motivo.focus(); return; }
+    bt.disabled = true; try { await marcar(c, 'sem_correspondencia', motivo.value.trim()); } catch (e) { bt.disabled = false; bt.textContent = 'Erro: ' + e.message; }
+  } }, '❓ Sem correspondência');
+  return h('div', { class: 'pesq-semcorr' }, motivo, bt);
 }
 
 // ---------- Compras lançadas (admin): a marca do preço alterado fica na própria compra ----------
@@ -922,7 +942,7 @@ async function abrir() {
   catch (e) {
     if (MSG[e.message]) return telaEntrar(MSG[e.message]);
     status.textContent = '';
-    montar(h('img', { src: 'logo.png?v=202612071200', alt: 'Logo', class: 'logo' }),
+    montar(h('img', { src: 'logo.png?v=202612071206', alt: 'Logo', class: 'logo' }),
       h('div', { class: 'card' }, h('p', { class: 'erro' }, 'Sem conexão com o servidor.'), h('button', { class: 'enviar', onclick: abrir }, 'Tentar de novo')));
   }
 }
