@@ -1,5 +1,5 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
-import { baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar } from './regras.js?v=202612071113';
+import { baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar } from './regras.js?v=202612071128';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbx7lL3V6Q-HZq0x0SKEjXfhGTDTtnn78f8CTotzV72eD95AcAV9WBo2lKE6rrjoS-PbUw/exec';
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: backend/teste/servidor.mjs (Code.gs no simulador)
@@ -74,7 +74,7 @@ function telaEntrar(msg = '') {
     } catch (e) { telaEntrar(MSG[e.message] || 'Sem conexão. Tente de novo.'); }
   } }, 'Entrar');
   inp.onkeydown = e => { if (e.key === 'Enter') bt.click(); };
-  montar(h('img', { src: 'logo.png?v=202612071113', alt: 'Logo', class: 'logo' }),
+  montar(h('img', { src: 'logo.png?v=202612071128', alt: 'Logo', class: 'logo' }),
     h('div', { class: 'card' }, h('h2', {}, 'Entrar'), h('p', { class: 'sub' }, 'Estoque e Devoluções: a sua senha abre a sua área.'), inp, msg && h('p', { class: 'erro' }, msg), bt));
 }
 
@@ -634,34 +634,74 @@ function telaPesquisa(filtro = 'abertos') {
         h('div', {}, `− Taxas da plataforma (comissão ${Math.round(Number(c.comissao_pct) * 1000) / 10}% + frete) ${reais(Number(c.comissao_rs) + Number(c.frete || 0))}`),
         h('div', { class: 'pesq-lucro' }, h('b', {}, `Lucro líquido ${reais(c.lucro_rs)}`), h('b', {}, `${String(c.margem_pct).replace('.', ',')}%`)),
         (c.alternativas || []).length > 0 && h('div', { class: 'sub' }, 'Outros fornecedores: ' + c.alternativas.map(a => `${a.fornecedor} ${reais(a.custo)}`).join(' · '))),
-      c.resposta ? h('div', { class: 'pesq-resp' },
-        `${c.resposta.contato === 'sim' ? '✅ Conseguiu contato' : '❌ Não conseguiu contato'}` +
-          (c.resposta.preco_atual ? ` · preço atual ${reais(c.resposta.preco_atual)}` : '') + ` · ${quando(c.resposta.em)} ${c.resposta.quem}` +
-          (c.resposta.obs ? ` · ${c.resposta.obs}` : ''),
+      c.resposta ? h('div', { class: 'pesq-resp' }, ...respostaPesquisa(c),
         h('div', {}, h('button', { class: 'sec', onclick: () => responderPesquisa(c, filtro) }, 'Responder de novo')))
         : h('button', { class: 'sec', onclick: () => responderPesquisa(c, filtro) }, 'Responder')))
       : h('p', { class: 'sub' }, filtro === 'abertos' ? 'Nenhum produto para contatar.' : 'Nenhuma resposta ainda.'),
     h('button', { class: 'sec enviar', onclick: voltarInicio }, 'Voltar'));
 }
 
+// Resposta do Victor no card: contato, fornecedores e preços achados, disponibilidade; admin vê o lucro com o melhor preço.
+function respostaPesquisa(c) {
+  const r = c.resposta, fs = r.fornecedores && r.fornecedores.length ? r.fornecedores : (r.preco_atual ? [{ fornecedor: c.fornecedor, preco: r.preco_atual }] : []);
+  const linhas = [h('div', {}, `${r.contato === 'sim' ? '✅ Conseguiu contato' : '❌ Não conseguiu contato'} · ${quando(r.em)} ${r.quem}`)];
+  fs.forEach(f => linhas.push(h('div', {}, `• ${f.fornecedor}: ${reais(f.preco)}`)));
+  if (r.disponivel) linhas.push(h('div', {}, r.disponivel === 'sim' ? '📦 Disponibilidade imediata' : `⏳ Chega em ${r.dias} ${Number(r.dias) > 1 ? 'dias úteis' : 'dia útil'}`));
+  if (r.obs) linhas.push(h('div', { class: 'sub' }, r.obs));
+  if (admin() && c.lucro_rs != null && fs.length) {
+    const melhor = Math.min(...fs.map(f => Number(f.preco)));
+    const lucro = Number(c.lucro_rs) + Number(c.custo) - melhor;
+    linhas.push(h('div', { class: 'pesq-lucro' }, h('b', {}, `Com ${reais(melhor)}: lucro líquido ${reais(lucro)}`),
+      h('b', {}, `${(Math.round(lucro / Number(c.preco_venda) * 1000) / 10).toString().replace('.', ',')}%`)));
+  }
+  return linhas;
+}
+
 function responderPesquisa(c, filtro) {
-  let contato = '';
+  let contato = '', disponivel = '';
+  const linhaForn = (nome = '') => {
+    const f = h('input', { type: 'text', maxlength: '80', placeholder: 'Fornecedor' }); f.value = nome;
+    const p = h('input', { type: 'text', inputmode: 'decimal', placeholder: 'Preço (R$)' });
+    const el = h('div', { class: 'pesq-forn' }, f, p);
+    el.ler = () => ({ fornecedor: f.value.trim(), preco: p.value.trim() ? numero(p.value) : '' });
+    return el;
+  };
+  const forns = h('div', {}, linhaForn(c.fornecedor || ''));
+  const mais = h('button', { class: 'sec', onclick: () => forns.append(linhaForn()) }, '➕ Outro fornecedor');
+  const dias = h('input', { type: 'tel', inputmode: 'numeric', placeholder: 'Ex.: 2' });
+  const blocoDias = h('div', {}, h('p', {}, 'Quantos dias úteis para chegar o produto?'), dias);
+  const dispOpc = h('div', { class: 'opcoes' });
+  const pintarDisp = () => {
+    dispOpc.replaceChildren(
+      h('button', { class: disponivel === 'sim' ? 'on' : 'sec', onclick: () => { disponivel = 'sim'; pintarDisp(); } }, '📦 Sim'),
+      h('button', { class: disponivel === 'nao' ? 'on' : 'sec', onclick: () => { disponivel = 'nao'; pintarDisp(); } }, '⏳ Não'));
+    blocoDias.hidden = disponivel !== 'nao';
+  };
+  pintarDisp();
+  const blocoSim = h('div', {}, h('p', {}, 'Fornecedor e preço atual'), forns, mais, h('p', {}, 'Disponibilidade imediata?'), dispOpc, blocoDias);
   const opc = h('div', { class: 'opcoes' });
-  const pintar = () => opc.replaceChildren(
-    h('button', { class: contato === 'sim' ? 'on' : 'sec', onclick: () => { contato = 'sim'; pintar(); } }, '✅ Sim'),
-    h('button', { class: contato === 'nao' ? 'on' : 'sec', onclick: () => { contato = 'nao'; pintar(); } }, '❌ Não'));
+  const pintar = () => {
+    opc.replaceChildren(
+      h('button', { class: contato === 'sim' ? 'on' : 'sec', onclick: () => { contato = 'sim'; pintar(); } }, '✅ Sim'),
+      h('button', { class: contato === 'nao' ? 'on' : 'sec', onclick: () => { contato = 'nao'; pintar(); } }, '❌ Não'));
+    blocoSim.hidden = contato !== 'sim';
+  };
   pintar();
-  const preco = h('input', { type: 'text', inputmode: 'decimal', placeholder: 'Ex.: 6,90' });
   const obs = h('input', { type: 'text', maxlength: '300', placeholder: 'Observação (opcional)' });
   const [bt, msg] = botaoSalvar('Salvar resposta', async () => {
     if (!contato) throw new Error('marque se conseguiu contato');
-    const p = preco.value.trim() ? numero(preco.value) : '';
-    if (preco.value.trim() && !(p > 0)) throw new Error('preço inválido');
-    await post('pesquisa_responder', { card_id: c.id, contato, preco_atual: p, obs: obs.value.trim() });
+    const corpo = { card_id: c.id, contato, obs: obs.value.trim() };
+    if (contato === 'sim') {
+      const fs = [...forns.children].map(el => el.ler()).filter(f => f.fornecedor || f.preco !== '');
+      if (!fs.length || fs.some(f => !f.fornecedor || !(f.preco > 0))) throw new Error('preencha fornecedor e preço');
+      if (!disponivel) throw new Error('marque a disponibilidade');
+      if (disponivel === 'nao' && !(inteiro(dias.value) > 0)) throw new Error('informe quantos dias úteis');
+      Object.assign(corpo, { fornecedores: fs, disponivel, dias: disponivel === 'nao' ? inteiro(dias.value) : '' });
+    }
+    await post('pesquisa_responder', corpo);
     await carregar(); fechar(); telaPesquisa(filtro);
   });
-  const fechar = abrirModal(h('h2', {}, c.titulo), h('p', {}, 'Conseguiu contato com o fornecedor?'), opc,
-    h('p', {}, 'Preço atual do fornecedor (R$)'), preco, obs, bt, msg);
+  const fechar = abrirModal(h('h2', {}, c.titulo), h('p', {}, 'Conseguiu contato com o fornecedor?'), opc, blocoSim, obs, bt, msg);
 }
 
 // ---------- Compras lançadas (admin): a marca do preço alterado fica na própria compra ----------
@@ -860,7 +900,7 @@ async function abrir() {
   catch (e) {
     if (MSG[e.message]) return telaEntrar(MSG[e.message]);
     status.textContent = '';
-    montar(h('img', { src: 'logo.png?v=202612071113', alt: 'Logo', class: 'logo' }),
+    montar(h('img', { src: 'logo.png?v=202612071128', alt: 'Logo', class: 'logo' }),
       h('div', { class: 'card' }, h('p', { class: 'erro' }, 'Sem conexão com o servidor.'), h('button', { class: 'enviar', onclick: abrir }, 'Tentar de novo')));
   }
 }
