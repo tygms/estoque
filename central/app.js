@@ -653,7 +653,11 @@
       for (const c of r.casos) casos.set(c.id, c);
       if (r.ids) { const vivos = new Set(r.ids); for (const id of [...casos.keys()]) if (!vivos.has(id)) casos.delete(id); }
       for (const l of r.decisoes || []) { const a = decisoesDe.get(l.caso_id) || []; if (!a.some(x => x.em === l.em && JSON.stringify(x.dados) === JSON.stringify(l.dados))) a.push(l); decisoesDe.set(l.caso_id, a); }
-      extras = r.extras || extras; desde = r.agora; carregado = true; aviso("");
+      // 5 min para trás (revisão 1b): um lote gravado durante a consulta não se perde; repetir caso não faz mal
+      const t = new Date(r.agora); t.setMinutes(t.getMinutes() - 5);
+      const p2 = n => String(n).padStart(2, "0");
+      extras = r.extras || extras; carregado = true; aviso("");
+      desde = isNaN(t) ? r.agora : `${t.getFullYear()}-${p2(t.getMonth() + 1)}-${p2(t.getDate())}T${p2(t.getHours())}:${p2(t.getMinutes())}:${p2(t.getSeconds())}.000`;
       montarDocs(); pedirRender(true);
     } catch (e) { aviso("Não consegui atualizar: " + e.message); }
   }
@@ -664,10 +668,12 @@
     const a = decisoesDe.get(caso_id) || []; a.push({ em: r.em, caso_id, dados }); decisoesDe.set(caso_id, a); montarDocs();
   } }) };
   assets = { upload: arquivo => new Promise((ok, falha) => {
+    if (!["image/png", "image/jpeg"].includes(arquivo.type)) return falha(new Error("use imagem PNG ou JPG"));
     const ler = new FileReader();
     ler.onload = () => { const b64 = String(ler.result).split(",")[1];
-      const tipo = arquivo.type === "image/png" ? "image/png" : "image/jpeg";
-      post("arquivo", { tipo, base64: b64 }).then(r => ok({ id: r.file_id, url: ler.result })).catch(falha); };
+      const tipo = arquivo.type;
+      // url curta (blob:) só para a miniatura nesta tela; a decisão leva o id do Drive (o Mac baixa por ele)
+      post("arquivo", { tipo, base64: b64 }).then(r => ok({ id: r.file_id, url: URL.createObjectURL(arquivo) })).catch(falha); };
     ler.onerror = () => falha(new Error("não li a imagem")); ler.readAsDataURL(arquivo);
   }) };
   meuId = "operador";
