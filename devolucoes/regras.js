@@ -14,8 +14,9 @@ const PERGUNTAS = {
 
 // Abas da área Devoluções (junção 05/12).
 export const ABAS = [{ id: 'conferir', nome: 'Conferir' }, { id: 'vencidas', nome: 'Vencidas' },
-  { id: 'intactas', nome: 'Devolução lacrada' }, { id: 'extraviadas', nome: 'Extraviadas' }, { id: 'respondidas', nome: 'Respondidas' }];
-export function aba(t) { return { vencida: 'vencidas', ida: 'intactas', extravio: 'extraviadas', respondida: 'respondidas' }[t.faixa] || 'conferir'; }
+  { id: 'intactas', nome: 'Devolução lacrada' }, { id: 'extraviadas', nome: 'Extraviadas' }, { id: 'respondidas', nome: 'Respondidas' },
+  { id: 'antes', nome: 'Antes da central' }];  // 08/12: expiradas antes da central (achar pela busca; sem prazo)
+export function aba(t) { return { vencida: 'vencidas', ida: 'intactas', extravio: 'extraviadas', respondida: 'respondidas', antes_central: 'antes' }[t.faixa] || 'conferir'; }
 
 // Item do estoque no ticket (operador 05/12): item já conhecido → fixo, sem perguntar; família conhecida e variante não
 // (Alaxe "aleatória") → só as cores; erro de despacho (grupo "errado") → todos os itens da base + "Outro".

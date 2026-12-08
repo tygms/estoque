@@ -1,6 +1,6 @@
 // Tela do Renato (design 03/12). Dados: backend Apps Script (CONTRATO.md). Nada de dado do comprador aqui.
-import { abrirCamera } from './camera.js?v=202612071206';
-import { aba, ABAS, buscar, campoDoNome, corDaVariante, faltaItem, ITEM_OUTRO, modoItem, novidade, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612071206';
+import { abrirCamera } from './camera.js?v=202612080321';
+import { aba, ABAS, buscar, campoDoNome, corDaVariante, faltaItem, ITEM_OUTRO, modoItem, novidade, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612080321';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbxtEOzAMY1nbEFzHWWwwqafz8I38sEYDo7k69J7G4dbZhy1SGYMvHSwgcl8awXonbYz/exec';  // backend Apps Script
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: servidor falso (scripts de teste)
@@ -81,7 +81,7 @@ async function post(acao, corpo = {}) {
 function telaSenha(msg = '') {
   atual = null; topo(false); status.textContent = '';
   const inp = h('input', { type: 'tel', inputmode: 'numeric', maxlength: '6', placeholder: 'Senha do dia (6 números)' });
-  montar(h('img', { src: 'logo.png?v=202612071206', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
+  montar(h('img', { src: 'logo.png?v=202612080321', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
     h('p', { class: 'sub' }, 'A senha do dia está no PDF das 6h. Admin: a sua senha do estoque.'), inp, msg && h('p', { class: 'erro' }, msg),
     h('button', { class: 'enviar', onclick: async () => { senha = inp.value.trim(); try { await carregar(); reenviarPendentes(); }
       catch (e) { telaSenha(e.message === 'bloqueado' ? 'Este celular foi bloqueado por senha errada. Peça o desbloqueio.' : 'Senha errada.'); } } }, 'Entrar')));
@@ -96,8 +96,8 @@ async function carregar() {
 
 const NOMES = { shopee: 'Shopee', tiktok: 'TikTok', mercadolivre: 'Mercado Livre' };
 const TAG = { nao_localizada: 'URGENTE', urgente: 'URGENTE', amanha: 'Para amanhã', semana: 'Esta semana', depois: 'Depois', a_caminho: 'A caminho',
-  vencida: 'Vencida', ida: 'Devolução lacrada', extravio: 'Extraviada', respondida: 'Respondida' };
-const SIMPLES = ['vencida', 'ida', 'extravio'];  // etiqueta sem contador
+  vencida: 'Vencida', ida: 'Devolução lacrada', extravio: 'Extraviada', respondida: 'Respondida', antes_central: 'Antes da central' };
+const SIMPLES = ['vencida', 'ida', 'extravio', 'antes_central'];  // etiqueta sem contador
 const respondida = t => !!dados.respostas[t.uid];
 // Urgente (operador 04/12): o dia de folga do Renato já passou; o prazo que aparece é o da plataforma. Texto do operador,
 // para dar urgência à conferência.
@@ -236,7 +236,8 @@ function telaLista() {
     onclick: () => { abaAtual = a.id; telaLista(); } }, `${a.nome} (${conta(a.id)})`);
   const AJUDA = { vencidas: 'Passou o prazo sem conferência. Abra o pacote mesmo assim: estoque ou troca.',
     intactas: 'Pacote que nós enviamos e não foi entregue (motoboys, transportadora). Voltou? Confira sem abrir e mande ao estoque.',
-    extraviadas: 'A plataforma não pagou o pacote perdido. Abra o chamado e anote o número.' };
+    extraviadas: 'A plataforma não pagou o pacote perdido. Abra o chamado e anote o número.',
+    antes: 'Devoluções de antes da central (até 03/12). Não contam como atraso. Se um desses pacotes aparecer, busque pelo pedido ou rastreio e confira normalmente.' };
   montar(
     urgentes.length ? h('div', { class: 'card urgentes' }, h('b', {}, 'Urgentes: '), urgentes.map(t => t.pedido).join(', ')) : null,
     h('div', { class: 'topo-acoes' }, h('button', { class: 'sec', onclick: () => { empilhar(); telaNaoIdentificada(); } }, 'Devolução não identificada')),
