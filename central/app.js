@@ -467,6 +467,7 @@
       Logica.seloErro(doc) && el("span", { class: "pill" + (doc.erro_expedicao.status === "confirmado" ? " crit" : doc.erro_expedicao.status === "perguntar" ? " warn" : "") }, Logica.seloErro(doc)),
       el("span", { class: "spacer" }),
       extras.includes("orientar") && el("span", { class: "pill" + (urg || horaMediacao(agora) ? " crit" : "") }, "Mediação"),
+      (doc.partes || []).some(x => x._vencida) && el("span", { class: "pill crit" }, "VENCIDO — ainda precisa de decisão"),
       cab.prazoTexto && el("span", { class: "pill " + (urg ? "crit" : "") }, (urg ? "URGENTE · " : "") + cab.prazoTexto),
       cab.esperaTexto && el("span", { class: "pill warn" }, cab.esperaTexto)));
     card.append(barraEtapas(doc) || "");
@@ -643,6 +644,14 @@
     docs = [...casos.values()].map(c => {
       const d = { ...JSON.parse(JSON.stringify(c.resumo)), historico: (c.resumo.ultimas || []).slice() };
       for (const l of decisoesDe.get(c.id) || []) mesclar(d, JSON.parse(JSON.stringify(l.dados)));
+      // Vencido (operador 08/12): o item não some; fica em Decidir com a etiqueta até a decisão dele (que vale mesmo atrasada)
+      const agoraMs = Date.now(), semana = agoraMs - 7 * 86400e3;
+      for (const x of d.partes || []) {
+        const p = x.prazo ? new Date(x.prazo).getTime() : NaN, dec = (d.decisoes || {})[x.uid];
+        const decidiuDepois = dec && dec.decidido_em && new Date(dec.decidido_em).getTime() > p;
+        if (x.estado === "expirado" && p >= semana && d.etapa !== "encerrado" && !decidiuDepois) { x.estado = "pendente"; x._vencida = true; }
+        else if (x.estado === "pendente" && p < agoraMs) x._vencida = true;
+      }
       return d;
     });
   }
