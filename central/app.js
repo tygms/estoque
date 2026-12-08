@@ -1,6 +1,6 @@
 // Central de Pendências no app — fase 1a (espelho, 08/12): só mostra; decisões ainda na Central antiga.
 // Dados: backend do estoque, ações pv_* (backend/CONTRATO.md). Lógica de abas: logica.js (a mesma da Central antiga).
-import { resolverAgora, acompanhar, contadores, filtrar, cartao3, quando } from './regras.js?v=202612080355';
+import { resolverAgora, acompanhar, contadores, filtrar, cartao3, quando } from './regras.js?v=202612080407';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbx7lL3V6Q-HZq0x0SKEjXfhGTDTtnn78f8CTotzV72eD95AcAV9WBo2lKE6rrjoS-PbUw/exec';
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;
@@ -28,8 +28,10 @@ async function post(acao, corpo = {}) {
 
 async function carregar() {
   try {
+    if (desde && document.hidden) return;  // aba escondida não consulta (revisão 1a)
     const r = await post('pv_listar', desde ? { desde } : {});
     for (const c of r.casos) casos.set(c.id, { ...c.resumo, _etapa: c.etapa, _em: c.atualizado_em });
+    if (r.ids) { const vivos = new Set(r.ids); for (const id of [...casos.keys()]) if (!vivos.has(id)) casos.delete(id); }
     extras = r.extras || extras; desde = r.agora; erro = '';
   } catch (e) { erro = 'Não consegui atualizar: ' + e.message; }
   if (!aberto) tela();
@@ -125,4 +127,5 @@ if (perfil !== 'admin' || !senha) {
 } else {
   carregar();
   setInterval(carregar, 60e3);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) carregar(); });
 }
