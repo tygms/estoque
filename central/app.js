@@ -559,9 +559,31 @@
       v.append(...lista.slice().sort((a, b) => lim(a).localeCompare(lim(b))).map(cartao));
     } else v.append(...Logica.ordenar(lista, agora).map(cartao));
   }
+  // Botões de controle (operador 08/12): o pedido vai ao servidor e o Mac aplica em até 15 min.
+  function painelControles(ch) {
+    const pedido = k => (controles.find(c => c.chave === k) || {});
+    const enviar = (chave, valor, txt) => post("pv_controle", { chave, valor })
+      .then(r => { controles = controles.filter(c => c.chave !== chave).concat([{ chave, valor, em: r.em }]); toast(txt + " — vale em até 15 min", "ok"); desenharAvisos(); })
+      .catch(e => toast("Não gravou: " + e.message, "no"));
+    const amanha = new Date(Date.now() + 86400e3), d2 = n => String(n).padStart(2, "0");
+    const data = el("input", { type: "date", class: "campo", value: `${amanha.getFullYear()}-${d2(amanha.getMonth() + 1)}-${d2(amanha.getDate())}`, style: "width:auto" });
+    const pr = pedido("pausa_rodadas"), pp = pedido("pesquisa");
+    const rodadas = ch.pausa_ate ? `pausadas até ${ch.pausa_ate}` : "ativas";
+    const pesquisa = ch.pesquisa_pausada === true ? "pausada" : ch.pesquisa_pausada === false ? "ativa" : "?";
+    return el("details", { class: "notice-d" }, el("summary", {}, `⚙️ Controles · rodadas ${rodadas} · pesquisa ${pesquisa}`),
+      el("div", { class: "actions" }, el("b", {}, "Rodadas automáticas do pós-venda:"), data,
+        el("button", { class: "btn", type: "button", onclick: () => enviar("pausa_rodadas", data.value, "Pausa das rodadas pedida") }, "Pausar até a data"),
+        el("button", { class: "btn", type: "button", onclick: () => enviar("pausa_rodadas", "", "Rodadas reativadas") }, "Reativar")),
+      pr.em ? el("p", { class: "ref" }, `Último pedido: ${pr.valor ? "pausar até " + pr.valor : "reativar"} (${quando(pr.em)})`) : null,
+      el("div", { class: "actions" }, el("b", {}, "Pesquisa de mercado:"),
+        el("button", { class: "btn", type: "button", onclick: () => enviar("pesquisa", "pausar", "Pesquisa pausada") }, "Pausar"),
+        el("button", { class: "btn", type: "button", onclick: () => enviar("pesquisa", "ativar", "Pesquisa ativada") }, "Ativar")),
+      pp.em ? el("p", { class: "ref" }, `Último pedido: ${pp.valor} (${quando(pp.em)})`) : null,
+      el("p", { class: "ref" }, "As rodadas manuais pedidas no chat rodam mesmo com a pausa."));
+  }
   function desenharAvisos() {
     const box = $("#avisos"), al = (extras.alertas || []), ch = extras.chaves || {};
-    box.replaceChildren(...[
+    box.replaceChildren(...[ painelControles(ch),
       ch.pausa_ate ? el("p", { class: "ref" }, `Rodadas automáticas pausadas até ${ch.pausa_ate}. Modo: ${ch.modo || "?"}.`) : null,
       al.length ? el("details", { class: "notice-d" }, el("summary", {}, `⚠️ Avisos (${al.length})`), el("ul", { class: "hist" }, al.slice(0, 40).map(a => el("li", {}, a.texto)))) : null].filter(Boolean));
   }
@@ -634,7 +656,7 @@
   const API = location.hostname === "localhost" ? "/api-teste" : "https://script.google.com/macros/s/AKfycbx7lL3V6Q-HZq0x0SKEjXfhGTDTtnn78f8CTotzV72eD95AcAV9WBo2lKE6rrjoS-PbUw/exec";
   const lido = k => { try { return localStorage.getItem(k) || ""; } catch (e) { return ""; } };
   const SENHA = lido("senha"), PERFIL = lido("perfil"), DISP = lido("disp");
-  let extras = {}, desde = null;
+  let extras = {}, desde = null, controles = [];
   const casos = new Map(), decisoesDe = new Map();
   async function post(acao, corpo) {
     const r = await fetch(API, { method: "POST", body: JSON.stringify({ acao, senha: SENHA, dispositivo: DISP, ...(corpo || {}) }) });
@@ -665,7 +687,7 @@
       // 5 min para trás (revisão 1b): um lote gravado durante a consulta não se perde; repetir caso não faz mal
       const t = new Date(r.agora); t.setMinutes(t.getMinutes() - 5);
       const p2 = n => String(n).padStart(2, "0");
-      extras = r.extras || extras; carregado = true; aviso("");
+      extras = r.extras || extras; controles = r.controles || controles; carregado = true; aviso("");
       desde = isNaN(t) ? r.agora : `${t.getFullYear()}-${p2(t.getMonth() + 1)}-${p2(t.getDate())}T${p2(t.getHours())}:${p2(t.getMinutes())}:${p2(t.getSeconds())}.000`;
       montarDocs(); pedirRender(true);
     } catch (e) { aviso("Não consegui atualizar: " + e.message); }
