@@ -18,7 +18,6 @@ function motivoNovo(doc) {
 export function resolverAgora(docs, L, P, agora) {
   const itens = [];
   for (const doc of docs) {
-    if (doc.etapa === 'encerrado' && !motivoNovo(doc)) continue;
     if (L.abaDoCaso(doc, P[doc.plataforma]) === 'decidir') itens.push({ doc, motivo: 'Decidir', prazo: doc.prazo || null });
     else { const m = motivoNovo(doc); if (m) itens.push({ doc, motivo: m, prazo: doc.prazo || null }); }
   }
@@ -29,20 +28,28 @@ export function resolverAgora(docs, L, P, agora) {
 
 export function acompanhar(docs, L, P, agora) {
   const resolver = new Set(resolverAgora(docs, L, P, agora).map(i => i.doc.id));
-  const g = { andamento: [], parados: [], renato: [], entrega_direta: [], historico: [] };
+  const g = { andamento: [], parados: [], conversas: [], renato: [], entrega_direta: [], historico: [] };
   const limite = ms(agora) - SETE_DIAS;
   for (const doc of docs) {
     if (resolver.has(doc.id)) continue;
     const aba = L.abaDoCaso(doc, P[doc.plataforma]);
     if (aba === 'validacao') g.renato.push(doc);
-    else if (aba === 'entrega_direta') g.entrega_direta.push(doc);
     else if (aba === 'historico') g.historico.push(doc);
+    else if (aba === 'entrega_direta' || ehEntregaDireta(doc)) g.entrega_direta.push(doc);
     else {
       const ult = Math.max(...(doc.ultimas || []).map(u => ms(u.em) ?? 0), 0);
-      (ult && ult < limite ? g.parados : g.andamento).push(doc);
+      const parado = ult && ult < limite;
+      // backtest 08/12: conversa sem pendência parada não é "parado" (fecha sozinha em 30 dias); parado = devolução sem andar
+      (!parado ? g.andamento : doc.etapa === 'mensagem' ? g.conversas : g.parados).push(doc);
     }
   }
   return g;
+}
+
+// Entrega Direta (backtest 08/12): a marca do caso quase nunca vem; vale também registro na planilha ou chamado à assistente.
+const ASSISTENTE = ['ticket_whatsapp', 'anexar_evidencia', 'reanexar_evidencia'];
+function ehEntregaDireta(doc) {
+  return !!(doc.entrega_direta || doc.registro_entrega || (doc.partes || []).some(p => ASSISTENTE.includes(p.acao_extra)));
 }
 
 export function filtrar(itens, loja) { return !loja || loja === 'todas' ? itens : itens.filter(i => (i.doc || i).plataforma === loja); }

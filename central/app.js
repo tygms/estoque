@@ -1,6 +1,6 @@
 // Central de Pendências no app — fase 1a (espelho, 08/12): só mostra; decisões ainda na Central antiga.
 // Dados: backend do estoque, ações pv_* (backend/CONTRATO.md). Lógica de abas: logica.js (a mesma da Central antiga).
-import { resolverAgora, acompanhar, contadores, filtrar, cartao3, quando } from './regras.js?v=202612080407';
+import { resolverAgora, acompanhar, contadores, filtrar, cartao3, quando } from './regras.js?v=202612080414';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbx7lL3V6Q-HZq0x0SKEjXfhGTDTtnn78f8CTotzV72eD95AcAV9WBo2lKE6rrjoS-PbUw/exec';
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;
@@ -113,8 +113,9 @@ function tela() {
     h('h2', {}, 'Resolver agora'),
     lista.length ? lista.map(i => cartao(i, agora)) : h('p', { class: 'sub' }, 'Nada para resolver agora.'),
     h('h2', {}, 'Acompanhar'),
-    grupo('Em andamento', g.andamento), grupo('Parados há mais de 7 dias', g.parados, 'Sem conversa nova há uma semana.'),
-    grupo('Renato (validação e desfecho)', g.renato), grupo('Entrega Direta', g.entrega_direta),
+    grupo('Em andamento', g.andamento), grupo('Parados há mais de 7 dias', g.parados, 'Devolução ou solicitação sem andar há uma semana.'),
+    grupo('Renato (validação e desfecho)', g.renato), grupo('Entrega Direta', g.entrega_direta, 'Planilha da Entrega Direta e chamados à assistente.'),
+    grupo('Conversas sem pendência', g.conversas, 'Nada a fazer; fecham sozinhas depois de 30 dias sem conversa.'),
     h('details', {}, h('summary', {}, 'Planilhas'),
       [['planilha_pendencias', 'Pendências da Entrega Direta'], ['planilha_erros', 'Erros de expedição'], ['planilha_creditos', 'Créditos'], ['planilha_validacoes', 'Validações']]
         .map(([k, n]) => h('details', {}, h('summary', {}, `${n} (${(extras[k] || []).length})`), tabela(extras[k])))),
