@@ -1,5 +1,5 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
-import { baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem } from './regras.js?v=202612091238';
+import { baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem } from './regras.js?v=202612091250';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbx7lL3V6Q-HZq0x0SKEjXfhGTDTtnn78f8CTotzV72eD95AcAV9WBo2lKE6rrjoS-PbUw/exec';
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: backend/teste/servidor.mjs (Code.gs no simulador)
@@ -74,7 +74,7 @@ function telaEntrar(msg = '') {
     } catch (e) { telaEntrar(MSG[e.message] || 'Sem conexão. Tente de novo.'); }
   } }, 'Entrar');
   inp.onkeydown = e => { if (e.key === 'Enter') bt.click(); };
-  montar(h('img', { src: 'logo.png?v=202612091238', alt: 'Logo', class: 'logo' }),
+  montar(h('img', { src: 'logo.png?v=202612091250', alt: 'Logo', class: 'logo' }),
     h('div', { class: 'card' }, h('h2', {}, 'Entrar'), h('p', { class: 'sub' }, 'Estoque e Devoluções: a sua senha abre a sua área.'), inp, msg && h('p', { class: 'erro' }, msg), bt));
 }
 
@@ -766,7 +766,7 @@ function responderPesquisa(c, filtro, antes = null) {
   const obs = h('textarea', { maxlength: '1000', rows: '4', placeholder: 'Anotações sobre o produto, retorno do fornecedor…' });
   const linhaSim = () => {
     const l = h('input', { type: 'url', placeholder: 'Link do anúncio' }), p = h('input', { type: 'text', inputmode: 'decimal', placeholder: 'Preço de venda (R$)' });
-    const el = h('div', { class: 'pesq-forn' }, l, p); el.ler = () => ({ link: l.value.trim(), preco: p.value.trim() }); return el;
+    const el = h('div', { class: 'pesq-forn' }, l, p); el.ler = () => ({ link: l.value.trim().split('#')[0], preco: p.value.trim() }); return el;  // sem o rastreio do ML
   };
   const sims = h('div', {}, linhaSim());
   let temSim = '';
@@ -1019,7 +1019,7 @@ async function abrir() {
   catch (e) {
     if (MSG[e.message]) return telaEntrar(MSG[e.message]);
     status.textContent = '';
-    montar(h('img', { src: 'logo.png?v=202612091238', alt: 'Logo', class: 'logo' }),
+    montar(h('img', { src: 'logo.png?v=202612091250', alt: 'Logo', class: 'logo' }),
       h('div', { class: 'card' }, h('p', { class: 'erro' }, 'Sem conexão com o servidor.'), h('button', { class: 'enviar', onclick: abrir }, 'Tentar de novo')));
   }
 }
