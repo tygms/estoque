@@ -1,13 +1,14 @@
 // Tela do Renato (design 03/12). Dados: backend Apps Script (CONTRATO.md). Nada de dado do comprador aqui.
-import { abrirCamera } from './camera.js?v=202612091808';
-import { aba, ABAS, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, podeEnviarTodas, unidadesDe, opcoesPar, novidade, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612091808';
+import { abrirCamera } from './camera.js?v=202612091842';
+import { aba, ABAS, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, podeEnviarTodas, unidadesDe, opcoesPar, novidade, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612091842';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbxtEOzAMY1nbEFzHWWwwqafz8I38sEYDo7k69J7G4dbZhy1SGYMvHSwgcl8awXonbYz/exec';  // backend Apps Script
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: servidor falso (scripts de teste)
 const app = document.getElementById('app');
 const status = document.getElementById('status');
 // só elementos e textos na tela (03/12: null/[object …] apareciam escritos)
-const montar = (...xs) => app.replaceChildren(...xs.flat(Infinity).filter(x => x != null && x !== false && !(x instanceof Event)));
+let volta = null;  // tela de dentro (analisar, retificar): Voltar leva à respondida, não à lista (operador 09/12)
+const montar = (...xs) => (volta = null, app.replaceChildren(...xs.flat(Infinity).filter(x => x != null && x !== false && !(x instanceof Event))));
 const CAMPOS = [
   { id: 'foto_etiqueta', texto: '1. Pacote fechado com a etiqueta', modo: 'foto' },
   { id: 'video_abertura', texto: '2. Vídeo da abertura (até 58 s)', modo: 'video' },
@@ -45,6 +46,7 @@ window.addEventListener('popstate', () => {
   const cam = document.querySelector('.cam-fechar, .cam-erro button');
   if (cam) { porVoltar = true; cam.click(); return; }
   const m = document.querySelector('.modal'); if (m) { m.remove(); return; }
+  if (volta) { empilhar(); volta(); return; }
   if (atual) telaLista();
 });
 // Operador 05/12: um gesto voltava duas telas (o celular já volta sozinho pelo gesto da borda, e este voltava de novo,
@@ -81,7 +83,7 @@ async function post(acao, corpo = {}) {
 function telaSenha(msg = '') {
   atual = null; topo(false); status.textContent = '';
   const inp = h('input', { type: 'tel', inputmode: 'numeric', maxlength: '6', placeholder: 'Senha do dia (6 números)' });
-  montar(h('img', { src: 'logo.png?v=202612091808', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
+  montar(h('img', { src: 'logo.png?v=202612091842', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
     h('p', { class: 'sub' }, 'A senha do dia está no PDF das 6h. Admin: a sua senha do estoque.'), inp, msg && h('p', { class: 'erro' }, msg),
     h('button', { class: 'enviar', onclick: async () => { senha = inp.value.trim(); try { await carregar(); reenviarPendentes(); }
       catch (e) { telaSenha(e.message === 'bloqueado' ? 'Este celular foi bloqueado por senha errada. Peça o desbloqueio.' : 'Senha errada.'); } } }, 'Entrar')));
@@ -265,7 +267,20 @@ function rascunho(uid) {
 const salvarRascunho = uid => guardar('r:' + uid, JSON.stringify(RASCUNHOS.get(uid)));
 
 const doEnvio = u => ({ voltou: u.voltou, marcacoes: u.marcacoes || {}, faltando: u.faltando || [], outro: u.outro || '', estoque: u.estoque || '', item_id: u.item_id || '', observacao: u.observacao || '' });
-// Retificar em outro aparelho: monta o rascunho a partir da resposta guardada no servidor.
+// Retificar (operador 09/12): sempre a partir da resposta guardada no servidor; nada muda nem é enviado até "Salvar a
+// correção". Voltar descarta o que foi mexido e fecha o cadeado.
+function retificar(t) {
+  const o = dados.respostas[t.uid] || {};
+  DESTRAVADOS.add(t.uid); RASCUNHOS.set(t.uid, {});
+  if (o.nao_recebido) salvarRascunho(t.uid); else rascunhoDaResposta(t.uid, structuredClone(o));  // cópia: mexer no rascunho não muda a resposta na tela
+  telaTicket(t);
+}
+function cancelarRetificar(t) {
+  DESTRAVADOS.delete(t.uid); RASCUNHOS.set(t.uid, {}); salvarRascunho(t.uid);
+  telaTravada(t); window.scrollTo(0, 0);
+}
+const retificando = t => respondida(t) && DESTRAVADOS.has(t.uid);
+const voltarDoTicket = t => retificando(t) ? cancelarRetificar(t) : voltarLista();
 function rascunhoDaResposta(uid, o) {
   const r = rascunho(uid);
   if (r.enviado_em || (r.arquivos || []).length) return r;
@@ -350,6 +365,7 @@ function telaAnalise(t) {
       t.fotos_cliente ? h('p', { class: 'sub' }, 'Foto do cliente: ' + t.fotos_cliente) : null),
     h('div', { class: 'card' }, h('b', {}, `O Renato respondeu em ${quando(o.em)}`), linhasResposta(t, o)),
     cartaoMidia(ids, o.nomes, t.plataforma, t.pedido));
+  volta = () => telaTravada(t);
   window.scrollTo(0, 0);
 }
 
@@ -382,7 +398,7 @@ function telaTravada(t) {
     h('div', { class: 'card travada' }, h('div', { class: 'cadeado' }, '🔒'), h('b', {}, `Respondida em ${quando(o.em)}`),
       arquivosResposta(t, o), linhasResposta(t, o)),
     ehAdmin() ? h('button', { class: 'enviar', onclick: () => telaAnalise(t) }, '🔎 Analisar resposta') : null,
-    h('button', { class: 'sec enviar', onclick: () => { DESTRAVADOS.add(t.uid); if (!o.nao_recebido) rascunhoDaResposta(t.uid, o); telaTicket(t); } },
+    h('button', { class: 'sec enviar', onclick: () => retificar(t) },
       '🔓 Retificar (abrir o cadeado)'));
 }
 
@@ -442,6 +458,7 @@ function telaTicket(t, erro = '') {
       campoItem(t, u, salvar),
       h('textarea', { rows: '2', placeholder: 'Observação (opcional)', oninput: e => { u.observacao = e.target.value; salvar(); } }, u.observacao || ''))])])];
   const naoChegou = h('button', { class: 'sec enviar', onclick: async () => {
+    if (naoChegou.textContent !== 'Toque de novo para confirmar') { naoChegou.textContent = 'Toque de novo para confirmar'; return; }  // um toque só enviava (09/12)
     naoChegou.disabled = true; naoChegou.textContent = 'enviando…';
     const payload = { uid: t.uid, plataforma: t.plataforma, pedido: t.pedido, nao_recebido: true, marcacoes: {}, faltando: [],
       outro: '', estoque: '', observacao: 'Renato: pacote não chegou ao galpão', arquivos: [], nomes: [] };
@@ -461,9 +478,9 @@ function telaTicket(t, erro = '') {
       produto: t.produto || '', variante: t.variante || '', quantidade: t.quantidade || 1, ...(unidades.length < 2 && r.marcacoes.nosso === 'nao' ? NAO_NOSSO : itemEscolhido(t, r)) };
     try { await post('responder', payload); r.enviado_em = new Date().toISOString(); salvar(); concluir(payload); }  // rascunho fica: dá para retificar
     catch (e) { if (e.message === 'senha' || e.message === 'bloqueado') telaSenha('Senha do dia mudou: digite a nova. O que você preencheu está salvo.');
-      else telaTicket(t, 'Não enviou (' + e.message + '). Tente de novo.'); } } }, respondida(t) ? 'Enviar a correção' : 'Enviar');
+      else telaTicket(t, 'Não enviou (' + e.message + '). Tente de novo.'); } } }, respondida(t) ? 'Salvar a correção' : 'Enviar');
   montar(
-    h('button', { class: 'sec', onclick: () => voltarLista() }, '← Voltar'),
+    h('button', { class: 'sec', onclick: () => voltarDoTicket(t) }, '← Voltar'),
     t.video_obrigatorio ? h('div', { class: 'faixa' }, '🎥 FILME ANTES DE ABRIR O PACOTE (etiqueta inteira, até 58 s)') : null,
     cabecalho(t),
     h('div', { class: 'card' }, h('b', {}, 'O cliente disse'), h('p', {}, t.relato || '—'),
@@ -477,6 +494,7 @@ function telaTicket(t, erro = '') {
     erro ? h('p', { class: 'erro' }, erro) : null,
     t.faixa !== 'a_caminho' ? naoChegou : null,
     enviar);
+  if (retificando(t)) volta = () => cancelarRetificar(t);
 }
 
 // Devolução lacrada e extraviada (junção 05/12): uma pergunta, sem as fotos da conferência.
@@ -499,9 +517,9 @@ function telaSimples(t, erro = '') {
     try { await post('responder', payload); r.enviado_em = new Date().toISOString(); salvar(); dados.respostas[t.uid] = { ...payload, em: r.enviado_em };
       DESTRAVADOS.delete(t.uid); saindo = t.uid; voltarLista(); }
     catch (e) { if (e.message === 'senha' || e.message === 'bloqueado') telaSenha('Senha do dia mudou: digite a nova. O que você preencheu está salvo.');
-      else telaSimples(t, 'Não enviou (' + e.message + '). Tente de novo.'); } } }, respondida(t) ? 'Enviar a correção' : 'Enviar');
+      else telaSimples(t, 'Não enviou (' + e.message + '). Tente de novo.'); } } }, respondida(t) ? 'Salvar a correção' : 'Enviar');
   montar(
-    h('button', { class: 'sec', onclick: () => voltarLista() }, '← Voltar'),
+    h('button', { class: 'sec', onclick: () => voltarDoTicket(t) }, '← Voltar'),
     cabecalho(t),
     h('div', { class: 'card' }, h('b', {}, ida ? 'O que aconteceu' : 'Pacote extraviado'), h('p', {}, t.relato || '—'),
       t.feito ? h('p', { class: 'sub' }, t.feito) : null, h('b', {}, 'O que fazer'), h('p', {}, t.testar)),
@@ -515,6 +533,7 @@ function telaSimples(t, erro = '') {
       ida ? h('textarea', { rows: '2', placeholder: 'Observação (opcional)', oninput: e => { r.observacao = e.target.value; salvar(); } }, r.observacao || '') : null),
     erro ? h('p', { class: 'erro' }, erro) : null,
     enviar);
+  if (retificando(t)) volta = () => cancelarRetificar(t);
 }
 
 // Não identificada: foto da caixa e do produto em campos próprios; depois de enviada fica no histórico (Respondidas).
