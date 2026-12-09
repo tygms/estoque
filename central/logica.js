@@ -430,7 +430,7 @@
   var PERGUNTAS_RENATO = { funciona: "Liga e funciona?", mau_uso: "Sinal de queda ou mau uso?", nosso: "É o nosso produto?",
     variante: "É a mesma variante do pedido?", vazio: "O pacote veio vazio?", caixa_original: "Veio na caixa original?",
     caixa_envio: "Caixa de envio amassada ou rasgada?", danificado: "Produto danificado?", intacto: "Está intacto (sem uso)?",
-    com_caixa: "Voltou com a caixa?" };
+    com_caixa: "Voltou com a caixa?", nosso_obs: "O que voltou" };
   function conferenciaRenato(v, pedido) {
     var ni = v && v.nao_identificada;
     if (ni) return { linhas: [["Devolução não identificada", "rastreio " + (ni.rastreio || "—")], ["Como chegou", ni.descricao || "—"]],
@@ -439,13 +439,13 @@
     if (r.nao_recebido) return { linhas: [["Recebido no galpão?", "Não (Renato)"]], drive: "https://drive.google.com/drive/search?q=" + encodeURIComponent(pedido),
                                  aviso: "Parte preparada: devolução não localizada no recebimento" };
     var sn = function (x) { return x === "sim" ? "Sim" : x === "nao" ? "Não" : "—"; };
-    var linhas = Object.keys(r.marcacoes || {}).map(function (k) { return [PERGUNTAS_RENATO[k] || k, sn(r.marcacoes[k])]; });
+    var linhas = Object.keys(r.marcacoes || {}).map(function (k) { return [PERGUNTAS_RENATO[k] || k, k === "nosso_obs" ? r.marcacoes[k] || "—" : sn(r.marcacoes[k])]; });
     var falta = (r.faltando || []).concat((r.outro || "").trim() ? [r.outro.trim()] : []);
     if (falta.length) linhas.push(["Faltou", falta.join(", ")]);
     (r.unidades || []).forEach(function (u, i) {
       linhas.push(["Produto " + (i + 1), u.voltou === "nao" ? "Não voltou" : u.estoque === "sim" ? "Volta ao estoque" : "Vai para troca"]);
     });
-    linhas.push(["Volta ao estoque?", r.estoque === "misto" ? "Uma parte (ver cada produto)" : r.estoque === "nao" ? "Não (troca)" : sn(r.estoque)]);
+    linhas.push(["Volta ao estoque?", (r.marcacoes || {}).nosso === "nao" && !r.estoque ? "Nada (não é o nosso produto)" : r.estoque === "misto" ? "Uma parte (ver cada produto)" : r.estoque === "nao" ? "Não (troca)" : sn(r.estoque)]);
     if ((r.observacao || "").trim()) linhas.push(["Observação", r.observacao.trim()]);
     return { linhas: linhas, drive: "https://drive.google.com/drive/search?q=" + encodeURIComponent(pedido),
              aviso: r.video_erro ? "O vídeo não converteu: conferir no Drive antes de aprovar" : null };

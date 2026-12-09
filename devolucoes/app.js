@@ -1,6 +1,6 @@
 // Tela do Renato (design 03/12). Dados: backend Apps Script (CONTRATO.md). Nada de dado do comprador aqui.
-import { abrirCamera } from './camera.js?v=202612091753';
-import { aba, ABAS, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, podeEnviarTodas, unidadesDe, opcoesPar, novidade, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612091753';
+import { abrirCamera } from './camera.js?v=202612091808';
+import { aba, ABAS, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, podeEnviarTodas, unidadesDe, opcoesPar, novidade, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612091808';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbxtEOzAMY1nbEFzHWWwwqafz8I38sEYDo7k69J7G4dbZhy1SGYMvHSwgcl8awXonbYz/exec';  // backend Apps Script
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: servidor falso (scripts de teste)
@@ -81,7 +81,7 @@ async function post(acao, corpo = {}) {
 function telaSenha(msg = '') {
   atual = null; topo(false); status.textContent = '';
   const inp = h('input', { type: 'tel', inputmode: 'numeric', maxlength: '6', placeholder: 'Senha do dia (6 números)' });
-  montar(h('img', { src: 'logo.png?v=202612091753', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
+  montar(h('img', { src: 'logo.png?v=202612091808', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
     h('p', { class: 'sub' }, 'A senha do dia está no PDF das 6h. Admin: a sua senha do estoque.'), inp, msg && h('p', { class: 'erro' }, msg),
     h('button', { class: 'enviar', onclick: async () => { senha = inp.value.trim(); try { await carregar(); reenviarPendentes(); }
       catch (e) { telaSenha(e.message === 'bloqueado' ? 'Este celular foi bloqueado por senha errada. Peça o desbloqueio.' : 'Senha errada.'); } } }, 'Entrar')));
@@ -354,6 +354,7 @@ function telaAnalise(t) {
 }
 
 // Respondida: cadeado; o Renato vê como respondeu e pode retificar (operador 03/12).
+const NAO_NOSSO = { item_id: '', item_nome: 'Não é o nosso produto' };
 const simNao = v => v === 'sim' ? 'Sim' : v === 'nao' ? 'Não' : '—';
 const arquivosResposta = (t, o) => o.nao_recebido || ['ida', 'extravio'].includes(t.grupo) ? null : [h('p', { class: 'sub' }, 'Fotos e vídeo enviados'),
   (o.nomes || []).length ? listaArquivos(o.nomes) : h('p', {}, `${(o.arquivos || []).length} arquivo(s)`)];
@@ -365,10 +366,12 @@ function linhasResposta(t, o) {
         t.grupo === 'ida' && m.chegou === 'sim' ? h('p', {}, `Destino: ${o.estoque === 'sim' ? 'Volta ao estoque' : 'Troca com fornecedor'}`) : null,
         o.item_nome ? h('p', {}, `Item do estoque: ${o.item_nome}`) : null,
         o.observacao ? h('p', { class: 'sub' }, (t.grupo === 'extravio' ? 'Chamado: ' : 'Obs.: ') + o.observacao) : null] : [
+        m.nosso ? h('p', {}, `É o nosso produto? ${sn(m.nosso)}`) : null,
+        ...(m.nosso === 'nao' && m.nosso_obs ? [h('p', {}, 'O que voltou: ' + m.nosso_obs), h('p', {}, 'Destino: nenhum (não é o nosso produto)')] : [
         (o.faltando || []).length || o.outro ? h('p', {}, 'Faltou: ' + [...(o.faltando || []), o.outro].filter(Boolean).join(', ')) : h('p', {}, 'Faltou: nada'),
         ...perguntas(t.grupo, t.inspecao, o).map(p => h('p', {}, `${p.texto} ${sn(m[p.id])}${(m[p.id + '_opc'] || []).length ? ' · ' + m[p.id + '_opc'].join(', ') : ''}${m[p.id + '_obs'] ? ' · ' + m[p.id + '_obs'] : ''}`)),
         h('p', {}, `Destino: ${o.estoque === 'sim' ? 'Volta ao estoque' : o.estoque === 'nao' ? 'Troca com fornecedor' : '—'}`),
-        o.item_nome ? h('p', {}, `Item do estoque: ${o.item_nome}`) : null, o.observacao ? h('p', { class: 'sub' }, 'Obs.: ' + o.observacao) : null];
+        o.item_nome ? h('p', {}, `Item do estoque: ${o.item_nome}`) : null]), o.observacao ? h('p', { class: 'sub' }, 'Obs.: ' + o.observacao) : null];
 }
 function telaTravada(t) {
   atual = t.uid;
@@ -413,6 +416,11 @@ function telaTicket(t, erro = '') {
       h('label', { class: 'chk' }, h('input', { type: 'checkbox', ...(u.voltou === 'nao' ? { checked: '' } : {}),
         onchange: e => { u.voltou = e.target.checked ? 'nao' : 'sim'; salvar(); de_novo(); } }), 'Este produto NÃO voltou no pacote')) : null,
     ...(u.voltou === 'nao' && nUn > 1 ? [] : [
+    // Operador 09/12: em todo ticket. Não é o nosso → nem estoque nem troca; só o que voltou.
+    h('div', { class: 'card' }, h('div', { class: 'campo', style: 'border-top:0' }, h('b', {}, 'O que voltou é o nosso produto?'), sn(u.marcacoes, 'nosso', de_novo)),
+      u.marcacoes.nosso === 'nao' ? [h('p', { class: 'erro' }, 'Não vai para o estoque nem para troca.'),
+        h('textarea', { rows: '2', placeholder: 'O que voltou no lugar? (ex.: fone usado de outra marca)', oninput: e => { u.marcacoes.nosso_obs = e.target.value; salvar(); } }, u.marcacoes.nosso_obs || '')] : null),
+    ...(u.marcacoes.nosso === 'nao' ? [] : [
     h('div', { class: 'card' }, h('b', {}, 'O que faltou?'), h('p', { class: 'sub' }, 'Marque tudo o que NÃO voltou.'),
       ...(t.kit || []).map(item => { const tem = entradaFalta(item, u.faltando), par = (t.kit_pares || []).includes(item) ? opcoesPar(item) : null;
         const trocar = novo => { u.faltando = [...u.faltando.filter(x => x !== tem), ...(novo ? [novo] : [])]; salvar(); de_novo(); };
@@ -432,7 +440,7 @@ function telaTicket(t, erro = '') {
       h('div', { class: 'campo' }, h('b', {}, 'Para onde vai?'), h('div', { class: 'sn' }, ...[['sim', 'Volta ao estoque'], ['nao', 'Troca com fornecedor']].map(([v, txt]) =>
         h('button', { class: u.estoque === v ? 'on' : 'sec', onclick: () => { u.estoque = v; salvar(); de_novo(); } }, txt)))),
       campoItem(t, u, salvar),
-      h('textarea', { rows: '2', placeholder: 'Observação (opcional)', oninput: e => { u.observacao = e.target.value; salvar(); } }, u.observacao || ''))])];
+      h('textarea', { rows: '2', placeholder: 'Observação (opcional)', oninput: e => { u.observacao = e.target.value; salvar(); } }, u.observacao || ''))])])];
   const naoChegou = h('button', { class: 'sec enviar', onclick: async () => {
     naoChegou.disabled = true; naoChegou.textContent = 'enviando…';
     const payload = { uid: t.uid, plataforma: t.plataforma, pedido: t.pedido, nao_recebido: true, marcacoes: {}, faltando: [],
@@ -443,13 +451,14 @@ function telaTicket(t, erro = '') {
     const ok = (r.arquivos || []).filter(a => a.estado === 'ok');
     const v = podeEnviarTodas(t, resumoArquivos(r.arquivos || []), us.map(u => ({ voltou: u.voltou, faltando: u.faltando, outro: u.outro, estoque: u.estoque, marcacoes: u.marcacoes })));
     if (!v.ok) return telaTicket(t, v.motivo);
-    if (us.some(u => u.voltou !== 'nao' && faltaItem(t, u))) return telaTicket(t, modoItem(t) === 'cores' ? 'Escolha a cor que voltou.' : 'Escolha qual produto voltou.');
+    if (us.some(u => u.voltou !== 'nao' && u.marcacoes.nosso !== 'nao' && faltaItem(t, u))) return telaTicket(t, modoItem(t) === 'cores' ? 'Escolha a cor que voltou.' : 'Escolha qual produto voltou.');
     enviar.disabled = true; enviar.textContent = 'enviando…';
     const unidades = us.map(u => u.voltou === 'nao' ? { voltou: 'nao', marcacoes: {}, faltando: [], outro: '', estoque: '', observacao: u.observacao || '' }
+      : u.marcacoes.nosso === 'nao' ? { voltou: 'sim', marcacoes: marcacoesFinais(t, u), faltando: [], outro: '', estoque: '', observacao: u.observacao || '', ...NAO_NOSSO }
       : { voltou: 'sim', marcacoes: marcacoesFinais(t, u), faltando: u.faltando, outro: u.outro || '', estoque: u.estoque, observacao: u.observacao || '', ...itemEscolhido(t, u) });
     const payload = { uid: t.uid, plataforma: t.plataforma, pedido: t.pedido, ...(nUn > 1 ? { ...juntar(unidades), unidades }
-      : { marcacoes: unidades[0].marcacoes, faltando: unidades[0].faltando, outro: r.outro || '', estoque: r.estoque, observacao: r.observacao || '' }), arquivos: ok.map(a => a.file_id), nomes: ok.map(a => a.nome),
-      produto: t.produto || '', variante: t.variante || '', quantidade: t.quantidade || 1, ...itemEscolhido(t, r) };
+      : { marcacoes: unidades[0].marcacoes, faltando: unidades[0].faltando, outro: unidades[0].outro, estoque: unidades[0].estoque, observacao: unidades[0].observacao }), arquivos: ok.map(a => a.file_id), nomes: ok.map(a => a.nome),
+      produto: t.produto || '', variante: t.variante || '', quantidade: t.quantidade || 1, ...(unidades.length < 2 && r.marcacoes.nosso === 'nao' ? NAO_NOSSO : itemEscolhido(t, r)) };
     try { await post('responder', payload); r.enviado_em = new Date().toISOString(); salvar(); concluir(payload); }  // rascunho fica: dá para retificar
     catch (e) { if (e.message === 'senha' || e.message === 'bloqueado') telaSenha('Senha do dia mudou: digite a nova. O que você preencheu está salvo.');
       else telaTicket(t, 'Não enviou (' + e.message + '). Tente de novo.'); } } }, respondida(t) ? 'Enviar a correção' : 'Enviar');

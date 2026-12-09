@@ -3,7 +3,7 @@
 const ARRANHOES = { id: 'arranhoes', texto: 'Riscos ou arranhões (carcaça, metal, borrachas gastas)?' };
 const PERGUNTAS = {
   defeito: [{ id: 'funciona', texto: 'Liga e funciona?' }, { id: 'mau_uso', texto: 'Sinal de queda ou mau uso?' }, ARRANHOES],
-  errado: [{ id: 'nosso', texto: 'É o nosso produto?' }, { id: 'variante', texto: 'É a mesma variante do pedido?' }],
+  errado: [{ id: 'variante', texto: 'É a mesma variante do pedido?' }],
   faltando: [{ id: 'vazio', texto: 'O pacote veio vazio?' }, { id: 'caixa_original', texto: 'Veio na caixa original?' }, ARRANHOES],
   avariado: [{ id: 'caixa_envio', texto: 'Caixa de envio amassada ou rasgada?' }, { id: 'danificado', texto: 'Produto danificado?' }, ARRANHOES],
   mudou_ideia: [{ id: 'intacto', texto: 'Está intacto (sem uso)?' }, { id: 'com_caixa', texto: 'Voltou com a caixa?' }, ARRANHOES],
@@ -50,6 +50,7 @@ export const TIKTOK_CAIXA = 'A política do TikTok não aceita reclamação só 
 // Microfones (operador 09/12): item `teste` ("liga e funciona" por parte) entra no lugar do "Liga e funciona?" geral, em
 // todo motivo. Com a resposta em andamento (r): parte que não voltou, pacote vazio ou produto de outro não são perguntados.
 export function perguntas(grupo, inspecao = [], r = {}) {
+  if ((r.marcacoes || {}).nosso === 'nao') return [];  // não é o nosso: nada mais a conferir
   let base = PERGUNTAS[grupo] || PERGUNTAS.defeito;
   if (!(inspecao || []).length) return base;
   const m = r.marcacoes || {}, falta = r.faltando || [], temTeste = inspecao.some(i => i.teste);
@@ -58,7 +59,7 @@ export function perguntas(grupo, inspecao = [], r = {}) {
   if (falta.some(x => /cabo/i.test(x))) inspecao = inspecao.filter(i => !/^cabo/i.test(i.texto));
   if (temTeste) {
     base = base.filter(p => p.id !== 'funciona');
-    inspecao = m.nosso === 'nao' || m.vazio === 'sim' ? []
+    inspecao = m.vazio === 'sim' ? []
       : inspecao.filter(i => !(falta.includes('receptor') && /receptor/.test(i.texto)) && !(falta.includes('2 microfones') && /microfones/.test(i.texto)));
   }
   const cap = x => x.charAt(0).toUpperCase() + x.slice(1);
@@ -78,8 +79,9 @@ export const entradaFalta = (item, faltando) => (faltando || []).find(x => x ===
 // O que vai na resposta: só as perguntas que estão na tela. `funciona` (usado na disputa) = todas as partes ligam.
 export function marcacoesFinais(t, r) {
   const m = r.marcacoes || {};
+  if (m.nosso === 'nao') return { nosso: 'nao', nosso_obs: (m.nosso_obs || '').trim() };
   if (!(t.inspecao || []).length) return m;
-  const out = {};
+  const out = m.nosso ? { nosso: m.nosso } : {};
   for (const p of perguntas(t.grupo, t.inspecao, r)) for (const k of [p.id, p.id + '_opc', p.id + '_obs']) if (m[k] !== undefined) out[k] = m[k];
   if (t.inspecao.some(i => i.teste) && (PERGUNTAS[t.grupo] || PERGUNTAS.defeito).some(p => p.id === 'funciona')) {
     out.funciona = t.inspecao.filter(i => i.teste).every(i => out[i.id] === 'sim') ? 'sim' : 'nao';
@@ -95,11 +97,11 @@ export function juntar(us) {
   const vieram = us.filter(u => u.voltou !== 'nao'), m = {};
   for (const u of vieram) for (const [k, v] of Object.entries(u.marcacoes || {})) {
     if (k.endsWith('_opc')) m[k] = [...new Set([...(m[k] || []), ...v])];
-    else if (k.endsWith('_obs')) m[k] = [m[k], v].filter(Boolean).join('; ');
+    else if (k.endsWith('_obs')) { if (v || m[k]) m[k] = [m[k], v].filter(Boolean).join('; '); }
     else if (m[k] === undefined) m[k] = v;
     else if (m[k] !== v) m[k] = /^(funciona|func_|ok_|nosso|variante|intacto|com_caixa|caixa_original)/.test(k) ? 'nao' : 'sim';
   }
-  const n = us.length - vieram.length, destinos = [...new Set(vieram.map(u => u.estoque))];
+  const n = us.length - vieram.length, destinos = [...new Set(vieram.map(u => u.estoque).filter(Boolean))];
   return { marcacoes: m, faltando: [...new Set([...vieram.flatMap(u => u.faltando || []), ...(n ? [`${n} unidade${n > 1 ? 's' : ''}`] : [])])],
     outro: vieram.map(u => u.outro).filter(Boolean).join('; '), estoque: destinos.length > 1 ? 'misto' : destinos[0] || '',
     observacao: us.map((u, i) => u.observacao ? `Produto ${i + 1}: ${u.observacao}` : '').filter(Boolean).join(' | ') };
@@ -130,7 +132,11 @@ export function podeEnviar(ticket, r) {
     return { ok: true };
   }
   if (ticket.video_obrigatorio && !(r.videos > 0)) return nao('vídeo da abertura obrigatório');
+  const naoNosso = m.nosso === 'nao';
   if ((r.faltamPadrao || []).length) return nao('faltam as fotos: ' + r.faltamPadrao.join(', '));
+  // Operador 09/12 (261127BXESEBSK): em todo ticket. Não é o nosso → sem estoque e sem troca; basta dizer o que voltou.
+  if (!['sim', 'nao'].includes(m.nosso)) return nao('responda se é o nosso produto');
+  if (naoNosso) return (m.nosso_obs || '').trim() ? { ok: true } : nao('escreva o que voltou no lugar do nosso produto');
   const par = (ticket.kit_pares || []).find(x => (r.faltando || []).includes(x));
   if (par) return nao('diga quantos voltaram: ' + par);
   if (perguntas(ticket.grupo, ticket.inspecao, r).some(p => !['sim', 'nao'].includes((r.marcacoes || {})[p.id]))) return nao('responda todas as perguntas');
