@@ -165,3 +165,18 @@ export function valorNoMes(compras, custos, mes) {
   const k = custos.reduce((a, x) => a + parcelaDoMes(Number(x.valor), x.parcelas, mesDe(x.em), mes), 0);
   return { compras: r2(c), custos: r2(k) };
 }
+
+// Item da equipe (operador 09/12): compra "Outro" que é de alguém da equipe, paga com o caixa, descontada no fim do mês.
+const chavePessoa = p => String(p || '').trim().toLowerCase();
+export function descontosEquipe(compras) {
+  const por = {};
+  for (const c of compras) {
+    if (c.item_id || c.equipe !== 'sim' || c.descontado_em || !chavePessoa(c.pessoa)) continue;
+    const k = chavePessoa(c.pessoa);
+    if (!por[k]) por[k] = { pessoa: String(c.pessoa).trim(), total: 0, linhas: [] };
+    por[k].linhas.push(c); por[k].total = r2(por[k].total + Number(c.qtd) * Number(c.preco));
+  }
+  return Object.values(por).sort((a, b) => a.pessoa.localeCompare(b.pessoa, 'pt-BR'));
+}
+// "Outro" da empresa que ainda não está ligado a um item da Base (item da equipe não entra).
+export function outrosSemItem(compras) { return compras.filter(c => !c.item_id && c.equipe !== 'sim'); }
