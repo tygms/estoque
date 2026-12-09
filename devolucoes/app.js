@@ -1,6 +1,6 @@
 // Tela do Renato (design 03/12). Dados: backend Apps Script (CONTRATO.md). Nada de dado do comprador aqui.
-import { abrirCamera } from './camera.js?v=202612091627';
-import { aba, ABAS, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, marcacoesFinais, modoItem, opcoesPar, novidade, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612091627';
+import { abrirCamera } from './camera.js?v=202612091653';
+import { aba, ABAS, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, marcacoesFinais, modoItem, opcoesPar, novidade, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612091653';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbxtEOzAMY1nbEFzHWWwwqafz8I38sEYDo7k69J7G4dbZhy1SGYMvHSwgcl8awXonbYz/exec';  // backend Apps Script
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: servidor falso (scripts de teste)
@@ -10,7 +10,7 @@ const status = document.getElementById('status');
 const montar = (...xs) => app.replaceChildren(...xs.flat(2).filter(x => x != null && x !== false && !(x instanceof Event)));
 const CAMPOS = [
   { id: 'foto_etiqueta', texto: '1. Pacote fechado com a etiqueta', modo: 'foto' },
-  { id: 'video_abertura', texto: '2. Vídeo da abertura (até 30 s)', modo: 'video' },
+  { id: 'video_abertura', texto: '2. Vídeo da abertura (até 58 s)', modo: 'video' },
   { id: 'foto_mesa', texto: '3. Tudo em cima da mesa', modo: 'foto' },
   { id: 'foto_close', texto: '4. Close do problema / do teste', modo: 'foto' },
 ];
@@ -81,7 +81,7 @@ async function post(acao, corpo = {}) {
 function telaSenha(msg = '') {
   atual = null; topo(false); status.textContent = '';
   const inp = h('input', { type: 'tel', inputmode: 'numeric', maxlength: '6', placeholder: 'Senha do dia (6 números)' });
-  montar(h('img', { src: 'logo.png?v=202612091627', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
+  montar(h('img', { src: 'logo.png?v=202612091653', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
     h('p', { class: 'sub' }, 'A senha do dia está no PDF das 6h. Admin: a sua senha do estoque.'), inp, msg && h('p', { class: 'erro' }, msg),
     h('button', { class: 'enviar', onclick: async () => { senha = inp.value.trim(); try { await carregar(); reenviarPendentes(); }
       catch (e) { telaSenha(e.message === 'bloqueado' ? 'Este celular foi bloqueado por senha errada. Peça o desbloqueio.' : 'Senha errada.'); } } }, 'Entrar')));
@@ -420,7 +420,7 @@ function telaTicket(t, erro = '') {
       else telaTicket(t, 'Não enviou (' + e.message + '). Tente de novo.'); } } }, respondida(t) ? 'Enviar a correção' : 'Enviar');
   montar(
     h('button', { class: 'sec', onclick: () => voltarLista() }, '← Voltar'),
-    t.video_obrigatorio ? h('div', { class: 'faixa' }, '🎥 FILME ANTES DE ABRIR O PACOTE (etiqueta inteira, até 30 s)') : null,
+    t.video_obrigatorio ? h('div', { class: 'faixa' }, '🎥 FILME ANTES DE ABRIR O PACOTE (etiqueta inteira, até 58 s)') : null,
     cabecalho(t),
     h('div', { class: 'card' }, h('b', {}, 'O cliente disse'), h('p', {}, t.relato || '—'),
       t.fotos_cliente ? h('p', { class: 'sub' }, 'Foto do cliente: ' + t.fotos_cliente) : null,
@@ -596,7 +596,7 @@ function modalModelos() {
         ['3-mesa', 'Tudo o que veio, espalhado na mesa'], ['4-close', 'De perto: o problema ou o teste funcionando']].map(([n, txt]) =>
       h('div', {}, h('p', { class: 'sub' }, txt), h('img', { src: `modelos/${n}.jpg`, alt: txt, style: 'width:100%;border-radius:8px;margin:6px 0',
         onerror: e => e.target.remove() }))),
-    h('p', { class: 'sub' }, 'Vídeo curto e direto: até 30 segundos. A câmera desta página já grava em HD.'),
+    h('p', { class: 'sub' }, 'Vídeo de até 58 segundos. A câmera desta página já grava em HD.'),
     h('button', { class: 'enviar', onclick: () => fechar() }, 'Entendi'));
 }
 

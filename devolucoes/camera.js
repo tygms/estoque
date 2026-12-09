@@ -1,5 +1,5 @@
-// Câmera em tela cheia (operador 03/12): Foto/Vídeo, botão vermelho com contador até 30 s, ✓ Usar / ✗ Refazer.
-const MAX_S = 30;
+// Câmera em tela cheia (operador 03/12): Foto/Vídeo, botão vermelho com contador até 58 s (operador 09/12; a Shopee aceita até 1 min), ✓ Usar / ✗ Refazer.
+const MAX_S = 58;
 
 export function abrirCamera(modoInicial = 'foto') {
   return new Promise(async resolve => {
@@ -7,7 +7,7 @@ export function abrirCamera(modoInicial = 'foto') {
     const el = document.createElement('div');
     el.className = 'cam';
     el.innerHTML = `<video playsinline muted autoplay></video><img hidden><video class="rev" playsinline controls hidden></video>
-      <div class="cam-topo"><span class="cam-tempo" hidden>00:00 / 00:30</span><button class="cam-fechar" aria-label="Fechar">✕</button></div>
+      <div class="cam-topo"><span class="cam-tempo" hidden>00:00 / 00:${MAX_S}</span><button class="cam-fechar" aria-label="Fechar">✕</button></div>
       <div class="cam-base"><button data-m="foto">FOTO</button><button class="cam-bt" aria-label="Capturar"></button><button data-m="video">VÍDEO</button></div>
       <div class="cam-fim" hidden><button class="cam-refazer">✗ Refazer</button><button class="cam-usar">✓ Usar</button></div>`;
     document.body.appendChild(el);
