@@ -1,15 +1,15 @@
 // Regras da tela do Renato (design 03/12). Puro: testado com node --test.
 // Riscos que o comprador não citou também viram prova (operador 04/12): carcaça, partes metálicas, borrachas.
-const ARRANHOES = { id: 'arranhoes', texto: 'Riscos ou arranhões (carcaça, metal, borrachas gastas)?' };
+const ARRANHOES = { id: 'arranhoes', texto: 'Tem riscos ou arranhões (carcaça, metal ou borrachas gastas)?' };
 const PERGUNTAS = {
-  defeito: [{ id: 'funciona', texto: 'Liga e funciona?' }, { id: 'mau_uso', texto: 'Sinal de queda ou mau uso?' }, ARRANHOES],
-  errado: [{ id: 'variante', texto: 'É a mesma variante do pedido?' }],
-  faltando: [{ id: 'vazio', texto: 'O pacote veio vazio?' }, { id: 'caixa_original', texto: 'Veio na caixa original?' }, ARRANHOES],
-  avariado: [{ id: 'caixa_envio', texto: 'Caixa de envio amassada ou rasgada?' }, { id: 'danificado', texto: 'Produto danificado?' }, ARRANHOES],
-  mudou_ideia: [{ id: 'intacto', texto: 'Está intacto (sem uso)?' }, { id: 'com_caixa', texto: 'Voltou com a caixa?' }, ARRANHOES],
+  defeito: [{ id: 'funciona', texto: 'O produto liga e funciona?' }, { id: 'mau_uso', texto: 'Tem sinal de queda ou mau uso?' }, ARRANHOES],
+  errado: [{ id: 'variante', texto: 'É a mesma variação do pedido (cor e modelo)?' }],
+  faltando: [{ id: 'vazio', texto: 'O pacote veio vazio?' }, { id: 'caixa_original', texto: 'Voltou com a caixa do produto?' }, ARRANHOES],
+  avariado: [{ id: 'caixa_envio', texto: 'A caixa de envio está amassada ou rasgada?' }, { id: 'danificado', texto: 'O produto está danificado?' }, ARRANHOES],
+  mudou_ideia: [{ id: 'intacto', texto: 'Está intacto, sem uso?' }, { id: 'com_caixa', texto: 'Voltou com a caixa do produto?' }, ARRANHOES],
   // Devolução lacrada (sem abertura; operador 05/12: antes "intacta"): o pacote que nós enviamos e não foi entregue, voltando.
   ida: [{ id: 'chegou', texto: 'O pacote voltou ao galpão?' }],
-  extravio: [{ id: 'chamado_aberto', texto: 'Abriu o chamado na plataforma?' }],
+  extravio: [{ id: 'chamado_aberto', texto: 'Você abriu o chamado na plataforma?' }],
 };
 
 // Abas da área Devoluções (junção 05/12).
@@ -46,29 +46,54 @@ export function corDaVariante(nome) {
 }
 export const TIKTOK_CAIXA = 'A política do TikTok não aceita reclamação só de caixa ou plástico de suporte: aprovar o reembolso ou indicar outro motivo real';
 
+// Escrita da ficha (operador 09/12): só muda o que aparece na tela. O que é gravado (ids, peças, opções) continua igual,
+// porque o texto da disputa e as respostas antigas usam esses valores.
+const FRASES = {
+  'carcaça riscada ou desgastada': 'A carcaça está riscada ou desgastada?', 'carcaça riscada ou com desgaste': 'A carcaça está riscada ou desgastada?',
+  'carcaça riscada ou arranhada': 'A carcaça está riscada ou arranhada?', 'borrachas das mãos gastas': 'As borrachas das mãos estão gastas?',
+  'analógico gasto': 'O analógico está gasto?', 'porta de carregamento com sinal de uso': 'A porta de carregamento tem sinal de uso?',
+  'portas de carregamento com mau uso ou quebradas': 'As portas de carregamento têm mau uso ou estão quebradas?',
+  'cabo de carregamento com mau uso': 'O cabo de carregamento tem sinal de mau uso?',
+  'empunhadura riscada ou desgastada': 'A empunhadura está riscada ou desgastada?', 'sinal de queda ou mau uso': 'Tem sinal de queda ou mau uso?',
+  'LED frontal funcionando': 'O LED da frente está funcionando?', 'espumas dos microfones com cortes ou mau uso': 'As espumas dos microfones têm cortes ou mau uso?',
+  'ímã quebrado ou riscado': 'Algum ímã está quebrado ou riscado?', 'clipe quebrado ou riscado': 'Algum clipe está quebrado ou riscado?',
+  'receptor quebrado ou entortado': 'O receptor está quebrado ou torto?', 'não liga ou não carrega': 'Tem problema para ligar ou carregar?',
+  'não conecta no Bluetooth ou o som falha': 'Tem problema no Bluetooth ou no som?', 'luz RGB falhando': 'A luz RGB está falhando?',
+  'liga e funciona: microfones': 'Os microfones ligam e funcionam?', 'liga e funciona: receptor': 'O receptor liga e funciona?',
+  'liga e funciona: controle': 'O controle liga e funciona?' };
+const NOMES_PECA = { 'caixa': 'Caixa do produto', 'receptor USB 2.4 GHz': 'Receptor USB 2,4 GHz', '1 par de grips': 'Par de grips', 'cabo USB': 'Cabo USB',
+  'carregador/cabo': 'Carregador ou cabo', '64 bits': '64 bits (pontas)', 'blister': 'Embalagem (blister)', 'entortado': 'Torto' };
+export const bonito = x => { const t = String(x || '').trim(); return NOMES_PECA[t] || t.charAt(0).toUpperCase() + t.slice(1); };
+const frase = (texto, dica) => (FRASES[texto] || bonito(texto) + '?').replace(/\?$/, (dica ? ` (${dica})` : '') + '?');
+
+// A caixa já está em "O que faltou?": não perguntar de novo (operador 09/12). Resposta antiga continua mostrando.
+export const PERGUNTAS_DA_CAIXA = ['com_caixa', 'caixa_original'];
+const temCaixa = kit => (kit || []).some(x => /^(caixa|caixa externa|blister|embalagem)$/.test(x));
+
 // Produto com inspeção própria (brain/10_PRODUCTS/INSPECAO.md, 04/12): os itens dela no lugar da pergunta geral de arranhões.
 // Microfones (operador 09/12): item `teste` ("liga e funciona" por parte) entra no lugar do "Liga e funciona?" geral, em
 // todo motivo. Com a resposta em andamento (r): parte que não voltou, pacote vazio ou produto de outro não são perguntados.
-export function perguntas(grupo, inspecao = [], r = {}) {
+export function perguntas(grupo, inspecao = [], r = {}, kit = []) {
   if ((r.marcacoes || {}).nosso === 'nao') return [];  // não é o nosso: nada mais a conferir
   let base = PERGUNTAS[grupo] || PERGUNTAS.defeito;
+  if (temCaixa(kit)) base = base.filter(p => !PERGUNTAS_DA_CAIXA.includes(p.id));
   if (!(inspecao || []).length) return base;
   const m = r.marcacoes || {}, falta = r.faltando || [], temTeste = inspecao.some(i => i.teste);
   // só acessório na lista (cabo) não substitui a pergunta geral de riscos; queda na lista substitui a do motivo (09/12)
   const doProduto = inspecao.some(i => !i.teste && !/^cabo/i.test(i.texto)), comQueda = inspecao.some(i => /^insp_sinal_de_queda/.test(i.id));
   if (falta.some(x => /cabo/i.test(x))) inspecao = inspecao.filter(i => !/^cabo/i.test(i.texto));
+  inspecao = inspecao.filter(i => !(falta.includes('2 ímãs') && /^ímã/.test(i.texto)) && !(falta.includes('2 clipes') && /^clipe/.test(i.texto)));
   if (temTeste) {
     base = base.filter(p => p.id !== 'funciona');
     inspecao = m.vazio === 'sim' ? []
       : inspecao.filter(i => !(falta.includes('receptor') && /receptor/.test(i.texto)) && !(falta.includes('2 microfones') && /microfones/.test(i.texto)));
   }
-  const cap = x => x.charAt(0).toUpperCase() + x.slice(1);
   // Queda/mau uso por último: o Renato marca depois de olhar cada parte (operador 04/12).
   const fim = comQueda ? [] : base.filter(p => p.id === 'mau_uso');
-  const testes = inspecao.filter(i => i.teste).map(i => ({ id: i.id, texto: cap(i.texto) + '?' }));
+  const testes = inspecao.filter(i => i.teste).map(i => ({ id: i.id, texto: frase(i.texto) }));
   const meio = base.filter(p => (p.id !== 'arranhoes' || !doProduto) && p.id !== 'mau_uso');
   return [...meio, ...testes,
-    ...inspecao.filter(i => !i.teste).map(i => ({ id: i.id, texto: `${cap(i.texto)}${i.dica ? ` (${i.dica})` : ''}?`, inspecao: !i.ok, nome: i.texto, opcoes: i.opcoes || [] })),
+    ...inspecao.filter(i => !i.teste).map(i => ({ id: i.id, texto: frase(i.texto, i.dica), inspecao: !i.ok, nome: i.texto, opcoes: i.opcoes || [] })),
     ...fim];
 }
 
@@ -80,9 +105,9 @@ export const entradaFalta = (item, faltando) => (faltando || []).find(x => x ===
 export function marcacoesFinais(t, r) {
   const m = r.marcacoes || {};
   if (m.nosso === 'nao') return { nosso: 'nao', nosso_obs: (m.nosso_obs || '').trim() };
-  if (!(t.inspecao || []).length) return m;
+  if (!(t.inspecao || []).length) return temCaixa(t.kit) ? Object.fromEntries(Object.entries(m).filter(([k]) => !PERGUNTAS_DA_CAIXA.includes(k))) : m;
   const out = m.nosso ? { nosso: m.nosso } : {};
-  for (const p of perguntas(t.grupo, t.inspecao, r)) for (const k of [p.id, p.id + '_opc', p.id + '_obs']) if (m[k] !== undefined) out[k] = m[k];
+  for (const p of perguntas(t.grupo, t.inspecao, r, t.kit)) for (const k of [p.id, p.id + '_opc', p.id + '_obs']) if (m[k] !== undefined) out[k] = m[k];
   if (t.inspecao.some(i => i.teste) && (PERGUNTAS[t.grupo] || PERGUNTAS.defeito).some(p => p.id === 'funciona')) {
     out.funciona = t.inspecao.filter(i => i.teste).every(i => out[i.id] === 'sim') ? 'sim' : 'nao';
   }
@@ -143,10 +168,10 @@ export function podeEnviar(ticket, r) {
   if (naoNosso) return (m.nosso_obs || '').trim() ? { ok: true } : nao('escreva o que voltou no lugar do nosso produto');
   const par = (ticket.kit_pares || []).find(x => (r.faltando || []).includes(x));
   if (par) return nao('diga quantos voltaram: ' + par);
-  if (perguntas(ticket.grupo, ticket.inspecao, r).some(p => !['sim', 'nao'].includes((r.marcacoes || {})[p.id]))) return nao('responda todas as perguntas');
-  const semOpcao = perguntas(ticket.grupo, ticket.inspecao, r).find(p => (p.opcoes || []).length && (r.marcacoes || {})[p.id] === 'sim'
+  if (perguntas(ticket.grupo, ticket.inspecao, r, ticket.kit).some(p => !['sim', 'nao'].includes((r.marcacoes || {})[p.id]))) return nao('responda todas as perguntas');
+  const semOpcao = perguntas(ticket.grupo, ticket.inspecao, r, ticket.kit).find(p => (p.opcoes || []).length && (r.marcacoes || {})[p.id] === 'sim'
     && !((r.marcacoes || {})[p.id + '_opc'] || []).length);
-  if (semOpcao) return nao('marque as opções de: ' + semOpcao.nome);
+  if (semOpcao) return nao('marque pelo menos uma opção em: ' + semOpcao.texto);
   if (!['sim', 'nao'].includes(r.estoque)) return nao('marque para onde vai: volta ao estoque ou troca com fornecedor');
   const falta = (r.faltando || []).map(x => x.toLowerCase());
   // caixa e plástico interno andam juntos (operador 03/12): faltar só isso no TikTok não vale reclamação
@@ -197,9 +222,9 @@ export function resumoPainel(linhas, ini = '', fim = '') {
 }
 // Onde está a mercadoria de uma devolução respondida (aba Respondidas).
 export function situacao(o) {
-  if (!o || o.nao_recebido) return ['⏳ não chegou', 'semana'];
-  if ((o.marcacoes || {}).nosso === 'nao' && !o.estoque) return ['❌ prejuízo', 'urgente'];
-  return { sim: ['✓ no estoque', 'feito'], nao: ['🔁 espera troca', 'amanha'], misto: ['✓🔁 estoque e troca', 'amanha'] }[o.estoque] || ['🔒 respondida', 'feito'];
+  if (!o || o.nao_recebido) return ['⏳ Não chegou', 'semana'];
+  if ((o.marcacoes || {}).nosso === 'nao' && !o.estoque) return ['❌ Prejuízo', 'urgente'];
+  return { sim: ['✓ No estoque', 'feito'], nao: ['🔁 Espera troca', 'amanha'], misto: ['✓🔁 Estoque e troca', 'amanha'] }[o.estoque] || ['🔒 Respondida', 'feito'];
 }
 
 // Notificação de "chegou" (operador 03/12): o que chegou ontem (a passada das 22h registra); avisa o dia todo e

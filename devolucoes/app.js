@@ -1,6 +1,6 @@
 // Tela do Renato (design 03/12). Dados: backend Apps Script (CONTRATO.md). Nada de dado do comprador aqui.
-import { abrirCamera } from './camera.js?v=202612091934';
-import { aba, ABAS, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612091934';
+import { abrirCamera } from './camera.js?v=202612092058';
+import { aba, ABAS, bonito, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612092058';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbxtEOzAMY1nbEFzHWWwwqafz8I38sEYDo7k69J7G4dbZhy1SGYMvHSwgcl8awXonbYz/exec';  // backend Apps Script
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: servidor falso (scripts de teste)
@@ -13,7 +13,7 @@ const CAMPOS = [
   { id: 'foto_etiqueta', texto: '1. Pacote fechado com a etiqueta', modo: 'foto' },
   { id: 'video_abertura', texto: '2. Vídeo da abertura (até 58 s)', modo: 'video' },
   { id: 'foto_mesa', texto: '3. Tudo em cima da mesa', modo: 'foto' },
-  { id: 'foto_close', texto: '4. Close do problema / do teste', modo: 'foto' },
+  { id: 'foto_close', texto: '4. Foto de perto do problema ou do teste', modo: 'foto' },
 ];
 const NOMES_CAMPO = { foto_etiqueta: 'Etiqueta', video_abertura: 'Vídeo da abertura', foto_mesa: 'Mesa', foto_close: 'Close',
   foto_extra: 'Extra', foto_caixa: 'Caixa', foto_produto: 'Produto' };
@@ -83,14 +83,14 @@ async function post(acao, corpo = {}) {
 function telaSenha(msg = '') {
   atual = null; topo(false); status.textContent = '';
   const inp = h('input', { type: 'tel', inputmode: 'numeric', maxlength: '6', placeholder: 'Senha do dia (6 números)' });
-  montar(h('img', { src: 'logo.png?v=202612091934', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
+  montar(h('img', { src: 'logo.png?v=202612092058', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
     h('p', { class: 'sub' }, 'A senha do dia está no PDF das 6h. Admin: a sua senha do estoque.'), inp, msg && h('p', { class: 'erro' }, msg),
     h('button', { class: 'enviar', onclick: async () => { senha = inp.value.trim(); try { await carregar(); reenviarPendentes(); }
       catch (e) { telaSenha(e.message === 'bloqueado' ? 'Este celular foi bloqueado por senha errada. Peça o desbloqueio.' : 'Senha errada.'); } } }, 'Entrar')));
 }
 
 async function carregar() {
-  status.textContent = 'carregando…';
+  status.textContent = 'Carregando…';
   const j = await post('listar');
   dados = { respostas: {}, nao_identificadas: [], ...j };
   status.textContent = ''; topo(true); telaLista();
@@ -110,8 +110,8 @@ const fatal = t => t.faixa === 'urgente' && !respondida(t) ? h('div', { class: '
 const prefixo = t => ['urgente', 'nao_localizada'].includes(t.faixa) || !t.prazo ? TAG[t.faixa] : rotuloPrazo(t.prazo);
 const etiqueta = (t, attrs = {}) => t.faixa === 'a_caminho' || SIMPLES.includes(t.faixa) ? h('span', { class: 'tag ' + t.faixa, ...attrs }, TAG[t.faixa])
   : h('span', { class: 'tag ' + t.faixa, ...attrs }, h('span', {}, prefixo(t)),
-      h('span', { class: 'vivo', 'data-alvo': t.alvo || '' }, t.alvo ? falta(t.alvo) : t.contador));
-setInterval(() => document.querySelectorAll('.vivo[data-alvo]').forEach(e => { if (e.dataset.alvo) e.textContent = falta(e.dataset.alvo); }), 30000);
+      h('span', { class: 'vivo', 'data-alvo': t.alvo || '' }, bonito(t.alvo ? falta(t.alvo) : t.contador)));
+setInterval(() => document.querySelectorAll('.vivo[data-alvo]').forEach(e => { if (e.dataset.alvo) e.textContent = bonito(falta(e.dataset.alvo)); }), 30000);
 const chegaram = () => dados.tickets.filter(t => novidade(t.chegou_em) && !respondida(t));  // respondida sai do sino (operador 05/12)
 // Não identificada vira "ticket" de histórico: rastreio no lugar do pedido.
 const comoTicket = n => ({ uid: 'ni:' + (n.id || n.em), pedido: n.rastreio || 'Sem rastreio', rastreio: n.rastreio, ni: n });
@@ -197,7 +197,7 @@ function abrirEstoque() {
       if (!forn.value.trim()) { msg.textContent = 'Escreva o fornecedor.'; return; }
       if (!linhas.length) { msg.textContent = 'Coloque a quantidade de pelo menos um item.'; return; }
       if (linhas.some(x => x.qtd > x.max)) { msg.textContent = 'Quantidade maior do que tem para troca.'; return; }
-      bt.disabled = true; bt.textContent = 'enviando…';
+      bt.disabled = true; bt.textContent = 'Enviando…';
       try {
         const id = 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
         const env1 = { id, fornecedor: forn.value.trim(), linhas: linhas.map(({ max, ...l }) => l) };
@@ -211,7 +211,7 @@ function abrirEstoque() {
   const fechar = abrirModal(h('b', {}, '📦 Estoque das devoluções'),
     h('h2', {}, 'Voltou ao estoque'), lista(Object.values(voltou)),
     h('h2', {}, 'Aguardando troca com fornecedor'), lista(pend.map(([, g]) => g)),
-    negados.length ? [h('h2', {}, 'Negados pelo fornecedor (tentar outro)'), lista(negados.map(n => ({ nome: n.item_nome, qtd: n.qtd, extra: 'já tentou: ' + (n.tentativas || []).join(', ') })))] : null,
+    negados.length ? [h('h2', {}, 'Negados pelo fornecedor (tentar outro)'), lista(negados.map(n => ({ nome: n.item_nome, qtd: n.qtd, extra: 'Já tentou: ' + (n.tentativas || []).join(', ') })))] : null,
     pend.length || negados.length ? h('button', { class: 'enviar', onclick: enviar }, 'Enviei ao fornecedor') : null,
     env.length ? [h('h2', {}, 'Enviados ao fornecedor'), ...[...env].reverse().slice(0, 10).map(e =>
       h('div', { class: 'aviso' }, h('b', {}, `${e.codigo || ''} ${e.fornecedor} · ${quando(e.em)}`), h('div', { class: 'sub' }, (e.linhas || []).map(l => `${l.qtd}× ${nome(l)}`).join(' · '))))] : null,
@@ -232,7 +232,7 @@ function telaLista() {
       onclick: () => t.ni ? (empilhar(), telaNi(t.ni)) : abrirTicket(t) },
     h('div', {}, !t.ni && novidade(t.chegou_em) && !respondida(t) ? h('span', { class: 'ponto', title: 'chegou ontem' }) : null, h('b', {}, t.pedido),
       h('div', { class: 'sub' }, t.ni ? 'Devolução não identificada' : `${NOMES[t.plataforma]} · ${t.produto}${unidadesDe(t) > 1 ? ` · ${unidadesDe(t)} unidades` : ''}`), t.ni ? null : fatal(t)),
-    t.ni ? h('span', { class: 'tag feito' }, t.ni.vinculado ? '🔗 vinculada' : '🔒 registrada')
+    t.ni ? h('span', { class: 'tag feito' }, t.ni.vinculado ? '🔗 Vinculada' : '🔒 Registrada')
       : respondida(t) ? h('span', { class: 'tag ' + situacao(dados.respostas[t.uid])[1] }, situacao(dados.respostas[t.uid])[0])
       : etiqueta(t));
   const f = (id, txt) => h('button', { class: filtro === id ? 'on' : 'sec', onclick: () => { filtro = id; telaLista(); } }, txt);
@@ -363,7 +363,7 @@ function telaAnalise(t) {
   montar(
     h('button', { class: 'sec', onclick: () => telaTravada(t) }, '← Voltar'),
     cabecalho(t),
-    h('div', { class: 'card' }, h('b', {}, 'O cliente disse'), h('p', {}, t.relato || '—'),
+    h('div', { class: 'card' }, h('b', {}, 'O cliente disse'), h('p', {}, bonito(t.relato) || '—'),
       t.fotos_cliente ? h('p', { class: 'sub' }, 'Foto do cliente: ' + t.fotos_cliente) : null),
     h('div', { class: 'card' }, h('b', {}, `O Renato respondeu em ${quando(o.em)}`), linhasResposta(t, o)),
     cartaoMidia(ids, o.nomes, t.plataforma, t.pedido));
@@ -422,9 +422,9 @@ function linhasResposta(t, o) {
         o.item_nome ? h('p', {}, `Item do estoque: ${o.item_nome}`) : null,
         o.observacao ? h('p', { class: 'sub' }, (t.grupo === 'extravio' ? 'Chamado: ' : 'Obs.: ') + o.observacao) : null] : [
         m.nosso ? h('p', {}, `É o nosso produto? ${sn(m.nosso)}`) : null,
-        ...(m.nosso === 'nao' && m.nosso_obs ? [h('p', {}, 'O que voltou: ' + m.nosso_obs), h('p', {}, 'Destino: nenhum (não é o nosso produto)')] : [
-        (o.faltando || []).length || o.outro ? h('p', {}, 'Faltou: ' + [...(o.faltando || []), o.outro].filter(Boolean).join(', ')) : h('p', {}, 'Faltou: nada'),
-        ...perguntas(t.grupo, t.inspecao, o).map(p => h('p', {}, `${p.texto} ${sn(m[p.id])}${(m[p.id + '_opc'] || []).length ? ' · ' + m[p.id + '_opc'].join(', ') : ''}${m[p.id + '_obs'] ? ' · ' + m[p.id + '_obs'] : ''}`)),
+        ...(m.nosso === 'nao' && m.nosso_obs ? [h('p', {}, 'O que voltou: ' + bonito(m.nosso_obs)), h('p', {}, 'Destino: nenhum (não é o nosso produto)')] : [
+        (o.faltando || []).length || o.outro ? h('p', {}, 'Faltou: ' + [...(o.faltando || []), o.outro].filter(Boolean).map(bonito).join(', ')) : h('p', {}, 'Faltou: nada'),
+        ...perguntas(t.grupo, t.inspecao, o).filter(p => !PERGUNTAS_DA_CAIXA.includes(p.id) || m[p.id]).map(p => h('p', {}, `${p.texto} ${sn(m[p.id])}${(m[p.id + '_opc'] || []).length ? ' · ' + m[p.id + '_opc'].map(bonito).join(', ') : ''}${m[p.id + '_obs'] ? ' · ' + m[p.id + '_obs'] : ''}`)),
         h('p', {}, `Destino: ${o.estoque === 'sim' ? 'Volta ao estoque' : o.estoque === 'nao' ? 'Troca com fornecedor' : '—'}`),
         o.item_nome ? h('p', {}, `Item do estoque: ${o.item_nome}`) : null]), o.observacao ? h('p', { class: 'sub' }, 'Obs.: ' + o.observacao) : null];
 }
@@ -460,7 +460,7 @@ function telaTicket(t, erro = '') {
   for (const u of us) { u.marcacoes = u.marcacoes || {}; u.faltando = u.faltando || [];
     if (u !== r) for (const k of PACOTE) { if (r.marcacoes[k] === undefined) delete u.marcacoes[k]; else u.marcacoes[k] = r.marcacoes[k]; } }
   const campoFoto = c => h('div', { class: 'campo' }, h('div', {}, c.texto,
-      h('div', { class: 'thumbs' }, arqs(c.id).map(a => h('span', {}, a.estado === 'ok' ? '✓ ' + a.nome : a.estado === 'erro' ? '✗ falhou (toque para refazer)' : '… enviando')))),
+      h('div', { class: 'thumbs' }, arqs(c.id).map(a => h('span', {}, a.estado === 'ok' ? '✓ ' + a.nome : a.estado === 'erro' ? '✗ Falhou (toque para refazer)' : '… Enviando')))),
     h('button', { onclick: async () => { const cap = await camera(c.modo); if (!cap) return;
       const p = subir(t, c.id, cap); de_novo();
       try { await p; } catch (e) { return telaSenha('Senha do dia mudou: digite a nova. Nada se perdeu: o arquivo é reenviado ao entrar.'); }
@@ -481,16 +481,16 @@ function telaTicket(t, erro = '') {
       ...(p1.kit || []).map(item => { const tem = entradaFalta(item, u.faltando), par = (p1.kit_pares || []).includes(item) ? opcoesPar(item) : null;
         const trocar = novo => { u.faltando = [...u.faltando.filter(x => x !== tem), ...(novo ? [novo] : [])]; salvar(); de_novo(); };
         return h('div', {}, h('label', { class: 'chk' },
-          h('input', { type: 'checkbox', ...(tem ? { checked: '' } : {}), onchange: e => trocar(e.target.checked ? item : null) }), item),
-          par && tem ? h('div', { class: 'sn', style: 'margin:0 0 8px 28px' }, ...[[par.um, 'Voltou um'], [par.nenhum, 'Nenhum voltou']].map(([v, txt]) =>
+          h('input', { type: 'checkbox', ...(tem ? { checked: '' } : {}), onchange: e => trocar(e.target.checked ? item : null) }), bonito(item)),
+          par && tem ? h('div', { class: 'sn', style: 'margin:0 0 8px 28px' }, ...[[par.um, 'Só um voltou'], [par.nenhum, 'Nenhum voltou']].map(([v, txt]) =>
             h('button', { class: tem === v ? 'on' : 'sec', onclick: () => trocar(v) }, txt))) : null); }),
-      h('input', { type: 'text', placeholder: (p1.kit || []).length ? 'Outro item que faltou' : 'O que voltou na caixa / o que faltou', value: u.outro || '',
+      h('input', { type: 'text', placeholder: (p1.kit || []).length ? 'Outro item que faltou' : 'Escreva o que faltou', value: u.outro || '',
         oninput: e => { u.outro = e.target.value; salvar(); } })),
-    h('div', { class: 'card' }, ...perguntas(t.grupo, p1.inspecao, u).filter(p => !i || !PACOTE.includes(p.id)).map(p => h('div', { class: 'campo' }, p.texto, sn(u.marcacoes, p.id, de_novo),
+    h('div', { class: 'card' }, h('b', {}, 'Como está o produto?'), h('p', { class: 'sub' }, 'Responda Sim ou Não em cada pergunta.'), ...perguntas(t.grupo, p1.inspecao, u, p1.kit).filter(p => !i || !PACOTE.includes(p.id)).map(p => h('div', { class: 'campo' }, p.texto, sn(u.marcacoes, p.id, de_novo),
         // inspeção marcada "sim": observação opcional (ex.: porta USB torta), operador 04/12
-        p.inspecao && u.marcacoes[p.id] === 'sim' ? h('div', { class: 'opcoes' },
+        p.inspecao && u.marcacoes[p.id] === 'sim' ? h('div', { class: 'opcoes' }, (p.opcoes || []).length ? h('p', { class: 'sub' }, 'Marque o que encontrou:') : null,
           ...(p.opcoes || []).map(o => h('label', { class: 'chk' }, h('input', { type: 'checkbox', ...((u.marcacoes[p.id + '_opc'] || []).includes(o) ? { checked: '' } : {}),
-            onchange: e => { const a = u.marcacoes[p.id + '_opc'] || []; u.marcacoes[p.id + '_opc'] = e.target.checked ? [...a, o] : a.filter(x => x !== o); salvar(); } }), o)),
+            onchange: e => { const a = u.marcacoes[p.id + '_opc'] || []; u.marcacoes[p.id + '_opc'] = e.target.checked ? [...a, o] : a.filter(x => x !== o); salvar(); } }), bonito(o))),
           h('input', { type: 'text', placeholder: 'Observação (opcional)', value: u.marcacoes[p.id + '_obs'] || '',
             oninput: e => { u.marcacoes[p.id + '_obs'] = e.target.value; salvar(); } })) : null)),
       h('div', { class: 'campo' }, h('b', {}, 'Para onde vai?'), h('div', { class: 'sn' }, ...[['sim', 'Volta ao estoque'], ['nao', 'Troca com fornecedor']].map(([v, txt]) =>
@@ -499,7 +499,7 @@ function telaTicket(t, erro = '') {
       h('textarea', { rows: '2', placeholder: 'Observação (opcional)', oninput: e => { u.observacao = e.target.value; salvar(); } }, u.observacao || ''))])])];
   const naoChegou = h('button', { class: 'sec enviar', onclick: async () => {
     if (naoChegou.textContent !== 'Toque de novo para confirmar') { naoChegou.textContent = 'Toque de novo para confirmar'; return; }  // um toque só enviava (09/12)
-    naoChegou.disabled = true; naoChegou.textContent = 'enviando…';
+    naoChegou.disabled = true; naoChegou.textContent = 'Enviando…';
     const payload = { uid: t.uid, plataforma: t.plataforma, pedido: t.pedido, nao_recebido: true, marcacoes: {}, faltando: [],
       outro: '', estoque: '', observacao: 'Renato: pacote não chegou ao galpão', arquivos: [], nomes: [] };
     try { await post('responder', payload); concluir(payload); }
@@ -509,7 +509,7 @@ function telaTicket(t, erro = '') {
     const v = podeEnviarTodas(t, resumoArquivos(r.arquivos || []), us.map(u => ({ voltou: u.voltou, faltando: u.faltando, outro: u.outro, estoque: u.estoque, marcacoes: u.marcacoes })));
     if (!v.ok) return telaTicket(t, v.motivo);
     if (us.some((u, i) => u.voltou !== 'nao' && u.marcacoes.nosso !== 'nao' && faltaItem(produtoDe(t, i), u))) return telaTicket(t, modoItem(t) === 'cores' ? 'Escolha a cor que voltou.' : 'Escolha qual produto voltou.');
-    enviar.disabled = true; enviar.textContent = 'enviando…';
+    enviar.disabled = true; enviar.textContent = 'Enviando…';
     const unidades = us.map((u, i) => u.voltou === 'nao' ? { voltou: 'nao', marcacoes: {}, faltando: [], outro: '', estoque: '', observacao: u.observacao || '' }
       : u.marcacoes.nosso === 'nao' ? { voltou: 'sim', marcacoes: marcacoesFinais(produtoDe(t, i), u), faltando: [], outro: '', estoque: '', observacao: u.observacao || '', ...NAO_NOSSO }
       : { voltou: 'sim', marcacoes: marcacoesFinais(produtoDe(t, i), u), faltando: u.faltando, outro: u.outro || '', estoque: u.estoque, observacao: u.observacao || '', ...itemEscolhido(produtoDe(t, i), u) });
@@ -523,15 +523,15 @@ function telaTicket(t, erro = '') {
     h('button', { class: 'sec', onclick: () => voltarDoTicket(t) }, '← Voltar'),
     t.video_obrigatorio ? h('div', { class: 'faixa' }, '🎥 FILME ANTES DE ABRIR O PACOTE (etiqueta inteira, até 58 s)') : null,
     cabecalho(t),
-    h('div', { class: 'card' }, h('b', {}, 'O cliente disse'), h('p', {}, t.relato || '—'),
+    h('div', { class: 'card' }, h('b', {}, 'O cliente disse'), h('p', {}, bonito(t.relato) || '—'),
       t.fotos_cliente ? h('p', { class: 'sub' }, 'Foto do cliente: ' + t.fotos_cliente) : null,
       t.feito ? [h('b', {}, 'O que já fizemos'), h('p', {}, t.feito)] : null,
-      h('b', {}, 'O que provar / testar'), h('p', {}, t.testar)),
+      h('b', {}, 'O que provar ou testar'), h('p', {}, t.testar)),
     h('div', { class: 'card' }, h('b', {}, 'Fotos e vídeo'), h('button', { class: 'sec', style: 'margin:6px 0', onclick: () => modalModelos() }, 'Como tirar as fotos'),
       ...CAMPOS.filter(c => c.modo === 'foto' || t.video_obrigatorio).map(campoFoto),
       campoFoto({ id: 'foto_extra', texto: 'Mais fotos (opcional)', modo: 'foto' })),
     us.map((u, i) => cartoes(u, i)),
-    erro ? h('p', { class: 'erro' }, erro) : null,
+    erro ? h('p', { class: 'erro' }, bonito(erro)) : null,
     t.faixa !== 'a_caminho' ? naoChegou : null,
     enviar);
   if (retificando(t)) volta = () => cancelarRetificar(t);
@@ -550,7 +550,7 @@ function telaSimples(t, erro = '') {
     if (!v.ok) return telaSimples(t, v.motivo);
     const voltou = ida && r.marcacoes.chegou === 'sim';
     if (voltou && (t.produtos || []).length < 2 && faltaItem(t, r)) return telaSimples(t, modoItem(t) === 'cores' ? 'Escolha a cor que voltou.' : 'Escolha qual produto voltou.');
-    enviar.disabled = true; enviar.textContent = 'enviando…';
+    enviar.disabled = true; enviar.textContent = 'Enviando…';
     const payload = { uid: t.uid, plataforma: t.plataforma, pedido: t.pedido, marcacoes: r.marcacoes, faltando: [], outro: '',
       estoque: voltou ? r.estoque : '', observacao: (r.observacao || '').trim(), arquivos: [], nomes: [],
       ...(voltou ? { produto: t.produto || '', variante: t.variante || '', quantidade: t.quantidade || 1, ...itemEscolhido(t, r),
@@ -562,7 +562,7 @@ function telaSimples(t, erro = '') {
   montar(
     h('button', { class: 'sec', onclick: () => voltarDoTicket(t) }, '← Voltar'),
     cabecalho(t),
-    h('div', { class: 'card' }, h('b', {}, ida ? 'O que aconteceu' : 'Pacote extraviado'), h('p', {}, t.relato || '—'),
+    h('div', { class: 'card' }, h('b', {}, ida ? 'O que aconteceu' : 'Pacote extraviado'), h('p', {}, bonito(t.relato) || '—'),
       t.feito ? h('p', { class: 'sub' }, t.feito) : null, h('b', {}, 'O que fazer'), h('p', {}, t.testar)),
     h('div', { class: 'card' }, h('div', { class: 'campo' }, p.texto, sn(p.id)),
       ida && r.marcacoes.chegou === 'sim' ? [
@@ -572,7 +572,7 @@ function telaSimples(t, erro = '') {
       !ida && r.marcacoes.chamado_aberto === 'sim' ? h('input', { type: 'text', placeholder: 'Número do chamado', value: r.observacao || '',
         oninput: e => { r.observacao = e.target.value; salvar(); } }) : null,
       ida ? h('textarea', { rows: '2', placeholder: 'Observação (opcional)', oninput: e => { r.observacao = e.target.value; salvar(); } }, r.observacao || '') : null),
-    erro ? h('p', { class: 'erro' }, erro) : null,
+    erro ? h('p', { class: 'erro' }, bonito(erro)) : null,
     enviar);
   if (retificando(t)) volta = () => cancelarRetificar(t);
 }
@@ -595,7 +595,7 @@ function telaNaoIdentificada() {
   const campo = (c, txt) => {
     const lista = h('div', { class: 'thumbs' });
     const mostrar = () => lista.replaceChildren(...r.arquivos.filter(a => a.campo === c).map(a =>
-      h('span', {}, a.estado === 'ok' ? '✓ ' + a.nome : a.estado === 'erro' ? '✗ falhou' : '… enviando')));
+      h('span', {}, a.estado === 'ok' ? '✓ ' + a.nome : a.estado === 'erro' ? '✗ Falhou' : '… Enviando')));
     return h('div', { class: 'campo' }, h('div', {}, txt, lista), h('button', { onclick: async () => { const cap = await camera('foto'); if (!cap) return;
       const p = subir(t, c, cap); mostrar(); await p.catch(() => {}); mostrar(); } }, '📷'));
   };
@@ -605,7 +605,7 @@ function telaNaoIdentificada() {
       item_id: prod.value, quantidade: qtd.value.trim(), estoque: destino }, itens.length > 0);
     if (falta) { erro.textContent = falta; erro.hidden = false; return; }
     const item = itens.find(i => i.id === prod.value);
-    enviar.disabled = true; enviar.textContent = 'enviando…';
+    enviar.disabled = true; enviar.textContent = 'Enviando…';
     const n = { id, rastreio: rast.value.trim(), descricao: desc.value.trim(), item_id: item ? item.id : '',
       item_nome: item ? item.nome : prod.value === ITEM_OUTRO ? 'Outro produto (não é do estoque)' : '', quantidade: Number(qtd.value.trim()), estoque: destino,
       arquivos: ok.map(a => a.file_id), nomes: ok.map(a => a.nome) };
@@ -653,7 +653,7 @@ function cartaoVinculo(n, editando = false) {
     if (!outro && !destino) return diz('Marque para onde vai.');
     const v = { id: n.id, plataforma: loja.value, pedido: ped.value.trim().toUpperCase(), item_id: item ? item.id : '',
       item_nome: item ? item.nome : 'Outro produto (não é do estoque)', quantidade: Number(qtd.value.trim()), estoque: outro ? '' : destino };
-    bt.disabled = true; bt.textContent = 'salvando…';
+    bt.disabled = true; bt.textContent = 'Salvando…';
     try { await post('ni_vincular', v); Object.assign(n, v, { vinculado: true }); telaNi(n); document.querySelector('.vinculo-ok')?.scrollIntoView({ block: 'center' }); }
     catch (e) { diz('Não salvou (' + e.message + '). Tente de novo.'); bt.disabled = false; bt.textContent = 'Salvar'; } } }, 'Salvar');
   return h('div', { class: 'card' }, h('b', {}, n.vinculado ? '✏️ Retificar o vínculo' : '🔗 Vincular ao pedido e ao produto'),
