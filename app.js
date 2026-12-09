@@ -1,5 +1,5 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
-import { baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem } from './regras.js?v=202612091220';
+import { baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem } from './regras.js?v=202612091238';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbx7lL3V6Q-HZq0x0SKEjXfhGTDTtnn78f8CTotzV72eD95AcAV9WBo2lKE6rrjoS-PbUw/exec';
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: backend/teste/servidor.mjs (Code.gs no simulador)
@@ -74,7 +74,7 @@ function telaEntrar(msg = '') {
     } catch (e) { telaEntrar(MSG[e.message] || 'Sem conexão. Tente de novo.'); }
   } }, 'Entrar');
   inp.onkeydown = e => { if (e.key === 'Enter') bt.click(); };
-  montar(h('img', { src: 'logo.png?v=202612091220', alt: 'Logo', class: 'logo' }),
+  montar(h('img', { src: 'logo.png?v=202612091238', alt: 'Logo', class: 'logo' }),
     h('div', { class: 'card' }, h('h2', {}, 'Entrar'), h('p', { class: 'sub' }, 'Estoque e Devoluções: a sua senha abre a sua área.'), inp, msg && h('p', { class: 'erro' }, msg), bt));
 }
 
@@ -227,13 +227,13 @@ function campoComprovante(comPrazo = false, comParcelas = false, comParcial = fa
 
 // Dupla confirmação (operador 04/12): lançamento não pode ser alterado depois; mostra o registro e pede o ok.
 const NAO = new Error('');
-function confirmar(titulo, linhas) {
-  if (admin()) return Promise.resolve(true);  // só o Victor confirma (operador 04/12)
+function confirmar(titulo, linhas, sempre = false, aviso = 'Confirma que deseja lançar este registro? Depois de lançado não poderá ser alterado.') {
+  if (admin() && !sempre) return Promise.resolve(true);  // só o Victor confirma (operador 04/12)
   return new Promise(ok => {
     let decidido = false;
     const fim = v => { if (decidido) return; decidido = true; fechar(); ok(v); };
     const fechar = abrirModal(h('b', {}, titulo),
-      h('p', { class: 'erro' }, 'Confirma que deseja lançar este registro? Depois de lançado não poderá ser alterado.'),
+      h('p', { class: 'erro' }, aviso),
       h('div', { class: 'card' }, linhas.map(([k, v]) => h('div', { class: 'linha' }, h('span', { class: 'sub' }, k), h('b', {}, v)))),
       h('button', { class: 'enviar', onclick: () => fim(true) }, 'Confirmo, lançar'),
       h('button', { class: 'sec enviar', onclick: () => fim(false) }, 'Voltar e corrigir'));
@@ -665,10 +665,12 @@ function blocosDeCompra(ls) {
 function telaPesquisa(filtro = 'abertos') {
   const cards = (dados.pesquisa || []).slice().sort((a, b) => (Number(b.un_mes) || 0) - (Number(a.un_mes) || 0));
   // abas (operador 07/12): para contatar · respondidos · sem correspondência (o produto do fornecedor não bate com o anúncio)
-  const estado = c => !c.resposta || c.resposta.status === 'reaberto' ? 'abertos' : c.resposta.status === 'sem_correspondencia' ? 'semcorr' : 'resp';
+  // Aguardando retorno (operador 09/12): o fornecedor ainda não respondeu tudo → aba própria no filtro.
+  const estado = c => !c.resposta || c.resposta.status === 'reaberto' ? 'abertos' : c.resposta.status === 'sem_correspondencia' ? 'semcorr'
+    : c.resposta.contato === 'aguardando' ? 'aguardando' : 'resp';
   const abertos = cards.filter(c => estado(c) === 'abertos'), resp = cards.filter(c => estado(c) === 'resp'),
-    semcorr = cards.filter(c => estado(c) === 'semcorr');
-  const lista = { abertos, resp, semcorr }[filtro] || abertos;
+    semcorr = cards.filter(c => estado(c) === 'semcorr'), aguardando = cards.filter(c => estado(c) === 'aguardando');
+  const lista = { abertos, resp, semcorr, aguardando }[filtro] || abertos;
   const marcar = async (c, status, obs = '') => { await post('pesquisa_responder', { card_id: c.id, status, obs }); await carregar(); telaPesquisa(filtro); };
   const volume = c => c.caixas_mes != null && c.caixas_mes !== '' ? `${Math.max(1, Math.round(Number(c.caixas_mes)))} caixa${Math.round(Number(c.caixas_mes)) > 1 ? 's' : ''}/mês`
     : (c.un_mes ? `${Math.round(Number(c.un_mes))} un/mês` : '—');
@@ -676,6 +678,7 @@ function telaPesquisa(filtro = 'abertos') {
   montar(h('h2', {}, '🔎 Pesquisa de produto'),
     h('div', { class: 'opcoes' },
       h('button', { class: filtro === 'abertos' ? 'on' : 'sec', onclick: () => telaPesquisa('abertos') }, `Para contatar (${abertos.length})`),
+      h('button', { class: filtro === 'aguardando' ? 'on' : 'sec', onclick: () => telaPesquisa('aguardando') }, `⏳ Aguardando retorno (${aguardando.length})`),
       h('button', { class: filtro === 'resp' ? 'on' : 'sec', onclick: () => telaPesquisa('resp') }, `Respondidos (${resp.length})`),
       h('button', { class: filtro === 'semcorr' ? 'on' : 'sec', onclick: () => telaPesquisa('semcorr') }, `Sem correspondência (${semcorr.length})`)),
     lista.length ? lista.map(c => h('div', { class: 'card pesq' },
@@ -702,21 +705,24 @@ function telaPesquisa(filtro = 'abertos') {
       estado(c) === 'semcorr' ? h('div', { class: 'pesq-resp' },
           h('div', {}, `❓ Sem correspondência · ${quando(c.resposta.em)} ${c.resposta.quem}`), c.resposta.obs && h('div', { class: 'sub' }, c.resposta.obs),
           h('button', { class: 'sec', onclick: () => marcar(c, 'reaberto') }, '↩️ Voltar para contato'))
-        : estado(c) === 'resp' ? (() => { const caixa = h('div');
+        : estado(c) === 'resp' || estado(c) === 'aguardando' ? (() => { const caixa = h('div');
           return h('div', { class: 'pesq-resp' }, ...respostaPesquisa(c), caixa,
-            h('button', { class: 'sec', onclick: e => { e.currentTarget.remove(); caixa.replaceChildren(responderPesquisa(c, filtro)); } }, 'Responder de novo')); })()
+            h('div', { class: 'opcoes' },
+              h('button', { class: 'sec', onclick: e => { e.currentTarget.parentNode.remove(); caixa.replaceChildren(responderPesquisa(c, filtro, c.resposta)); } }, estado(c) === 'aguardando' ? 'Atualizar resposta' : 'Responder de novo'),
+              voltarContato(c, marcar))); })()
         : h('div', {}, responderPesquisa(c, filtro), semCorresp(c, marcar))))
-      : h('p', { class: 'sub' }, { abertos: 'Nenhum produto para contatar.', resp: 'Nenhuma resposta ainda.', semcorr: 'Nenhum produto sem correspondência.' }[filtro]),
+      : h('p', { class: 'sub' }, { abertos: 'Nenhum produto para contatar.', resp: 'Nenhuma resposta ainda.', semcorr: 'Nenhum produto sem correspondência.', aguardando: 'Nenhum produto aguardando retorno.' }[filtro]),
     h('button', { class: 'sec enviar', onclick: voltarInicio }, 'Voltar'));
 }
 
 // Resposta do Victor no card: contato, fornecedores e preços achados, disponibilidade; admin vê o lucro com o melhor preço.
 function respostaPesquisa(c) {
   const r = c.resposta, fs = r.fornecedores && r.fornecedores.length ? r.fornecedores : (r.preco_atual ? [{ fornecedor: c.fornecedor, preco: r.preco_atual }] : []);
-  const linhas = [h('div', {}, `${r.contato === 'sim' ? '✅ Conseguiu contato' : '❌ Não conseguiu contato'} · ${quando(r.em)} ${r.quem}`)];
+  const linhas = [h('div', {}, `${r.contato === 'sim' ? '✅ Conseguiu contato' : r.contato === 'aguardando' ? '⏳ Aguardando retorno do fornecedor' : '❌ Não conseguiu contato'} · ${quando(r.em)} ${r.quem}`)];
   fs.forEach(f => linhas.push(h('div', {}, `• ${f.fornecedor}: ${reais(f.preco)}`)));
   if (r.disponivel) linhas.push(h('div', {}, r.disponivel === 'sim' ? '📦 Disponibilidade imediata' : `⏳ Chega em ${r.dias} ${Number(r.dias) > 1 ? 'dias úteis' : 'dia útil'}`));
-  if (r.obs) linhas.push(h('div', { class: 'sub' }, r.obs));
+  if (r.obs) linhas.push(h('div', { class: 'sub pesq-obs' }, r.obs));
+  (r.similares || []).forEach(x => linhas.push(h('div', {}, '🔗 ', h('a', { href: x.link, target: '_blank', rel: 'noopener' }, 'Similar'), ` · vende por ${reais(x.preco)}`)));
   if (admin() && c.lucro_rs != null && fs.length) {
     const melhor = Math.min(...fs.map(f => Number(f.preco)));
     const lucro = Number(c.lucro_rs) + Number(c.custo) - melhor;
@@ -726,7 +732,7 @@ function respostaPesquisa(c) {
   return linhas;
 }
 
-function responderPesquisa(c, filtro) {
+function responderPesquisa(c, filtro, antes = null) {
   let contato = '', disponivel = '';
   const linhaForn = (nome = '') => {
     const f = h('input', { type: 'text', maxlength: '80', placeholder: 'Fornecedor' }); f.value = nome;
@@ -750,16 +756,35 @@ function responderPesquisa(c, filtro) {
   const blocoSim = h('div', {}, h('p', {}, 'Fornecedor e preço atual'), forns, mais, h('p', {}, 'Disponibilidade imediata?'), dispOpc, blocoDias);
   const opc = h('div', { class: 'opcoes' });
   const pintar = () => {
-    opc.replaceChildren(
-      h('button', { class: contato === 'sim' ? 'on' : 'sec', onclick: () => { contato = 'sim'; pintar(); } }, '✅ Sim'),
-      h('button', { class: contato === 'nao' ? 'on' : 'sec', onclick: () => { contato = 'nao'; pintar(); } }, '❌ Não'));
+    // Tocar de novo no marcado desmarca; nada é salvo até "Salvar resposta" (operador 09/12).
+    const bt = (v, txt) => h('button', { class: contato === v ? 'on' : 'sec', onclick: () => { contato = contato === v ? '' : v; pintar(); } }, txt);
+    opc.replaceChildren(bt('sim', '✅ Sim'), bt('aguardando', '⏳ Aguardando retorno'), bt('nao', '❌ Não'));
     blocoSim.hidden = contato !== 'sim';
   };
   pintar();
-  const obs = h('input', { type: 'text', maxlength: '300', placeholder: 'Observação (opcional)' });
+  // Observação (operador 09/12): abre num botão; texto livre + produtos similares (link do anúncio + preço de venda).
+  const obs = h('textarea', { maxlength: '1000', rows: '4', placeholder: 'Anotações sobre o produto, retorno do fornecedor…' });
+  const linhaSim = () => {
+    const l = h('input', { type: 'url', placeholder: 'Link do anúncio' }), p = h('input', { type: 'text', inputmode: 'decimal', placeholder: 'Preço de venda (R$)' });
+    const el = h('div', { class: 'pesq-forn' }, l, p); el.ler = () => ({ link: l.value.trim(), preco: p.value.trim() }); return el;
+  };
+  const sims = h('div', {}, linhaSim());
+  let temSim = '';
+  const simOpc = h('div', { class: 'opcoes' }), blocoSims = h('div', { hidden: true }, sims, h('button', { class: 'sec', onclick: () => sims.append(linhaSim()) }, '➕ Outro similar'));
+  const pintarSim = () => {
+    const b = (v, txt) => h('button', { class: temSim === v ? 'on' : 'sec', onclick: () => { temSim = temSim === v ? '' : v; pintarSim(); } }, txt);
+    simOpc.replaceChildren(b('sim', 'Sim'), b('nao', 'Não')); blocoSims.hidden = temSim !== 'sim';
+  };
+  pintarSim();
+  const blocoObs = h('div', { hidden: true }, h('label', {}, 'Observação'), obs, h('p', {}, h('b', {}, 'Encontrou produtos similares?')), simOpc, blocoSims);
+  const abrirObs = h('button', { class: 'sec', onclick: () => { blocoObs.hidden = false; abrirObs.remove(); obs.focus(); } }, '📝 Observação');
+  if (antes && antes.obs) obs.value = antes.obs;
   const [bt, msg] = botaoSalvar('Salvar resposta', async () => {
     if (!contato) throw new Error('marque se conseguiu contato');
-    const corpo = { card_id: c.id, contato, obs: obs.value.trim() };
+    const similares = temSim === 'sim' ? [...sims.children].map(el => el.ler()).filter(x => x.link || x.preco) : [];
+    if (similares.some(x => !/^https?:\/\/\S+$/.test(x.link))) throw new Error('cole o link completo do similar (começa com http)');
+    if (similares.some(x => !numero(x.preco))) throw new Error('preço de venda do similar');
+    const corpo = { card_id: c.id, contato, obs: obs.value.trim(), similares: similares.map(x => ({ link: x.link, preco: numero(x.preco) })) };
     if (contato === 'sim') {
       const fs = [...forns.children].map(el => el.ler()).filter(f => f.fornecedor || f.preco !== '');
       if (!fs.length || fs.some(f => !f.fornecedor || !(f.preco > 0))) throw new Error('preencha fornecedor e preço');
@@ -767,11 +792,23 @@ function responderPesquisa(c, filtro) {
       if (disponivel === 'nao' && !(inteiro(dias.value) > 0)) throw new Error('informe quantos dias úteis');
       Object.assign(corpo, { fornecedores: fs, disponivel, dias: disponivel === 'nao' ? inteiro(dias.value) : '' });
     }
+    const rot = { sim: '✅ Conseguiu contato', aguardando: '⏳ Aguardando retorno', nao: '❌ Não conseguiu contato' }[contato];
+    if (!(await confirmar('Salvar resposta', [['Produto', c.titulo], ['Contato', rot], ...(corpo.obs ? [['Observação', corpo.obs.slice(0, 80)]] : []),
+      ...(similares.length ? [['Similares', String(similares.length)]] : [])], true, 'Confirma salvar esta resposta? Se precisar, dá para responder de novo depois.'))) throw NAO;
     await post('pesquisa_responder', corpo);
-    await carregar(); telaPesquisa(filtro);
+    await carregar(); telaPesquisa(contato === 'aguardando' ? 'aguardando' : filtro);
   });
   bt.classList.remove('enviar');  // dentro do card: botão do tamanho normal
-  return h('div', { class: 'pesq-form' }, h('p', {}, h('b', {}, 'Conseguiu contato com o fornecedor?')), opc, blocoSim, obs, bt, msg);
+  return h('div', { class: 'pesq-form' }, h('p', {}, h('b', {}, 'Conseguiu contato com o fornecedor?')), opc, blocoSim, abrirObs, blocoObs, bt, msg);
+}
+
+// ↩️ Voltar para contato (operador 09/12): desfaz uma resposta errada; toque duplo.
+function voltarContato(c, marcar) {
+  const bt = h('button', { class: 'sec', onclick: async () => {
+    if (bt.dataset.certo !== 'sim') { bt.dataset.certo = 'sim'; bt.textContent = 'Toque de novo para voltar'; return; }
+    bt.disabled = true; try { await marcar(c, 'reaberto'); } catch (e) { bt.disabled = false; bt.textContent = 'Erro: ' + e.message; }
+  } }, '↩️ Voltar para contato');
+  return bt;
 }
 
 // Botão "Sem correspondência" (operador 07/12): pede o motivo curto e manda o card para a aba de reanálise.
@@ -982,7 +1019,7 @@ async function abrir() {
   catch (e) {
     if (MSG[e.message]) return telaEntrar(MSG[e.message]);
     status.textContent = '';
-    montar(h('img', { src: 'logo.png?v=202612091220', alt: 'Logo', class: 'logo' }),
+    montar(h('img', { src: 'logo.png?v=202612091238', alt: 'Logo', class: 'logo' }),
       h('div', { class: 'card' }, h('p', { class: 'erro' }, 'Sem conexão com o servidor.'), h('button', { class: 'enviar', onclick: abrir }, 'Tentar de novo')));
   }
 }
