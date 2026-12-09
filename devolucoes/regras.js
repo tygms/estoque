@@ -124,6 +124,16 @@ export function resumoArquivos(arquivos) {
     faltamPadrao: PADRAO.filter(([c]) => !ok.some(a => a.campo === c)).map(([, n]) => n) };
 }
 
+// Devolução não identificada (operador 09/12): fotos, descrição, produto, quantidade e destino são obrigatórios.
+export function faltaNaNi(n, temItens) {
+  if (n.pendentes > 0) return 'Aguarde terminar o envio das fotos.';
+  if (!['foto_caixa', 'foto_produto'].every(c => n.campos.includes(c)) || !n.descricao) return 'Precisa da foto da caixa, da foto do produto e de uma descrição curta.';
+  if (temItens && !n.item_id) return 'Escolha qual produto voltou.';
+  if (!/^[1-9]\d{0,3}$/.test(String(n.quantidade))) return 'Escreva a quantidade.';
+  if (!['sim', 'nao'].includes(n.estoque)) return 'Marque para onde vai: volta ao estoque ou troca com fornecedor.';
+  return '';
+}
+
 // Notificação de "chegou" (operador 03/12): o que chegou ontem (a passada das 22h registra); avisa o dia todo e
 // expira no dia seguinte, sem acumular.
 export function novidade(chegouEm, agora = new Date()) {

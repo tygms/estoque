@@ -1,6 +1,6 @@
 // Tela do Renato (design 03/12). Dados: backend Apps Script (CONTRATO.md). Nada de dado do comprador aqui.
-import { abrirCamera } from './camera.js?v=202612091553';
-import { aba, ABAS, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, ITEM_OUTRO, marcacoesFinais, modoItem, opcoesPar, novidade, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612091553';
+import { abrirCamera } from './camera.js?v=202612091612';
+import { aba, ABAS, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, marcacoesFinais, modoItem, opcoesPar, novidade, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612091612';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbxtEOzAMY1nbEFzHWWwwqafz8I38sEYDo7k69J7G4dbZhy1SGYMvHSwgcl8awXonbYz/exec';  // backend Apps Script
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: servidor falso (scripts de teste)
@@ -81,7 +81,7 @@ async function post(acao, corpo = {}) {
 function telaSenha(msg = '') {
   atual = null; topo(false); status.textContent = '';
   const inp = h('input', { type: 'tel', inputmode: 'numeric', maxlength: '6', placeholder: 'Senha do dia (6 números)' });
-  montar(h('img', { src: 'logo.png?v=202612091553', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
+  montar(h('img', { src: 'logo.png?v=202612091612', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
     h('p', { class: 'sub' }, 'A senha do dia está no PDF das 6h. Admin: a sua senha do estoque.'), inp, msg && h('p', { class: 'erro' }, msg),
     h('button', { class: 'enviar', onclick: async () => { senha = inp.value.trim(); try { await carregar(); reenviarPendentes(); }
       catch (e) { telaSenha(e.message === 'bloqueado' ? 'Este celular foi bloqueado por senha errada. Peça o desbloqueio.' : 'Senha errada.'); } } }, 'Entrar')));
@@ -171,7 +171,7 @@ function abrirEstoque() {
   // chave = item do estoque (SKU base); resposta antiga sem item usa o texto do anúncio
   const chave = o => o.item_id || `${o.produto || 'produto não informado'}|${o.variante || ''}`;
   const nome = o => o.item_nome || `${o.produto || 'produto não informado'}${o.variante ? ' · ' + o.variante : ''}`;
-  const resp = Object.values(dados.respostas || {}).filter(o => !o.nao_recebido);
+  const resp = [...Object.values(dados.respostas || {}).filter(o => !o.nao_recebido), ...dados.nao_identificadas.filter(n => n.estoque)];
   const grupos = (lista) => lista.reduce((a, o) => { const k = chave(o); (a[k] ||= { nome: nome(o), qtd: 0, base: o }).qtd += Number(o.quantidade) || 1; return a; }, {});
   const voltou = grupos(resp.filter(o => o.estoque === 'sim'));
   const troca = grupos(resp.filter(o => o.estoque === 'nao'));
@@ -330,21 +330,24 @@ function blocoMidia(id, nome) {
   if (video) caixa.append(h('button', { onclick: abrir }, '▶ Ver o vídeo')); else abrir();
   return h('div', { class: 'bloco-midia' }, h('b', {}, NOMES_CAMPO[campoDoNome(nome)] || 'Arquivo'), h('div', { class: 'sub' }, nome), caixa);
 }
+function cartaoMidia(ids, nomes, plataforma, pedido) {
+  const pasta = h('span', { class: 'sub' }, ids.length ? 'procurando a pasta…' : '');
+  if (ids.length) post('ver_pasta', { plataforma, pedido })
+    .then(j => pasta.replaceWith(h('a', { href: j.url, target: '_blank', rel: 'noopener', class: 'abrir-pasta' }, '📁 Abrir a pasta no Drive')))
+    .catch(() => { pasta.textContent = 'Pasta não encontrada no Drive.'; });
+  return h('div', { class: 'card' }, h('b', {}, 'Fotos e vídeo'), ids.length ? ids.map((id, i) => blocoMidia(id, (nomes || [])[i] || `arquivo ${i + 1}`))
+    : h('p', { class: 'sub' }, 'Sem arquivos.'), h('p', {}, pasta));
+}
 function telaAnalise(t) {
   atual = t.uid;
   const o = dados.respostas[t.uid] || {}, ids = o.arquivos || [];
-  const pasta = h('span', { class: 'sub' }, ids.length ? 'procurando a pasta…' : '');
-  if (ids.length) post('ver_pasta', { plataforma: t.plataforma, pedido: t.pedido })
-    .then(j => pasta.replaceWith(h('a', { href: j.url, target: '_blank', rel: 'noopener', class: 'abrir-pasta' }, '📁 Abrir a pasta no Drive')))
-    .catch(() => { pasta.textContent = 'Pasta não encontrada no Drive.'; });
   montar(
     h('button', { class: 'sec', onclick: () => telaTravada(t) }, '← Voltar'),
     cabecalho(t),
     h('div', { class: 'card' }, h('b', {}, 'O cliente disse'), h('p', {}, t.relato || '—'),
       t.fotos_cliente ? h('p', { class: 'sub' }, 'Foto do cliente: ' + t.fotos_cliente) : null),
     h('div', { class: 'card' }, h('b', {}, `O Renato respondeu em ${quando(o.em)}`), linhasResposta(t, o)),
-    h('div', { class: 'card' }, h('b', {}, 'Fotos e vídeo'), ids.length ? ids.map((id, i) => blocoMidia(id, (o.nomes || [])[i] || `arquivo ${i + 1}`))
-      : h('p', { class: 'sub' }, 'Sem arquivos.'), h('p', {}, pasta)));
+    cartaoMidia(ids, o.nomes, t.plataforma, t.pedido));
   window.scrollTo(0, 0);
 }
 
@@ -497,6 +500,16 @@ function telaNaoIdentificada() {
   const r = rascunho(t.uid); r.arquivos = r.arquivos || [];
   const rast = h('input', { type: 'text', placeholder: 'Código de rastreio (se tiver)' });
   const desc = h('textarea', { rows: '3', placeholder: 'Como chegou e qual item é' });
+  // operador 09/12: produto, quantidade e destino obrigatórios (o estoque dá entrada por aqui)
+  const itens = dados.itens || [], grupos = {};
+  for (const i of itens) (grupos[i.nome.split(' · ')[0].replace(/ \([^)]*\)$/, '')] ||= []).push(i);
+  const prod = h('select', {}, h('option', { value: '' }, 'Qual produto voltou?'),
+    ...Object.entries(grupos).map(([g, xs]) => h('optgroup', { label: g }, ...xs.map(i => h('option', { value: i.id }, i.nome)))),
+    h('option', { value: ITEM_OUTRO }, 'Outro (não é do estoque)'));
+  const qtd = h('input', { type: 'tel', inputmode: 'numeric', value: '1', 'aria-label': 'Quantidade', style: 'width:90px' });
+  let destino = '';
+  const destinos = [['sim', 'Volta ao estoque'], ['nao', 'Troca com fornecedor']].map(([v, txt]) => { const b = h('button', { class: 'sec', onclick: () => {
+    destino = v; destinos.forEach(x => { x.className = x === b ? 'on' : 'sec'; }); } }, txt); return b; });
   const erro = h('p', { class: 'erro', hidden: '' });
   const campo = (c, txt) => {
     const lista = h('div', { class: 'thumbs' });
@@ -507,24 +520,33 @@ function telaNaoIdentificada() {
   };
   const enviar = h('button', { class: 'enviar', onclick: async () => {
     const ok = r.arquivos.filter(a => a.estado === 'ok');
-    if (!['foto_caixa', 'foto_produto'].every(c => ok.some(a => a.campo === c)) || !desc.value.trim()) {
-      erro.textContent = 'Precisa da foto da caixa, da foto do produto e de uma descrição curta.'; erro.hidden = false; return; }
+    const falta = faltaNaNi({ campos: ok.map(a => a.campo), pendentes: r.arquivos.filter(a => a.estado === 'enviando').length, descricao: desc.value.trim(),
+      item_id: prod.value, quantidade: qtd.value.trim(), estoque: destino }, itens.length > 0);
+    if (falta) { erro.textContent = falta; erro.hidden = false; return; }
+    const item = itens.find(i => i.id === prod.value);
     enviar.disabled = true; enviar.textContent = 'enviando…';
-    const n = { id, rastreio: rast.value.trim(), descricao: desc.value.trim(), arquivos: ok.map(a => a.file_id), nomes: ok.map(a => a.nome) };
+    const n = { id, rastreio: rast.value.trim(), descricao: desc.value.trim(), item_id: item ? item.id : '',
+      item_nome: item ? item.nome : prod.value === ITEM_OUTRO ? 'Outro produto (não é do estoque)' : '', quantidade: Number(qtd.value.trim()), estoque: destino,
+      arquivos: ok.map(a => a.file_id), nomes: ok.map(a => a.nome) };
     try { await post('nao_identificada', n); dados.nao_identificadas.push({ ...n, em: new Date().toISOString() });
       abaAtual = 'respondidas'; voltarLista(); }
     catch (e) { erro.textContent = 'Não enviou (' + e.message + '). Tente de novo.'; erro.hidden = false; enviar.disabled = false; enviar.textContent = 'Enviar'; } } }, 'Enviar');
   montar(h('button', { class: 'sec', onclick: () => voltarLista() }, '← Voltar'),
     h('div', { class: 'card' }, h('b', {}, 'Devolução não identificada'), h('p', { class: 'sub' }, 'Pacote sem pedido nosso reconhecível.'),
-      rast, campo('foto_caixa', 'Foto da caixa'), campo('foto_produto', 'Foto do produto'), desc, erro, enviar));
+      rast, campo('foto_caixa', 'Foto da caixa'), campo('foto_produto', 'Foto do produto'), desc, prod,
+      h('div', { class: 'campo' }, 'Quantidade', qtd), h('div', { class: 'campo' }, h('b', {}, 'Para onde vai?'), h('div', { class: 'sn' }, ...destinos)), erro, enviar));
 }
 
 function telaNi(n) {
   atual = 'ni';
+  const ids = n.arquivos || [];
   montar(h('button', { class: 'sec', onclick: () => voltarLista() }, '← Voltar'),
     h('div', { class: 'card travada' }, h('div', { class: 'cadeado' }, '🔒'), h('b', {}, n.rastreio || 'Sem rastreio'),
       h('div', { class: 'sub' }, 'Devolução não identificada'), h('p', { class: 'sub' }, `Registrada em ${quando(n.em)}`),
-      h('p', {}, n.descricao || '—'), listaArquivos(n.nomes || [])));
+      h('p', {}, n.descricao || '—'), n.item_nome ? h('p', {}, `Produto: ${n.quantidade || 1}× ${n.item_nome}`) : null,
+      n.estoque ? h('p', {}, `Destino: ${n.estoque === 'sim' ? 'Volta ao estoque' : 'Troca com fornecedor'}`) : null,
+      ehAdmin() ? null : listaArquivos(n.nomes || [])),
+    ehAdmin() ? cartaoMidia(ids, n.nomes, 'nao_identificadas', n.id || '') : null);
 }
 
 function modalModelos() {
