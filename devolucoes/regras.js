@@ -53,6 +53,9 @@ export function perguntas(grupo, inspecao = [], r = {}) {
   let base = PERGUNTAS[grupo] || PERGUNTAS.defeito;
   if (!(inspecao || []).length) return base;
   const m = r.marcacoes || {}, falta = r.faltando || [], temTeste = inspecao.some(i => i.teste);
+  // só acessório na lista (cabo) não substitui a pergunta geral de riscos; queda na lista substitui a do motivo (09/12)
+  const doProduto = inspecao.some(i => !i.teste && !/^cabo/i.test(i.texto)), comQueda = inspecao.some(i => /^insp_sinal_de_queda/.test(i.id));
+  if (falta.some(x => /cabo/i.test(x))) inspecao = inspecao.filter(i => !/^cabo/i.test(i.texto));
   if (temTeste) {
     base = base.filter(p => p.id !== 'funciona');
     inspecao = m.nosso === 'nao' || m.vazio === 'sim' ? []
@@ -60,11 +63,11 @@ export function perguntas(grupo, inspecao = [], r = {}) {
   }
   const cap = x => x.charAt(0).toUpperCase() + x.slice(1);
   // Queda/mau uso por último: o Renato marca depois de olhar cada parte (operador 04/12).
-  const fim = base.filter(p => p.id === 'mau_uso');
+  const fim = comQueda ? [] : base.filter(p => p.id === 'mau_uso');
   const testes = inspecao.filter(i => i.teste).map(i => ({ id: i.id, texto: cap(i.texto) + '?' }));
-  const meio = base.filter(p => p.id !== 'arranhoes' && p.id !== 'mau_uso');
+  const meio = base.filter(p => (p.id !== 'arranhoes' || !doProduto) && p.id !== 'mau_uso');
   return [...meio, ...testes,
-    ...inspecao.filter(i => !i.teste).map(i => ({ id: i.id, texto: `${cap(i.texto)}${i.dica ? ` (${i.dica})` : ''}?`, inspecao: true, nome: i.texto, opcoes: i.opcoes || [] })),
+    ...inspecao.filter(i => !i.teste).map(i => ({ id: i.id, texto: `${cap(i.texto)}${i.dica ? ` (${i.dica})` : ''}?`, inspecao: !i.ok, nome: i.texto, opcoes: i.opcoes || [] })),
     ...fim];
 }
 
@@ -75,13 +78,41 @@ export const entradaFalta = (item, faltando) => (faltando || []).find(x => x ===
 // O que vai na resposta: só as perguntas que estão na tela. `funciona` (usado na disputa) = todas as partes ligam.
 export function marcacoesFinais(t, r) {
   const m = r.marcacoes || {};
-  if (!(t.inspecao || []).some(i => i.teste)) return m;
+  if (!(t.inspecao || []).length) return m;
   const out = {};
   for (const p of perguntas(t.grupo, t.inspecao, r)) for (const k of [p.id, p.id + '_opc', p.id + '_obs']) if (m[k] !== undefined) out[k] = m[k];
-  if ((PERGUNTAS[t.grupo] || PERGUNTAS.defeito).some(p => p.id === 'funciona')) {
+  if (t.inspecao.some(i => i.teste) && (PERGUNTAS[t.grupo] || PERGUNTAS.defeito).some(p => p.id === 'funciona')) {
     out.funciona = t.inspecao.filter(i => i.teste).every(i => out[i.id] === 'sim') ? 'sim' : 'nao';
   }
   return out;
+}
+
+// Venda com 2+ unidades (operador 09/12): cada unidade tem a sua conferência e o seu destino. `juntar` faz o resumo que a
+// disputa e a Central leem: problema em uma vale para o pacote; destinos diferentes = "misto".
+export const PACOTE = ['vazio', 'caixa_envio'];  // perguntas do pacote: só no produto 1
+export const unidadesDe = t => Math.min(10, Math.max(1, Number(t.unidades) || 1));
+export function juntar(us) {
+  const vieram = us.filter(u => u.voltou !== 'nao'), m = {};
+  for (const u of vieram) for (const [k, v] of Object.entries(u.marcacoes || {})) {
+    if (k.endsWith('_opc')) m[k] = [...new Set([...(m[k] || []), ...v])];
+    else if (k.endsWith('_obs')) m[k] = [m[k], v].filter(Boolean).join('; ');
+    else if (m[k] === undefined) m[k] = v;
+    else if (m[k] !== v) m[k] = /^(funciona|func_|ok_|nosso|variante|intacto|com_caixa|caixa_original)/.test(k) ? 'nao' : 'sim';
+  }
+  const n = us.length - vieram.length, destinos = [...new Set(vieram.map(u => u.estoque))];
+  return { marcacoes: m, faltando: [...new Set([...vieram.flatMap(u => u.faltando || []), ...(n ? [`${n} unidade${n > 1 ? 's' : ''}`] : [])])],
+    outro: vieram.map(u => u.outro).filter(Boolean).join('; '), estoque: destinos.length > 1 ? 'misto' : destinos[0] || '',
+    observacao: us.map((u, i) => u.observacao ? `Produto ${i + 1}: ${u.observacao}` : '').filter(Boolean).join(' | ') };
+}
+// Confere cada unidade; o aviso diz qual produto.
+export function podeEnviarTodas(t, resumo, us) {
+  if (us.length < 2) return podeEnviar(t, { ...resumo, ...us[0] });
+  if (us.every(u => u.voltou === 'nao')) return { ok: false, motivo: 'nenhum produto voltou: use "Este pacote NÃO chegou"' };
+  for (const [i, u] of us.entries()) {
+    if (u.voltou === 'nao') continue;
+    const v = podeEnviar(t, { ...resumo, ...u }); if (!v.ok) return { ok: false, motivo: `Produto ${i + 1}: ${v.motivo}` };
+  }
+  return { ok: true };
 }
 
 export function podeEnviar(ticket, r) {
