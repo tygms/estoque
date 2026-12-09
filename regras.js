@@ -180,3 +180,15 @@ export function descontosEquipe(compras) {
 }
 // "Outro" da empresa que ainda não está ligado a um item da Base (item da equipe não entra).
 export function outrosSemItem(compras) { return compras.filter(c => !c.item_id && c.equipe !== 'sim'); }
+
+// Cor trocada no envio (operador 09/12): quantas da cor saíram em cada dia, os pedidos e quantas já foram marcadas.
+export function saidasPorDia(saidas, trocas, itemId) {
+  const por = {};
+  for (const s of saidas) if (s.item_id === itemId) { const dia = s.em.slice(0, 10);
+    const d = (por[dia] ||= { dia, qtd: 0, trocadas: 0, pedidos: [] }); d.qtd += Number(s.qtd); if (!d.pedidos.includes(s.pedido)) d.pedidos.push(s.pedido); }
+  for (const t of trocas) if (t.pediu === itemId && por[t.dia]) por[t.dia].trocadas += Number(t.qtd);
+  return Object.values(por).sort((a, b) => b.dia.localeCompare(a.dia));
+}
+const COR = /\b(pret[oa]|branc[oa]|bege|azul|rosa|verde|cinza|amarel[oa]|vermelh[oa])\b/i;
+export const outrasCores = (itens, it) => itens.filter(i => i.produto === it.produto && i.id !== it.id && COR.test(i.variante || ''));
+export const coresNegativas = (itens, saldo) => itens.filter(i => COR.test(i.variante || '') && saldo[i.id] < 0 && outrasCores(itens, i).length);

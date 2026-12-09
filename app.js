@@ -1,5 +1,5 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
-import { baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem } from './regras.js?v=202612091350';
+import { baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, outrasCores, coresNegativas } from './regras.js?v=202612091431';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbx7lL3V6Q-HZq0x0SKEjXfhGTDTtnn78f8CTotzV72eD95AcAV9WBo2lKE6rrjoS-PbUw/exec';
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: backend/teste/servidor.mjs (Code.gs no simulador)
@@ -74,7 +74,7 @@ function telaEntrar(msg = '') {
     } catch (e) { telaEntrar(MSG[e.message] || 'Sem conexão. Tente de novo.'); }
   } }, 'Entrar');
   inp.onkeydown = e => { if (e.key === 'Enter') bt.click(); };
-  montar(h('img', { src: 'logo.png?v=202612091350', alt: 'Logo', class: 'logo' }),
+  montar(h('img', { src: 'logo.png?v=202612091431', alt: 'Logo', class: 'logo' }),
     h('div', { class: 'card' }, h('h2', {}, 'Entrar'), h('p', { class: 'sub' }, 'Estoque e Devoluções: a sua senha abre a sua área.'), inp, msg && h('p', { class: 'erro' }, msg), bt));
 }
 
@@ -103,10 +103,13 @@ function cifrao(valor = bonifMes(dados.compras, mesAgora()).total) {
       h('div', { class: 'sub', id: 'cifrao-m' }, `${reais(valor / 2)} para cada (${nomes})`)));
 }
 
+const saldoAgora = () => saldos(fisicos(), dados.contagens, dados.compras, dados.ajustes, dados.saidas || []);
+const negativas = () => coresNegativas(fisicos(), saldoAgora());
 function pendencias() {
   const trocas = (dados.trocas || []).filter(t => t.status !== 'resolvido');
   const semItem = (dados.movimentos || []).filter(m => !m.item_id);
-  return admin() ? [...dados.compras.filter(c => !c.item_id), ...comprasAPagar(dados.compras), ...custosAPagar(), ...trocas, ...semItem] : trocas;
+  const cores = negativas();  // cor negativa = saiu outra no lugar? (operador 09/12; Victor também resolve)
+  return admin() ? [...dados.compras.filter(c => !c.item_id), ...comprasAPagar(dados.compras), ...custosAPagar(), ...trocas, ...semItem, ...cores] : [...trocas, ...cores];
 }
 
 function telaInicio() {
@@ -116,7 +119,7 @@ function telaInicio() {
     h('div', { class: 'grande' },
       b('🔎 Pesquisa de produto', ir(telaPesquisa)),
       b('🛒 Compras', ir(telaComprei)), b('💸 Paguei um custo', ir(telaCusto)),
-      b('📋 Contar estoque', ir(telaContar)), b('📦 Estoque', ir(telaEstoque)),
+      b('📋 Contar estoque', ir(telaContar)), b('📦 Estoque', ir(telaEstoque)), b('🔄 Enviado outra cor', ir(telaCorTrocada)),
       b(admin() ? '🧾 Compras lançadas' : '🧾 Histórico de compras', ir(telaCompras)), admin() && b('➕➖ Ajuste de estoque', ir(telaAjuste)),
       admin() && b('🧠 Central de pendências', () => { location.href = 'central/'; }),
       admin() && b('↩️ Devoluções', irDevolucoes),
@@ -528,6 +531,38 @@ function telaContar() {
     bt, msg, h('button', { class: 'sec enviar', onclick: voltarInicio }, 'Voltar'));
 }
 
+// ---------- Enviado outra cor (operador 09/12): por dia, sem precisar saber o pedido exato ----------
+function telaCorTrocada(pediu = null) {
+  const its = porId(), diaBr = d => `${d.slice(8)}/${d.slice(5, 7)}`;
+  const comCor = fisicos().filter(i => outrasCores(fisicos(), i).some(o => outrasCores(fisicos(), o).includes(i)));
+  const s = saldoAgora(), trocas = dados.trocas_cor || [];
+  const dias = pediu ? saidasPorDia(dados.saidas || [], trocas, pediu.id) : [];
+  const cartao = d => {
+    const id = novoId('t'); let foi = null; const livre = d.qtd - d.trocadas;
+    const qtd = h('input', { type: 'tel', inputmode: 'numeric', placeholder: `Quantas (até ${livre})` }), ops = h('div', { class: 'opcoes' });
+    const pintar = () => ops.replaceChildren(...outrasCores(fisicos(), pediu).map(c => h('button', { class: c === foi ? 'on' : 'sec', onclick: () => { foi = c; pintar(); } }, `${c.variante} (${s[c.id]})`)));
+    pintar();
+    const [bt, msg] = botaoSalvar('Salvar troca', async () => {
+      if (!foi) throw new Error('escolha a cor que foi');
+      const q = inteiro(qtd.value); if (!q) throw new Error('quantidade'); if (q > livre) throw new Error(`nesse dia só faltam ${livre}`);
+      if (!(await confirmar('Enviado outra cor', [['Dia', diaBr(d.dia)], ['Pediram', nomeItem(pediu)], ['Foi', nomeItem(foi)], ['Quantidade', `${q} un`]], true, 'Confirma? O estoque devolve a cor pedida e tira a que foi.'))) throw NAO;
+      await post('troca_cor', { id, dia: d.dia, pediu: pediu.id, foi: foi.id, qtd: q }); await carregar(); telaCorTrocada(pediu); plim();
+    });
+    return h('div', { class: 'card' }, h('b', {}, `${diaBr(d.dia)} · saíram ${d.qtd}`), d.trocadas > 0 && h('span', { class: 'tag' }, `${d.trocadas} já trocada${d.trocadas > 1 ? 's' : ''}`),
+      h('details', {}, h('summary', { class: 'sub' }, `${d.pedidos.length} pedido(s)`), h('div', { class: 'sub' }, d.pedidos.join(' · '))),
+      livre > 0 && [h('label', {}, 'Que cor foi no lugar?'), ops, qtd, bt, msg]);
+  };
+  const feitas = [...trocas].sort((a, b) => (a.em < b.em ? 1 : -1)).slice(0, 20);
+  montar(h('h2', {}, '🔄 Enviado outra cor'), h('p', { class: 'sub' }, 'Quando a cor pedida acabou e foi outra no lugar. Marque o dia em que as etiquetas saíram.'),
+    h('label', {}, 'Cor que o cliente pediu'), h('div', { class: 'opcoes' }, comCor.map(i => h('button', { class: pediu && i.id === pediu.id ? 'on' : 'sec', onclick: () => telaCorTrocada(i) }, `${nomeItem(i)} (${s[i.id]})`))),
+    pediu && h('h2', {}, `Dias em que saiu ${nomeItem(pediu)}`), pediu && (dias.length ? dias.map(cartao) : h('p', { class: 'sub' }, 'Nenhuma saída dessa cor.')),
+    feitas.length > 0 && h('h2', {}, 'Trocas lançadas'),
+    feitas.map(t => { const bx = admin() && h('button', { class: 'sec', onclick: async () => { if (bx.dataset.certo !== 'sim') { bx.dataset.certo = 'sim'; bx.textContent = 'Toque de novo'; return; }
+        bx.disabled = true; try { await post('troca_cor_excluir', { id: t.id }); await carregar(); telaCorTrocada(pediu); } catch (e) { bx.disabled = false; bx.textContent = 'Erro: ' + e.message; } } }, 'Excluir');
+      return h('div', { class: 'linha' }, h('span', {}, `${diaBr(t.dia)} · ${t.qtd} un: pediram ${nomeItem(its[t.pediu])}, foi ${nomeItem(its[t.foi])} · ${t.quem}`), bx); }),
+    h('button', { class: 'sec enviar', onclick: voltarInicio }, 'Voltar'));
+}
+
 // ---------- Estoque ----------
 function telaEstoque() {
   const s = saldos(fisicos(), dados.contagens, dados.compras, dados.ajustes, dados.saidas || []);
@@ -620,6 +655,9 @@ function telaPendencias() {
       return h('div', { class: 'card' }, h('div', { class: 'linha' }, h('b', {}, d.pessoa), h('b', {}, reais(d.total))),
         d.linhas.map(c => h('div', { class: 'sub' }, `${quando(c.em)} · ${c.outro_nome} · ${c.qtd} un × ${reais(c.preco)} = ${reais(Number(c.qtd) * Number(c.preco))} · pedido #${String(c.grupo || c.id).slice(-6).toUpperCase()}`)),
         bt, msg); }) : h('p', { class: 'sub' }, 'Nenhum.'),
+    negativas().length > 0 && h('h2', {}, `Cor negativa no estoque (${negativas().length})`),
+    negativas().map(i => h('div', { class: 'card' }, h('b', {}, `${nomeItem(i)} está em ${saldoAgora()[i.id]}`), h('div', { class: 'sub' }, 'Saiu outra cor no lugar?'),
+      h('button', { class: 'enviar', onclick: ir(() => telaCorTrocada(i)) }, 'Dizer qual cor foi'))),
     admin() && h('h2', {}, `A pagar: compras e custos a prazo (${pagar.length + custPagar.length})`),
     // Uma pendência por compra (operador 05/12): as cores lançadas juntas pagam com um comprovante só.
     admin() && pagar.map(g => anexarPag([g.linhas.map(c => h('div', {}, h('b', {}, c.item_id ? nomeItem(its[c.item_id]) : `Outro: ${c.outro_nome}`),
@@ -968,7 +1006,7 @@ function telaAjuste() {
     h('label', {}, 'Item'), sel, h('label', {}, 'Entrou ou saiu'), tipo, h('label', {}, 'Quantidade'), qtd, h('label', {}, 'Motivo'), motivo, bt, msg,
     ultimos.length && h('h2', {}, 'Últimos ajustes'),
     ultimos.map(a => h('div', { class: 'linha' }, h('span', {}, `${quando(a.em)} · ${nomeItem(its[a.item_id])} · ${a.motivo}`),
-      h('span', {}, h('b', {}, `${Number(a.qtd) > 0 ? '+' : ''}${a.qtd} `), botaoExcluir('ajustes', a.id, telaAjuste)))),
+      h('span', {}, h('b', {}, `${Number(a.qtd) > 0 ? '+' : ''}${a.qtd} `), !a.id.startsWith('tc-') && botaoExcluir('ajustes', a.id, telaAjuste)))),
     h('button', { class: 'sec enviar', onclick: voltarInicio }, 'Voltar'));
 }
 
@@ -1108,7 +1146,7 @@ async function abrir() {
   catch (e) {
     if (MSG[e.message]) return telaEntrar(MSG[e.message]);
     status.textContent = '';
-    montar(h('img', { src: 'logo.png?v=202612091350', alt: 'Logo', class: 'logo' }),
+    montar(h('img', { src: 'logo.png?v=202612091431', alt: 'Logo', class: 'logo' }),
       h('div', { class: 'card' }, h('p', { class: 'erro' }, 'Sem conexão com o servidor.'), h('button', { class: 'enviar', onclick: abrir }, 'Tentar de novo')));
   }
 }
