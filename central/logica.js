@@ -124,9 +124,10 @@
   function cabecalho(doc, perfil, agora) {
     var titulo = [];
     if (doc.id) titulo.push(doc.id);
-    if (doc.produto) titulo.push(doc.produto);
-    if (doc.variante) titulo.push(doc.variante);
-    if (doc.quantidade !== null && doc.quantidade !== undefined && doc.quantidade !== "") titulo.push(doc.quantidade + " un");
+    if (doc.produto_sku) titulo.push(doc.produto_sku);  // pelo SKU do estoque, já com a quantidade (operador 09/12)
+    else if (doc.produto) titulo.push(doc.produto);
+    if (doc.variante && !doc.produto_sku) titulo.push(doc.variante);
+    if (!doc.produto_sku && doc.quantidade !== null && doc.quantidade !== undefined && doc.quantidade !== "") titulo.push(doc.quantidade + " un");
     if (doc.valor !== null && doc.valor !== undefined && doc.valor !== "") titulo.push("R$ " + doc.valor);
     return {
       titulo: titulo.join(" · "),
