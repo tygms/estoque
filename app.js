@@ -1,5 +1,5 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
-import { baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem } from './regras.js?v=202612091039';
+import { baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem } from './regras.js?v=202612091057';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbx7lL3V6Q-HZq0x0SKEjXfhGTDTtnn78f8CTotzV72eD95AcAV9WBo2lKE6rrjoS-PbUw/exec';
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: backend/teste/servidor.mjs (Code.gs no simulador)
@@ -74,7 +74,7 @@ function telaEntrar(msg = '') {
     } catch (e) { telaEntrar(MSG[e.message] || 'Sem conexão. Tente de novo.'); }
   } }, 'Entrar');
   inp.onkeydown = e => { if (e.key === 'Enter') bt.click(); };
-  montar(h('img', { src: 'logo.png?v=202612091039', alt: 'Logo', class: 'logo' }),
+  montar(h('img', { src: 'logo.png?v=202612091057', alt: 'Logo', class: 'logo' }),
     h('div', { class: 'card' }, h('h2', {}, 'Entrar'), h('p', { class: 'sub' }, 'Estoque e Devoluções: a sua senha abre a sua área.'), inp, msg && h('p', { class: 'erro' }, msg), bt));
 }
 
@@ -594,9 +594,9 @@ function telaPendencias() {
     trocas.length ? trocas.map(t => h('div', { class: 'card' }, h('b', {}, `${t.codigo ? t.codigo + ' · ' : ''}${t.fornecedor || 'Fornecedor'}`), h('div', { class: 'sub' }, `Enviado pelo Renato em ${quando(t.em)}`),
       h('div', {}, t.linhas.map(l => `${l.qtd}× ${nomeItem(its[l.item_id])}`).join(' · ')), h('button', { class: 'enviar', onclick: () => resolverTroca(t) }, 'Resolver')))
       : h('p', { class: 'sub' }, 'Nenhuma.'),
-    // Descontos da equipe (operador 09/12): o Victor vê; só o admin marca como descontado no pagamento do mês.
-    h('h2', {}, `Descontos da equipe (${descontos.length})`),
-    descontos.length ? descontos.map(d => { let certo = false; const [bt, msg] = admin() ? botaoSalvar(`Descontado de ${d.pessoa}`, async () => {
+    // Descontos da equipe (operador 09/12): o Victor lança o item da equipe nas Compras, mas não vê esta pendência; só o admin.
+    admin() && h('h2', {}, `Descontos da equipe (${descontos.length})`),
+    !admin() ? null : descontos.length ? descontos.map(d => { let certo = false; const [bt, msg] = admin() ? botaoSalvar(`Descontado de ${d.pessoa}`, async () => {
       if (!certo) { certo = true; msg.textContent = `Confirma ${reais(d.total)} descontado de ${d.pessoa}? Toque de novo para marcar.`; throw NAO; }  // toque duplo: não marca sem querer
       await post('descontar', { pessoa: d.pessoa }); await carregar(); telaPendencias(); }) : [null, null];
       return h('div', { class: 'card' }, h('div', { class: 'linha' }, h('b', {}, d.pessoa), h('b', {}, reais(d.total))),
@@ -964,7 +964,7 @@ async function abrir() {
   catch (e) {
     if (MSG[e.message]) return telaEntrar(MSG[e.message]);
     status.textContent = '';
-    montar(h('img', { src: 'logo.png?v=202612091039', alt: 'Logo', class: 'logo' }),
+    montar(h('img', { src: 'logo.png?v=202612091057', alt: 'Logo', class: 'logo' }),
       h('div', { class: 'card' }, h('p', { class: 'erro' }, 'Sem conexão com o servidor.'), h('button', { class: 'enviar', onclick: abrir }, 'Tentar de novo')));
   }
 }
