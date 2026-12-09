@@ -1,5 +1,5 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
-import { baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, outrasCores, coresNegativas } from './regras.js?v=202612091448';
+import { baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, outrasCores, coresNegativas } from './regras.js?v=202612091615';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbx7lL3V6Q-HZq0x0SKEjXfhGTDTtnn78f8CTotzV72eD95AcAV9WBo2lKE6rrjoS-PbUw/exec';
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: backend/teste/servidor.mjs (Code.gs no simulador)
@@ -74,7 +74,7 @@ function telaEntrar(msg = '') {
     } catch (e) { telaEntrar(MSG[e.message] || 'Sem conexão. Tente de novo.'); }
   } }, 'Entrar');
   inp.onkeydown = e => { if (e.key === 'Enter') bt.click(); };
-  montar(h('img', { src: 'logo.png?v=202612091448', alt: 'Logo', class: 'logo' }),
+  montar(h('img', { src: 'logo.png?v=202612091615', alt: 'Logo', class: 'logo' }),
     h('div', { class: 'card' }, h('h2', {}, 'Entrar'), h('p', { class: 'sub' }, 'Estoque e Devoluções: a sua senha abre a sua área.'), inp, msg && h('p', { class: 'erro' }, msg), bt));
 }
 
@@ -103,7 +103,7 @@ function cifrao(valor = bonifMes(dados.compras, mesAgora()).total) {
       h('div', { class: 'sub', id: 'cifrao-m' }, `${reais(valor / 2)} para cada (${nomes})`)));
 }
 
-const saldoAgora = () => saldos(fisicos(), dados.contagens, dados.compras, dados.ajustes, dados.saidas || []);
+const saldoAgora = () => saldos(fisicos(), dados.contagens, dados.compras, dados.ajustes, dados.saidas || [], dados.movimentos || []);
 const negativas = () => coresNegativas(fisicos(), saldoAgora());
 function pendencias() {
   const trocas = (dados.trocas || []).filter(t => t.status !== 'resolvido');
@@ -571,7 +571,7 @@ function telaCorTrocada(pediu = null) {
 
 // ---------- Estoque ----------
 function telaEstoque() {
-  const s = saldos(fisicos(), dados.contagens, dados.compras, dados.ajustes, dados.saidas || []);
+  const s = saldos(fisicos(), dados.contagens, dados.compras, dados.ajustes, dados.saidas || [], dados.movimentos || []);
   const ult = dados.contagens.reduce((a, c) => (c.em > a ? c.em : a), '');
   const contado = new Set(dados.contagens.map(c => c.item_id));
   const bl = baldes(dados.movimentos || []);
@@ -589,16 +589,16 @@ function telaEstoque() {
   const grupos = {};
   for (const i of fisicos()) (grupos[i.produto] ||= []).push(i);
   montar(h('h2', {}, '📦 Estoque agora'),
-    h('p', { class: 'sub' }, ult ? `Último balanço: ${quando(ult)}. Saldo = contagem + compras depois dela. Saídas de pedido entram na próxima etapa.` : 'Ainda não houve balanço.'),
+    h('p', { class: 'sub' }, ult ? `Último balanço: ${quando(ult)}. Saldo = contagem + compras + devoluções que voltaram − pedidos, depois dela.` : 'Ainda não houve balanço.'),
     Object.entries(grupos).map(([p, its]) => h('div', { class: 'card' }, h('b', {}, p),
       its.map(i => [h('div', { class: 'linha' }, h('span', {}, i.variante || p), contado.has(i.id) || s[i.id]
         ? h('b', { class: s[i.id] <= 0 ? 'neg' : '' }, String(s[i.id])) : h('span', { class: 'sub' }, 'não contado')),
-        ...[['retorno', '↩️ Retorno de devoluções'], ['incompleto', '🧩 Incompletos (falta algo)'], ['troca', '🔁 Troca com fornecedor (travado)'],
+        ...[['incompleto', '🧩 Incompletos (falta algo)'], ['troca', '🔁 Troca com fornecedor (travado)'],
             ['negado', '⛔ Negado pelo fornecedor (inativo)']]
           .filter(([k]) => (bl[i.id] || {})[k]).map(([k, txt]) => h('div', { class: 'linha', style: 'padding-left:14px' },
             h('span', { class: 'sub' }, txt, k === 'incompleto' ? h('div', { class: 'sub' }, faltas(i.id)) : null,
               k === 'negado' ? h('div', { class: 'sub' }, tentativas(i.id)) : null),
-            h('span', {}, h('b', {}, String(bl[i.id][k]) + ' '), admin() && ['retorno', 'incompleto'].includes(k) ? h('button', { class: 'sec', onclick: () => usar(i, k) }, 'Usar') : null)))]))),
+            h('span', {}, h('b', {}, String(bl[i.id][k]) + ' '), admin() && k === 'incompleto' ? h('button', { class: 'sec', onclick: () => usar(i, k) }, 'Usar') : null)))]))),
     admin() && h('h2', {}, 'Contagens lançadas'),
     admin() && Object.values(dados.contagens.reduce((a, c) => { (a[c.id] ||= { id: c.id, em: c.em, quem: c.quem, n: 0 }).n++; return a; }, {}))
       .sort((a, b) => (a.em < b.em ? 1 : -1)).map(c => h('div', { class: 'linha' }, h('span', {}, `${quando(c.em)} · ${c.quem} · ${c.n} itens`), botaoExcluir('contagens', c.id, telaEstoque))),
@@ -611,7 +611,7 @@ function resolverTroca(t) {
   let tipo = null;
   const valor = h('input', { type: 'text', inputmode: 'decimal' }), obs = h('input', { type: 'text', maxlength: '200' });
   const linhas = t.linhas.map(l => ({ l, qtd: h('input', { type: 'tel', inputmode: 'numeric', value: String(l.qtd) }),
-    estado: h('select', {}, h('option', { value: 'completa' }, 'Completa (volta ao retorno)'), h('option', { value: 'incompleta' }, 'Faltando algo'),
+    estado: h('select', {}, h('option', { value: 'completa' }, 'Completa (volta ao estoque)'), h('option', { value: 'incompleta' }, 'Faltando algo'),
       h('option', { value: 'negado' }, 'Fornecedor negou (volta como inativo)')), falta: h('input', { type: 'text', placeholder: 'O que falta (ex.: sem caixa, sem cabo)' }) }));
   const corpo = h('div');
   const pintar = () => corpo.replaceChildren(...[
@@ -1070,7 +1070,7 @@ function fecharMes() {
   let mes = meses.includes(mesAnterior(mesAgora())) ? mesAnterior(mesAgora()) : meses[0];
   const caixa = h('div');
   const desenhar = () => {
-    const s = saldos(fisicos(), dados.contagens, dados.compras, dados.ajustes, dados.saidas || []);
+    const s = saldos(fisicos(), dados.contagens, dados.compras, dados.ajustes, dados.saidas || [], dados.movimentos || []);
     const f = fechamento(dados.compras, mes, s), its = porId(), comp = Object.fromEntries(dados.compras.map(c => [c.id, c]));
     const [bt, msg] = botaoSalvar(`Fechar ${nomeMes(mes)}`, async () => {
       await post('fechar_mes', { mes, passa: f.passa }); fechar(); await carregar(); telaBase(); });
@@ -1152,7 +1152,7 @@ async function abrir() {
   catch (e) {
     if (MSG[e.message]) return telaEntrar(MSG[e.message]);
     status.textContent = '';
-    montar(h('img', { src: 'logo.png?v=202612091448', alt: 'Logo', class: 'logo' }),
+    montar(h('img', { src: 'logo.png?v=202612091615', alt: 'Logo', class: 'logo' }),
       h('div', { class: 'card' }, h('p', { class: 'erro' }, 'Sem conexão com o servidor.'), h('button', { class: 'enviar', onclick: abrir }, 'Tentar de novo')));
   }
 }

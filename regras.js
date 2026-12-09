@@ -54,12 +54,13 @@ export function bonifCompra(item, qtd, preco, cfg) {
 }
 
 // Saldo por item: última contagem (ou 0) + compras e ajustes − saídas de pedido (Etapa 2) com data depois dela.
-export function saldos(itens, contagens, compras, ajustes, saidas = []) {
+// Devolução que o Renato manda voltar ao estoque soma direto (operador 09/12): volta à prateleira e sai no próximo pedido.
+export function saldos(itens, contagens, compras, ajustes, saidas = [], movimentos = []) {
   const ult = {};
   for (const c of contagens) if (!ult[c.item_id] || c.em > ult[c.item_id].em) ult[c.item_id] = c;
   const s = {};
   for (const it of itens) s[it.id] = ult[it.id] ? Number(ult[it.id].qtd) : 0;
-  for (const m of [...compras, ...ajustes, ...saidas.map(x => ({ ...x, qtd: -Number(x.qtd) }))]) {
+  for (const m of [...compras, ...ajustes, ...movimentos.filter(x => x.saldo === 'retorno'), ...saidas.map(x => ({ ...x, qtd: -Number(x.qtd) }))]) {
     if (!m.item_id || !(m.item_id in s)) continue;
     const c = ult[m.item_id];
     if (c && m.em <= c.em) continue;
