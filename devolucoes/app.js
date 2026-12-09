@@ -1,6 +1,6 @@
 // Tela do Renato (design 03/12). Dados: backend Apps Script (CONTRATO.md). Nada de dado do comprador aqui.
-import { abrirCamera } from './camera.js?v=202612091842';
-import { aba, ABAS, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, podeEnviarTodas, unidadesDe, opcoesPar, novidade, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612091842';
+import { abrirCamera } from './camera.js?v=202612091904';
+import { aba, ABAS, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612091904';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbxtEOzAMY1nbEFzHWWwwqafz8I38sEYDo7k69J7G4dbZhy1SGYMvHSwgcl8awXonbYz/exec';  // backend Apps Script
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: servidor falso (scripts de teste)
@@ -83,7 +83,7 @@ async function post(acao, corpo = {}) {
 function telaSenha(msg = '') {
   atual = null; topo(false); status.textContent = '';
   const inp = h('input', { type: 'tel', inputmode: 'numeric', maxlength: '6', placeholder: 'Senha do dia (6 números)' });
-  montar(h('img', { src: 'logo.png?v=202612091842', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
+  montar(h('img', { src: 'logo.png?v=202612091904', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
     h('p', { class: 'sub' }, 'A senha do dia está no PDF das 6h. Admin: a sua senha do estoque.'), inp, msg && h('p', { class: 'erro' }, msg),
     h('button', { class: 'enviar', onclick: async () => { senha = inp.value.trim(); try { await carregar(); reenviarPendentes(); }
       catch (e) { telaSenha(e.message === 'bloqueado' ? 'Este celular foi bloqueado por senha errada. Peça o desbloqueio.' : 'Senha errada.'); } } }, 'Entrar')));
@@ -122,6 +122,7 @@ function topo(ligado) {
   sino.hidden = lupa.hidden = caixa.hidden = !ligado;
   const casa = document.getElementById('casa');  // admin volta ao estoque (login único, 05/12)
   casa.hidden = !ligado || dados.perfil !== 'admin';
+  const graf = document.getElementById('dados'); graf.hidden = casa.hidden; graf.onclick = () => { empilhar(); telaDados(); };
   casa.onclick = () => { location.href = '../'; };
   if (!ligado) return;
   caixa.onclick = abrirEstoque;
@@ -231,7 +232,8 @@ function telaLista() {
       onclick: () => t.ni ? (empilhar(), telaNi(t.ni)) : abrirTicket(t) },
     h('div', {}, !t.ni && novidade(t.chegou_em) && !respondida(t) ? h('span', { class: 'ponto', title: 'chegou ontem' }) : null, h('b', {}, t.pedido),
       h('div', { class: 'sub' }, t.ni ? 'Devolução não identificada' : `${NOMES[t.plataforma]} · ${t.produto}`), t.ni ? null : fatal(t)),
-    t.ni || respondida(t) ? h('span', { class: 'tag feito' }, t.ni ? (t.ni.vinculado ? '🔗 vinculada' : '🔒 registrada') : '🔒 respondida')
+    t.ni ? h('span', { class: 'tag feito' }, t.ni.vinculado ? '🔗 vinculada' : '🔒 registrada')
+      : respondida(t) ? h('span', { class: 'tag ' + situacao(dados.respostas[t.uid])[1] }, situacao(dados.respostas[t.uid])[0])
       : etiqueta(t));
   const f = (id, txt) => h('button', { class: filtro === id ? 'on' : 'sec', onclick: () => { filtro = id; telaLista(); } }, txt);
   const conta = id => id === 'respondidas' ? feitas.length : id === 'conferir' ? daAba('conferir').length : daAba(id).length;
@@ -367,6 +369,43 @@ function telaAnalise(t) {
     cartaoMidia(ids, o.nomes, t.plataforma, t.pedido));
   volta = () => telaTravada(t);
   window.scrollTo(0, 0);
+}
+
+// 📊 Dados (operador 09/12): só o admin recebe `dados.painel` do servidor.
+let filtroDados = ['tudo', '', ''];
+const reais = v => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+function telaDados() {
+  atual = 'dados';
+  const p = dados.painel, [qual, de, ate] = filtroDados;
+  const voltar = h('button', { class: 'sec', onclick: () => voltarLista() }, '← Voltar');
+  if (!p) return montar(voltar, h('div', { class: 'card' }, h('p', {}, 'Os dados ainda não chegaram. Tente de novo em até 15 minutos.')));
+  const [ini, fim] = qual === 'datas' ? [de, ate] : periodo(qual);
+  const r = resumoPainel(p.linhas, ini, fim), dia = d => d ? d.slice(8, 10) + '/' + d.slice(5, 7) : '';
+  const bt = (id, txt) => h('button', { class: qual === id ? 'on' : 'sec', onclick: () => { filtroDados = [id, de, ate]; telaDados(); } }, txt);
+  const data = (i, v) => h('input', { type: 'date', value: v, min: p.desde, 'aria-label': i === 1 ? 'De' : 'Até', onchange: e => { filtroDados[i] = e.target.value; telaDados(); } });
+  const lista = ls => [...ls].sort((a, b) => String(b.data).localeCompare(String(a.data))).map(l => h('div', { class: 'aviso' },
+    h('div', { class: 'linha' }, h('b', {}, l.pedido), h('b', {}, l.valor == null ? 'sem valor' : reais((l.valor || 0) + (l.taxa || 0) + (l.taxa_venda || 0)))),
+    h('div', { class: 'sub' }, [dia(l.data), NOMES[l.loja], (l.qtd > 1 ? l.qtd + '× ' : '') + (l.produto || 'produto não identificado')].filter(Boolean).join(' · ')),
+    l.detalhe ? h('div', { class: 'sub' }, l.detalhe + (l.confirmado === false ? ' · falta confirmar' : l.confirmado ? ' · confirmado' : '')) : null,
+    l.taxa || l.taxa_venda ? h('div', { class: 'sub' }, `Produto ${reais(l.valor)} · taxa da devolução ${reais(l.taxa)} · taxas da venda ${reais(l.taxa_venda)}`) : null));
+  const bloco = (titulo, valor, linhas, sub, cor = '') => h('details', { class: 'card dado ' + cor }, h('summary', {}, h('span', {}, titulo, sub ? h('div', { class: 'sub' }, sub) : null), h('b', {}, reais(valor))),
+    linhas.length ? lista(linhas) : h('p', { class: 'sub' }, 'Nada aqui.'));
+  const pecas = c => `${c.pecas} ${c.pecas === 1 ? 'peça' : 'peças'}${c.semValor ? ` · ${c.semValor} sem valor (produto a identificar)` : ''}`;
+  montar(voltar, h('h2', {}, '📊 Dados'),
+    h('div', { class: 'filtros' }, bt('semana', 'Semana'), bt('mes', 'Mês'), bt('tudo', 'Desde ' + dia(p.desde)), bt('datas', 'Datas')),
+    qual === 'datas' ? h('div', { class: 'campo' }, data(1, de), data(2, ate)) : null,
+    h('h2', {}, 'Resultado do período'),
+    bloco('Prejuízos absorvidos', r.prejuizo.total, r.prejuizo.linhas, `Produto ${reais(r.prejuizo.produto)} · Taxa da devolução ${reais(r.prejuizo.taxa)} · Taxas da venda ${reais(r.prejuizo.taxaVenda)}`
+      + (p.taxa_a_conferir ? ` · Incompleto: falta conferir a taxa de ${p.taxa_a_conferir} devoluções` : ''), 'ruim'),
+    bloco('Compensação confirmada', r.compensacao.confirmada, r.compensacao.linhas, `Falta confirmar: ${reais(r.compensacao.aConfirmar)}`, 'bom'),
+    h('h2', {}, 'Mercadoria (preço de custo, não é dinheiro)'),
+    bloco('Voltou ao estoque', r.estoque.total, r.estoque.linhas, pecas(r.estoque) + ' no período', 'bom'),
+    h('h2', {}, 'Parado agora'),
+    bloco('Esperando troca do fornecedor', r.troca.total, r.troca.linhas, pecas(r.troca)),
+    bloco('Com os motoboys, a devolver', r.motoboy.total, r.motoboy.linhas, pecas(r.motoboy)),
+    bloco('Com as plataformas, a devolver', r.plataforma.total, r.plataforma.linhas, pecas(r.plataforma)),
+    bloco('Clientes devolvendo', r.cliente.total, r.cliente.linhas, pecas(r.cliente)),
+    h('p', { class: 'sub' }, `Atualizado em ${quando(p.em)}. Toque em um card para ver os pedidos.`));
 }
 
 // Respondida: cadeado; o Renato vê como respondeu e pode retificar (operador 03/12).

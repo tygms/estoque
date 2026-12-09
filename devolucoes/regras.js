@@ -171,6 +171,33 @@ export function faltaNaNi(n, temItens) {
   return '';
 }
 
+// 📊 Dados (operador 09/12): o Mac manda as linhas; aqui soma e filtra. Prejuízo, compensação e o que voltou seguem o período;
+// o que está parado (troca, motoboys, plataformas, clientes) é a foto de agora.
+export function periodo(qual, hoje = new Date()) {
+  const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const d = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
+  if (qual === 'semana') { d.setDate(d.getDate() - (d.getDay() + 6) % 7); return [iso(d), iso(hoje)]; }  // segunda
+  if (qual === 'mes') { d.setDate(1); return [iso(d), iso(hoje)]; }
+  return ['', ''];
+}
+export function resumoPainel(linhas, ini = '', fim = '') {
+  const noPeriodo = l => (!ini || (l.data && l.data >= ini)) && (!fim || !l.data || l.data <= fim);
+  const soma = (ls, k = 'valor') => Math.round(ls.reduce((a, l) => a + (Number(l[k]) || 0), 0) * 100) / 100;
+  const card = (nome, filtra) => { const ls = linhas.filter(l => l.card === nome && (!filtra || noPeriodo(l)));
+    return { linhas: ls, total: soma(ls), pecas: ls.reduce((a, l) => a + (l.qtd || 1), 0), semValor: ls.filter(l => l.valor == null).length }; };
+  const p = card('prejuizo', true), c = card('compensacao', true);
+  Object.assign(p, { produto: p.total, taxa: soma(p.linhas, 'taxa'), taxaVenda: soma(p.linhas, 'taxa_venda') });
+  p.total = Math.round((p.produto + p.taxa + p.taxaVenda) * 100) / 100;
+  Object.assign(c, { confirmada: soma(c.linhas.filter(l => l.confirmado)), aConfirmar: soma(c.linhas.filter(l => !l.confirmado)) });
+  return { prejuizo: p, compensacao: c, estoque: card('estoque', true), troca: card('troca'), motoboy: card('motoboy'), plataforma: card('plataforma'), cliente: card('cliente') };
+}
+// Onde está a mercadoria de uma devolução respondida (aba Respondidas).
+export function situacao(o) {
+  if (!o || o.nao_recebido) return ['⏳ não chegou', 'semana'];
+  if ((o.marcacoes || {}).nosso === 'nao' && !o.estoque) return ['❌ prejuízo', 'urgente'];
+  return { sim: ['✓ no estoque', 'feito'], nao: ['🔁 espera troca', 'amanha'], misto: ['✓🔁 estoque e troca', 'amanha'] }[o.estoque] || ['🔒 respondida', 'feito'];
+}
+
 // Notificação de "chegou" (operador 03/12): o que chegou ontem (a passada das 22h registra); avisa o dia todo e
 // expira no dia seguinte, sem acumular.
 export function novidade(chegouEm, agora = new Date()) {
