@@ -1,5 +1,5 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
-import { baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, outrasCores, coresNegativas } from './regras.js?v=202612091431';
+import { baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, outrasCores, coresNegativas } from './regras.js?v=202612091448';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbx7lL3V6Q-HZq0x0SKEjXfhGTDTtnn78f8CTotzV72eD95AcAV9WBo2lKE6rrjoS-PbUw/exec';
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: backend/teste/servidor.mjs (Code.gs no simulador)
@@ -74,7 +74,7 @@ function telaEntrar(msg = '') {
     } catch (e) { telaEntrar(MSG[e.message] || 'Sem conexão. Tente de novo.'); }
   } }, 'Entrar');
   inp.onkeydown = e => { if (e.key === 'Enter') bt.click(); };
-  montar(h('img', { src: 'logo.png?v=202612091431', alt: 'Logo', class: 'logo' }),
+  montar(h('img', { src: 'logo.png?v=202612091448', alt: 'Logo', class: 'logo' }),
     h('div', { class: 'card' }, h('h2', {}, 'Entrar'), h('p', { class: 'sub' }, 'Estoque e Devoluções: a sua senha abre a sua área.'), inp, msg && h('p', { class: 'erro' }, msg), bt));
 }
 
@@ -115,16 +115,22 @@ function pendencias() {
 function telaInicio() {
   const b = (txt, fn) => h('button', { onclick: fn }, txt);
   const pend = pendencias().length;
+  const bPend = b(`⚠️ Pendências${pend ? ` (${pend})` : ''}`, ir(telaPendencias));
   montar(cifrao(),
-    h('div', { class: 'grande' },
+    // Victor (operador 09/12): ordem do dia a dia dele, Pendências por último. O admin mantém a dele.
+    h('div', { class: 'grande' }, admin() ? [
       b('🔎 Pesquisa de produto', ir(telaPesquisa)),
       b('🛒 Compras', ir(telaComprei)), b('💸 Paguei um custo', ir(telaCusto)),
       b('📋 Contar estoque', ir(telaContar)), b('📦 Estoque', ir(telaEstoque)), b('🔄 Enviado outra cor', ir(telaCorTrocada)),
-      b(admin() ? '🧾 Compras lançadas' : '🧾 Histórico de compras', ir(telaCompras)), admin() && b('➕➖ Ajuste de estoque', ir(telaAjuste)),
-      admin() && b('🧠 Central de pendências', () => { location.href = 'central/'; }),
-      admin() && b('↩️ Devoluções', irDevolucoes),
-      admin() && b('⚙️ Base', ir(telaBase)), admin() && b('📊 Financeiro', ir(telaFinanceiro)),
-      b(`⚠️ Pendências${pend ? ` (${pend})` : ''}`, ir(telaPendencias))),
+      b('🧾 Compras lançadas', ir(telaCompras)), b('➕➖ Ajuste de estoque', ir(telaAjuste)),
+      b('🧠 Central de pendências', () => { location.href = 'central/'; }),
+      b('↩️ Devoluções', irDevolucoes),
+      b('⚙️ Base', ir(telaBase)), b('📊 Financeiro', ir(telaFinanceiro)), bPend,
+    ] : [
+      b('🔎 Pesquisa de produto', ir(telaPesquisa)), b('🛒 Compras', ir(telaComprei)), b('💸 Paguei um custo', ir(telaCusto)),
+      b('🔄 Enviado outra cor', ir(telaCorTrocada)), b('📦 Estoque', ir(telaEstoque)), b('🧾 Histórico de compras', ir(telaCompras)),
+      b('📋 Contar estoque', ir(telaContar)), bPend,
+    ]),
     h('p', { class: 'sub' }, admin() ? 'Você entrou como administrador.' : 'Você entrou como Victor.'));
 }
 
@@ -1146,7 +1152,7 @@ async function abrir() {
   catch (e) {
     if (MSG[e.message]) return telaEntrar(MSG[e.message]);
     status.textContent = '';
-    montar(h('img', { src: 'logo.png?v=202612091431', alt: 'Logo', class: 'logo' }),
+    montar(h('img', { src: 'logo.png?v=202612091448', alt: 'Logo', class: 'logo' }),
       h('div', { class: 'card' }, h('p', { class: 'erro' }, 'Sem conexão com o servidor.'), h('button', { class: 'enviar', onclick: abrir }, 'Tentar de novo')));
   }
 }
