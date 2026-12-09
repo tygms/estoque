@@ -106,13 +106,17 @@ export function juntar(us) {
     outro: vieram.map(u => u.outro).filter(Boolean).join('; '), estoque: destinos.length > 1 ? 'misto' : destinos[0] || '',
     observacao: us.map((u, i) => u.observacao ? `Produto ${i + 1}: ${u.observacao}` : '').filter(Boolean).join(' | ') };
 }
+// Produto i da venda (operador 09/12): venda com itens diferentes traz `produtos`, cada um com peças, perguntas e item próprios.
+export const produtoDe = (t, i) => (t.produtos || [])[i] ? { ...t, ...t.produtos[i] } : t;
+export const rotuloProduto = (t, i) => (t.produtos || [])[i] ? t.produtos[i].rotulo : `Produto ${i + 1}`;
 // Confere cada unidade; o aviso diz qual produto.
 export function podeEnviarTodas(t, resumo, us) {
   if (us.length < 2) return podeEnviar(t, { ...resumo, ...us[0] });
   if (us.every(u => u.voltou === 'nao')) return { ok: false, motivo: 'nenhum produto voltou: use "Este pacote NÃO chegou"' };
   for (const [i, u] of us.entries()) {
     if (u.voltou === 'nao') continue;
-    const v = podeEnviar(t, { ...resumo, ...u }); if (!v.ok) return { ok: false, motivo: `Produto ${i + 1}: ${v.motivo}` };
+    const v = podeEnviar(produtoDe(t, i), { ...resumo, ...u });
+    if (!v.ok) return { ok: false, motivo: `${rotuloProduto(t, i)}: ${v.motivo}` };
   }
   return { ok: true };
 }
