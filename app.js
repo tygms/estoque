@@ -1,5 +1,5 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
-import { baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem } from './regras.js?v=202612091309';
+import { baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem } from './regras.js?v=202612091330';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbx7lL3V6Q-HZq0x0SKEjXfhGTDTtnn78f8CTotzV72eD95AcAV9WBo2lKE6rrjoS-PbUw/exec';
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: backend/teste/servidor.mjs (Code.gs no simulador)
@@ -74,7 +74,7 @@ function telaEntrar(msg = '') {
     } catch (e) { telaEntrar(MSG[e.message] || 'Sem conexão. Tente de novo.'); }
   } }, 'Entrar');
   inp.onkeydown = e => { if (e.key === 'Enter') bt.click(); };
-  montar(h('img', { src: 'logo.png?v=202612091309', alt: 'Logo', class: 'logo' }),
+  montar(h('img', { src: 'logo.png?v=202612091330', alt: 'Logo', class: 'logo' }),
     h('div', { class: 'card' }, h('h2', {}, 'Entrar'), h('p', { class: 'sub' }, 'Estoque e Devoluções: a sua senha abre a sua área.'), inp, msg && h('p', { class: 'erro' }, msg), bt));
 }
 
@@ -667,10 +667,11 @@ function telaPesquisa(filtro = 'abertos') {
   // abas (operador 07/12): para contatar · respondidos · sem correspondência (o produto do fornecedor não bate com o anúncio)
   // Aguardando retorno (operador 09/12): o fornecedor ainda não respondeu tudo → aba própria no filtro.
   const estado = c => !c.resposta || c.resposta.status === 'reaberto' ? 'abertos' : c.resposta.status === 'sem_correspondencia' ? 'semcorr'
-    : c.resposta.contato === 'aguardando' ? 'aguardando' : 'resp';
+    : c.resposta.status === 'indireta' ? 'indireta' : c.resposta.contato === 'aguardando' ? 'aguardando' : 'resp';
   const abertos = cards.filter(c => estado(c) === 'abertos'), resp = cards.filter(c => estado(c) === 'resp'),
-    semcorr = cards.filter(c => estado(c) === 'semcorr'), aguardando = cards.filter(c => estado(c) === 'aguardando');
-  const lista = { abertos, resp, semcorr, aguardando }[filtro] || abertos;
+    semcorr = cards.filter(c => estado(c) === 'semcorr'), aguardando = cards.filter(c => estado(c) === 'aguardando'),
+    indireta = cards.filter(c => estado(c) === 'indireta');
+  const lista = { abertos, resp, semcorr, aguardando, indireta }[filtro] || abertos;
   const marcar = async (c, status, obs = '') => { await post('pesquisa_responder', { card_id: c.id, status, obs }); await carregar(); telaPesquisa(filtro); };
   const volume = c => c.caixas_mes != null && c.caixas_mes !== '' ? `${Math.max(1, Math.round(Number(c.caixas_mes)))} caixa${Math.round(Number(c.caixas_mes)) > 1 ? 's' : ''}/mês`
     : (c.un_mes ? `${Math.round(Number(c.un_mes))} un/mês` : '—');
@@ -680,7 +681,8 @@ function telaPesquisa(filtro = 'abertos') {
       h('button', { class: filtro === 'abertos' ? 'on' : 'sec', onclick: () => telaPesquisa('abertos') }, `Para contatar (${abertos.length})`),
       h('button', { class: filtro === 'aguardando' ? 'on' : 'sec', onclick: () => telaPesquisa('aguardando') }, `⏳ Aguardando retorno (${aguardando.length})`),
       h('button', { class: filtro === 'resp' ? 'on' : 'sec', onclick: () => telaPesquisa('resp') }, `Respondidos (${resp.length})`),
-      h('button', { class: filtro === 'semcorr' ? 'on' : 'sec', onclick: () => telaPesquisa('semcorr') }, `Sem correspondência (${semcorr.length})`)),
+      h('button', { class: filtro === 'semcorr' ? 'on' : 'sec', onclick: () => telaPesquisa('semcorr') }, `Sem correspondência (${semcorr.length})`),
+      h('button', { class: filtro === 'indireta' ? 'on' : 'sec', onclick: () => telaPesquisa('indireta') }, `🔀 Correspondência indireta (${indireta.length})`)),
     lista.length ? lista.map(c => h('div', { class: 'card pesq' },
       h('div', { class: 'pesq-topo' },
         // foto do catálogo do fornecedor como principal (07/12); a do Mercado Livre pequena, de referência
@@ -695,7 +697,7 @@ function telaPesquisa(filtro = 'abertos') {
           h('div', { class: 'sub' }, `Volume: ${volume(c)}`),
           h('div', { class: 'sub' }, 'Fornecedor: ', h('b', {}, c.fornecedor || '—'), c.codigo_fornecedor ? ` (cód. ${c.codigo_fornecedor})` : ''),
           h('div', { class: 'sub' }, 'Telefone: ', tel(c.telefone), c.telefone_obs ? ` (${c.telefone_obs})` : ''),
-          estado(c) === 'abertos' && semCorresp(c, marcar))),  // operador 09/12: no topo do card
+          estado(c) === 'abertos' && h('div', { class: 'pesq-topo-bt' }, semCorresp(c, marcar), corrIndireta(c)))),  // operador 09/12: no topo do card
       admin() && c.lucro_rs != null && h('div', { class: 'pesq-conta' },
         h('div', {}, `Preço de venda ${reais(c.preco_venda)}`),
         h('div', {}, `− Custo do produto ${reais(c.custo)}`),
@@ -706,20 +708,21 @@ function telaPesquisa(filtro = 'abertos') {
       estado(c) === 'semcorr' ? h('div', { class: 'pesq-resp' },
           h('div', {}, `❓ Sem correspondência · ${quando(c.resposta.em)} ${c.resposta.quem}`), c.resposta.obs && h('div', { class: 'sub' }, c.resposta.obs),
           h('button', { class: 'sec', onclick: () => marcar(c, 'reaberto') }, '↩️ Voltar para contato'))
+        : estado(c) === 'indireta' ? h('div', { class: 'pesq-resp' }, ...respostaPesquisa(c), voltarContato(c, marcar))
         : estado(c) === 'resp' || estado(c) === 'aguardando' ? (() => { const caixa = h('div');
           return h('div', { class: 'pesq-resp' }, ...respostaPesquisa(c), caixa,
             h('div', { class: 'opcoes' },
               h('button', { class: 'sec', onclick: e => { e.currentTarget.parentNode.remove(); caixa.replaceChildren(responderPesquisa(c, filtro, c.resposta)); } }, estado(c) === 'aguardando' ? 'Atualizar resposta' : 'Responder de novo'),
               voltarContato(c, marcar))); })()
         : h('div', {}, responderPesquisa(c, filtro))))
-      : h('p', { class: 'sub' }, { abertos: 'Nenhum produto para contatar.', resp: 'Nenhuma resposta ainda.', semcorr: 'Nenhum produto sem correspondência.', aguardando: 'Nenhum produto aguardando retorno.' }[filtro]),
+      : h('p', { class: 'sub' }, { abertos: 'Nenhum produto para contatar.', resp: 'Nenhuma resposta ainda.', semcorr: 'Nenhum produto sem correspondência.', aguardando: 'Nenhum produto aguardando retorno.', indireta: 'Nenhuma correspondência indireta.' }[filtro]),
     h('button', { class: 'sec enviar', onclick: voltarInicio }, 'Voltar'));
 }
 
 // Resposta do Victor no card: contato, fornecedores e preços achados, disponibilidade; admin vê o lucro com o melhor preço.
 function respostaPesquisa(c) {
   const r = c.resposta, fs = r.fornecedores && r.fornecedores.length ? r.fornecedores : (r.preco_atual ? [{ fornecedor: c.fornecedor, preco: r.preco_atual }] : []);
-  const linhas = [h('div', {}, `${r.contato === 'sim' ? '✅ Conseguiu contato' : r.contato === 'aguardando' ? '⏳ Aguardando retorno do fornecedor' : '❌ Não conseguiu contato'} · ${quando(r.em)} ${r.quem}`)];
+  const linhas = [h('div', {}, `${r.status === 'indireta' ? '🔀 Correspondência indireta' : r.contato === 'sim' ? '✅ Conseguiu contato' : r.contato === 'aguardando' ? '⏳ Aguardando retorno do fornecedor' : '❌ Não conseguiu contato'} · ${quando(r.em)} ${r.quem}`)];
   fs.forEach(f => linhas.push(h('div', {}, `• ${f.fornecedor}: ${reais(f.preco)}`)));
   if (r.disponivel) linhas.push(h('div', {}, r.disponivel === 'sim' ? '📦 Disponibilidade imediata' : `⏳ Chega em ${r.dias} ${Number(r.dias) > 1 ? 'dias úteis' : 'dia útil'}`));
   if (r.indireta === 'sim') linhas.push(h('div', {}, h('span', { class: 'tag' }, '🔀 Correspondência indireta — corrigir a pesquisa com o similar abaixo')));
@@ -818,6 +821,33 @@ function responderPesquisa(c, filtro, antes = null) {
   });
   bt.classList.remove('enviar');  // dentro do card: botão do tamanho normal
   return h('div', { class: 'pesq-form' }, h('p', {}, h('b', {}, 'Conseguiu contato com o fornecedor?')), opc, blocoSim, abrirObs, blocoObs, bt, msg);
+}
+
+// 🔀 Correspondência indireta (operador 09/12): ao lado de "Sem correspondência"; abre observação + similares (o 1º é o que
+// mais corresponde, obrigatório) e manda o card para a aba própria, para refinar a pesquisa de mercado depois.
+function corrIndireta(c) {
+  const caixa = h('div', { class: 'pesq-form', hidden: true });
+  const obs = h('textarea', { maxlength: '1000', rows: '3', placeholder: 'O que muda entre o produto do fornecedor e o anúncio?' });
+  const linha = () => {
+    const l = h('input', { type: 'url', placeholder: 'Link do anúncio' }), p = h('input', { type: 'text', inputmode: 'decimal', placeholder: 'Preço de venda (R$)' });
+    const el = h('div', { class: 'pesq-forn' }, l, p); el.ler = () => ({ link: l.value.trim().split('#')[0], preco: p.value.trim() }); return el;
+  };
+  const sims = h('div', {}, linha());
+  const [bt, msg] = botaoSalvar('Salvar correspondência indireta', async () => {
+    const ls = [...sims.children].map(el => el.ler()).filter(x => x.link || x.preco);
+    if (!ls.length) throw new Error('coloque o link e o preço do produto que mais corresponde');
+    if (ls.some(x => !/^https?:\/\/\S+$/.test(x.link))) throw new Error('cole o link completo (começa com http)');
+    if (ls.some(x => !numero(x.preco))) throw new Error('preço de venda do similar');
+    if (!(await confirmar('Correspondência indireta', [['Produto', c.titulo], ...(obs.value.trim() ? [['Observação', obs.value.trim().slice(0, 80)]] : []),
+      ['Similares', String(ls.length)]], true, 'Confirma? O card vai para a aba Correspondência indireta (dá para voltar depois).'))) throw NAO;
+    await post('pesquisa_responder', { card_id: c.id, status: 'indireta', obs: obs.value.trim(), similares: ls.map(x => ({ link: x.link, preco: numero(x.preco) })) });
+    await carregar(); telaPesquisa('indireta');
+  });
+  bt.classList.remove('enviar');
+  caixa.append(h('label', {}, 'Observação'), obs, h('p', {}, h('b', {}, 'Produto que mais corresponde (e outros similares)')), sims,
+    h('button', { class: 'sec', onclick: () => sims.append(linha()) }, '➕ Outro similar'), bt, msg);
+  const abrir = h('button', { class: 'sec', onclick: () => { caixa.hidden = !caixa.hidden; if (!caixa.hidden) obs.focus(); } }, '🔀 Correspondência indireta');
+  return h('div', {}, abrir, caixa);
 }
 
 // ↩️ Voltar para contato (operador 09/12): desfaz uma resposta errada; toque duplo.
@@ -1037,7 +1067,7 @@ async function abrir() {
   catch (e) {
     if (MSG[e.message]) return telaEntrar(MSG[e.message]);
     status.textContent = '';
-    montar(h('img', { src: 'logo.png?v=202612091309', alt: 'Logo', class: 'logo' }),
+    montar(h('img', { src: 'logo.png?v=202612091330', alt: 'Logo', class: 'logo' }),
       h('div', { class: 'card' }, h('p', { class: 'erro' }, 'Sem conexão com o servidor.'), h('button', { class: 'enviar', onclick: abrir }, 'Tentar de novo')));
   }
 }
