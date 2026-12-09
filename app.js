@@ -1,5 +1,5 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
-import { baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem } from './regras.js?v=202612091057';
+import { baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem } from './regras.js?v=202612091220';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbx7lL3V6Q-HZq0x0SKEjXfhGTDTtnn78f8CTotzV72eD95AcAV9WBo2lKE6rrjoS-PbUw/exec';
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: backend/teste/servidor.mjs (Code.gs no simulador)
@@ -74,7 +74,7 @@ function telaEntrar(msg = '') {
     } catch (e) { telaEntrar(MSG[e.message] || 'Sem conexão. Tente de novo.'); }
   } }, 'Entrar');
   inp.onkeydown = e => { if (e.key === 'Enter') bt.click(); };
-  montar(h('img', { src: 'logo.png?v=202612091057', alt: 'Logo', class: 'logo' }),
+  montar(h('img', { src: 'logo.png?v=202612091220', alt: 'Logo', class: 'logo' }),
     h('div', { class: 'card' }, h('h2', {}, 'Entrar'), h('p', { class: 'sub' }, 'Estoque e Devoluções: a sua senha abre a sua área.'), inp, msg && h('p', { class: 'erro' }, msg), bt));
 }
 
@@ -453,7 +453,7 @@ function telaCompraAtual(compra) {
 }
 
 // ---------- Custo ----------
-function telaCusto() {
+function telaCusto(mes = mesAgora()) {
   const id = novoId('k');
   let cat = null, fileId = null;
   const comp = campoComprovante(true, true);
@@ -474,7 +474,25 @@ function telaCusto() {
     await carregar(); voltarInicio(); plim();
   });
   montar(h('h2', {}, '💸 Paguei um custo'), h('label', {}, 'Categoria'), cats, h('label', {}, 'Valor (R$)'), valor,
-    h('label', {}, 'Motivo'), motivo, comp.el, bt, msg, h('button', { class: 'sec enviar', onclick: voltarInicio }, 'Voltar'));
+    h('label', {}, 'Motivo'), motivo, comp.el, bt, msg, custosLancados(mes), h('button', { class: 'sec enviar', onclick: voltarInicio }, 'Voltar'));
+}
+
+// Custos lançados (operador 09/12): histórico do mês embaixo de "Paguei um custo". Custo não entra na bonificação.
+function custosLancados(mes) {
+  const meses = [...new Set([mesAgora(), ...(dados.custos || []).map(c => c.em.slice(0, 7))])].sort().reverse();
+  const ls = (dados.custos || []).filter(c => c.em.slice(0, 7) === mes).sort((a, b) => (a.em < b.em ? 1 : -1));
+  const tot = ls.reduce((a, c) => a + Number(c.valor), 0);
+  return h('div', {}, h('h2', {}, `Custos lançados (${ls.length})`),
+    h('select', { onchange: e => telaCusto(e.target.value) }, meses.map(m => { const o = h('option', { value: m }, nomeMes(m)); if (m === mes) o.selected = true; return o; })),
+    ls.length ? [h('p', { class: 'sub' }, `Total de ${nomeMes(mes)}: ${reais(tot)} · custo não conta para a bonificação`),
+      ...ls.map(c => h('div', { class: 'card' },
+        h('div', { class: 'linha' }, h('b', {}, c.categoria), h('b', {}, reais(c.valor))),
+        h('div', { class: 'sub' }, `${quando(c.em)} · ${c.quem}${c.motivo ? ' · ' + c.motivo : ''}`),
+        Number(c.parcelas) > 1 && h('span', { class: 'tag' }, `${c.parcelas}x no cartão`),
+        c.prazo === 'sim' && h('span', { class: 'tag' }, c.pago_em ? `A prazo · pago em ${quando(c.pago_em)}` : 'A PRAZO · a pagar'),
+        h('div', { class: 'opcoes' }, c.file_id && h('button', { class: 'sec', onclick: () => verComprovante(c.file_id) }, 'ver comprovante'),
+          botaoExcluir('custos', c.id, () => telaCusto(mes)))))]
+      : h('p', { class: 'sub' }, 'Nenhum custo no mês.'));
 }
 
 // ---------- Contar ----------
@@ -964,7 +982,7 @@ async function abrir() {
   catch (e) {
     if (MSG[e.message]) return telaEntrar(MSG[e.message]);
     status.textContent = '';
-    montar(h('img', { src: 'logo.png?v=202612091057', alt: 'Logo', class: 'logo' }),
+    montar(h('img', { src: 'logo.png?v=202612091220', alt: 'Logo', class: 'logo' }),
       h('div', { class: 'card' }, h('p', { class: 'erro' }, 'Sem conexão com o servidor.'), h('button', { class: 'enviar', onclick: abrir }, 'Tentar de novo')));
   }
 }
