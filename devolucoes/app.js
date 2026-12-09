@@ -1,6 +1,6 @@
 // Tela do Renato (design 03/12). Dados: backend Apps Script (CONTRATO.md). Nada de dado do comprador aqui.
-import { abrirCamera } from './camera.js?v=202612091615';
-import { aba, ABAS, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, marcacoesFinais, modoItem, opcoesPar, novidade, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612091615';
+import { abrirCamera } from './camera.js?v=202612091621';
+import { aba, ABAS, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, marcacoesFinais, modoItem, opcoesPar, novidade, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612091621';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbxtEOzAMY1nbEFzHWWwwqafz8I38sEYDo7k69J7G4dbZhy1SGYMvHSwgcl8awXonbYz/exec';  // backend Apps Script
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: servidor falso (scripts de teste)
@@ -81,7 +81,7 @@ async function post(acao, corpo = {}) {
 function telaSenha(msg = '') {
   atual = null; topo(false); status.textContent = '';
   const inp = h('input', { type: 'tel', inputmode: 'numeric', maxlength: '6', placeholder: 'Senha do dia (6 números)' });
-  montar(h('img', { src: 'logo.png?v=202612091615', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
+  montar(h('img', { src: 'logo.png?v=202612091621', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
     h('p', { class: 'sub' }, 'A senha do dia está no PDF das 6h. Admin: a sua senha do estoque.'), inp, msg && h('p', { class: 'erro' }, msg),
     h('button', { class: 'enviar', onclick: async () => { senha = inp.value.trim(); try { await carregar(); reenviarPendentes(); }
       catch (e) { telaSenha(e.message === 'bloqueado' ? 'Este celular foi bloqueado por senha errada. Peça o desbloqueio.' : 'Senha errada.'); } } }, 'Entrar')));
@@ -228,7 +228,7 @@ function telaLista() {
       onclick: () => t.ni ? (empilhar(), telaNi(t.ni)) : abrirTicket(t) },
     h('div', {}, !t.ni && novidade(t.chegou_em) && !respondida(t) ? h('span', { class: 'ponto', title: 'chegou ontem' }) : null, h('b', {}, t.pedido),
       h('div', { class: 'sub' }, t.ni ? 'Devolução não identificada' : `${NOMES[t.plataforma]} · ${t.produto}`), t.ni ? null : fatal(t)),
-    t.ni || respondida(t) ? h('span', { class: 'tag feito' }, t.ni ? '🔒 registrada' : '🔒 respondida')
+    t.ni || respondida(t) ? h('span', { class: 'tag feito' }, t.ni ? (t.ni.vinculado ? '🔗 vinculada' : '🔒 registrada') : '🔒 respondida')
       : etiqueta(t));
   const f = (id, txt) => h('button', { class: filtro === id ? 'on' : 'sec', onclick: () => { filtro = id; telaLista(); } }, txt);
   const conta = id => id === 'respondidas' ? feitas.length : id === 'conferir' ? daAba('conferir').length : daAba(id).length;
@@ -501,11 +501,7 @@ function telaNaoIdentificada() {
   const rast = h('input', { type: 'text', placeholder: 'Código de rastreio (se tiver)' });
   const desc = h('textarea', { rows: '3', placeholder: 'Como chegou e qual item é' });
   // operador 09/12: produto, quantidade e destino obrigatórios (o estoque dá entrada por aqui)
-  const itens = dados.itens || [], grupos = {};
-  for (const i of itens) (grupos[i.nome.split(' · ')[0].replace(/ \([^)]*\)$/, '')] ||= []).push(i);
-  const prod = h('select', {}, h('option', { value: '' }, 'Qual produto voltou?'),
-    ...Object.entries(grupos).map(([g, xs]) => h('optgroup', { label: g }, ...xs.map(i => h('option', { value: i.id }, i.nome)))),
-    h('option', { value: ITEM_OUTRO }, 'Outro (não é do estoque)'));
+  const itens = dados.itens || [], prod = seletorItem();
   const qtd = h('input', { type: 'tel', inputmode: 'numeric', value: '1', 'aria-label': 'Quantidade', style: 'width:90px' });
   let destino = '';
   const destinos = [['sim', 'Volta ao estoque'], ['nao', 'Troca com fornecedor']].map(([v, txt]) => { const b = h('button', { class: 'sec', onclick: () => {
@@ -537,16 +533,53 @@ function telaNaoIdentificada() {
       h('div', { class: 'campo' }, 'Quantidade', qtd), h('div', { class: 'campo' }, h('b', {}, 'Para onde vai?'), h('div', { class: 'sn' }, ...destinos)), erro, enviar));
 }
 
+// Lista de produtos da base, por família (não identificada: o Renato informa, o admin corrige).
+function seletorItem() {
+  const grupos = {};
+  for (const i of dados.itens || []) (grupos[i.nome.split(' · ')[0].replace(/ \([^)]*\)$/, '')] ||= []).push(i);
+  return h('select', {}, h('option', { value: '' }, 'Qual produto voltou?'),
+    ...Object.entries(grupos).map(([g, xs]) => h('optgroup', { label: g }, ...xs.map(i => h('option', { value: i.id }, i.nome)))),
+    h('option', { value: ITEM_OUTRO }, 'Outro (não é do estoque)'));
+}
+
+// Admin vincula/edita a não identificada ao pedido e ao produto (operador 09/12); o estoque corrige sozinho em até 15 min.
+function cartaoVinculo(n) {
+  const loja = h('select', {}, Object.entries(NOMES).map(([k, v]) => h('option', { value: k }, v)));
+  loja.value = n.plataforma || 'shopee';
+  const ped = h('input', { type: 'text', placeholder: 'Nº do pedido', value: n.vinculado ? n.pedido || '' : n.rastreio || '' });
+  const prod = seletorItem(); prod.value = n.item_id || (n.item_nome ? ITEM_OUTRO : '');
+  const qtd = h('input', { type: 'tel', inputmode: 'numeric', value: String(n.quantidade || 1), 'aria-label': 'Quantidade', style: 'width:90px' });
+  let destino = n.estoque || '';
+  const destinos = [['sim', 'Volta ao estoque'], ['nao', 'Troca com fornecedor']].map(([v, txt]) => { const b = h('button', { class: v === destino ? 'on' : 'sec', onclick: () => {
+    destino = v; destinos.forEach(x => { x.className = x === b ? 'on' : 'sec'; }); } }, txt); return b; });
+  const msg = h('p', { class: 'erro', hidden: '' }), diz = t => { msg.textContent = t; msg.hidden = false; };
+  const bt = h('button', { class: 'enviar', onclick: async () => {
+    const outro = prod.value === ITEM_OUTRO, item = (dados.itens || []).find(i => i.id === prod.value);
+    if (!outro && !item) return diz('Escolha o produto.');
+    if (!/^[1-9]\d{0,3}$/.test(qtd.value.trim())) return diz('Escreva a quantidade.');
+    if (!outro && !destino) return diz('Marque para onde vai.');
+    const v = { id: n.id, plataforma: loja.value, pedido: ped.value.trim().toUpperCase(), item_id: item ? item.id : '',
+      item_nome: item ? item.nome : 'Outro produto (não é do estoque)', quantidade: Number(qtd.value.trim()), estoque: outro ? '' : destino };
+    bt.disabled = true; bt.textContent = 'salvando…';
+    try { await post('ni_vincular', v); Object.assign(n, v, { vinculado: true }); telaNi(n); }
+    catch (e) { diz('Não salvou (' + e.message + '). Tente de novo.'); bt.disabled = false; bt.textContent = 'Salvar'; } } }, 'Salvar');
+  return h('div', { class: 'card' }, h('b', {}, n.vinculado ? '✏️ Editar o vínculo' : '🔗 Vincular ao pedido e ao produto'),
+    h('div', { class: 'campo' }, 'Loja', loja), h('div', { class: 'campo' }, 'Pedido', ped), prod, h('div', { class: 'campo' }, 'Quantidade', qtd),
+    h('div', { class: 'campo' }, h('b', {}, 'Para onde vai?'), h('div', { class: 'sn' }, ...destinos)),
+    h('p', { class: 'sub' }, 'Sem pedido? Deixe em branco. O estoque atualiza em até 15 minutos.'), msg, bt);
+}
+
 function telaNi(n) {
   atual = 'ni';
   const ids = n.arquivos || [];
   montar(h('button', { class: 'sec', onclick: () => voltarLista() }, '← Voltar'),
     h('div', { class: 'card travada' }, h('div', { class: 'cadeado' }, '🔒'), h('b', {}, n.rastreio || 'Sem rastreio'),
-      h('div', { class: 'sub' }, 'Devolução não identificada'), h('p', { class: 'sub' }, `Registrada em ${quando(n.em)}`),
+      h('div', { class: 'sub' }, n.vinculado ? `✓ Vinculada${n.pedido ? ' ao pedido ' + n.pedido : ''}` : 'Devolução não identificada'), h('p', { class: 'sub' }, `Registrada em ${quando(n.em)}`),
       h('p', {}, n.descricao || '—'), n.item_nome ? h('p', {}, `Produto: ${n.quantidade || 1}× ${n.item_nome}`) : null,
       n.estoque ? h('p', {}, `Destino: ${n.estoque === 'sim' ? 'Volta ao estoque' : 'Troca com fornecedor'}`) : null,
       ehAdmin() ? null : listaArquivos(n.nomes || [])),
-    ehAdmin() ? cartaoMidia(ids, n.nomes, 'nao_identificadas', n.id || '') : null);
+    ehAdmin() ? cartaoMidia(ids, n.nomes, 'nao_identificadas', n.id || '') : null,
+    ehAdmin() && n.id ? cartaoVinculo(n) : null);
 }
 
 function modalModelos() {

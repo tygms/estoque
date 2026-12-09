@@ -127,6 +127,13 @@ export function baldes(movimentos) {
   return r;
 }
 
+// Devoluções sem item que ainda valem: a desfeita (soma zero no mesmo pedido) sai da pendência (operador 09/12).
+export function movSemItem(movimentos) {
+  const vazios = movimentos.filter(m => !m.item_id), soma = {};
+  for (const m of vazios) soma[m.ref] = (soma[m.ref] || 0) + Number(m.qtd);
+  return vazios.filter(m => soma[m.ref] !== 0);
+}
+
 // Compra a prazo ainda não paga (débito com o fornecedor).
 export const aPagar = (compras) => compras.filter(c => c.prazo && !c.pago_em);
 

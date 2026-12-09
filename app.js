@@ -1,5 +1,5 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
-import { baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, outrasCores, coresNegativas } from './regras.js?v=202612091615';
+import { movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, outrasCores, coresNegativas } from './regras.js?v=202612091621';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbx7lL3V6Q-HZq0x0SKEjXfhGTDTtnn78f8CTotzV72eD95AcAV9WBo2lKE6rrjoS-PbUw/exec';
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: backend/teste/servidor.mjs (Code.gs no simulador)
@@ -74,7 +74,7 @@ function telaEntrar(msg = '') {
     } catch (e) { telaEntrar(MSG[e.message] || 'Sem conexão. Tente de novo.'); }
   } }, 'Entrar');
   inp.onkeydown = e => { if (e.key === 'Enter') bt.click(); };
-  montar(h('img', { src: 'logo.png?v=202612091615', alt: 'Logo', class: 'logo' }),
+  montar(h('img', { src: 'logo.png?v=202612091621', alt: 'Logo', class: 'logo' }),
     h('div', { class: 'card' }, h('h2', {}, 'Entrar'), h('p', { class: 'sub' }, 'Estoque e Devoluções: a sua senha abre a sua área.'), inp, msg && h('p', { class: 'erro' }, msg), bt));
 }
 
@@ -107,7 +107,7 @@ const saldoAgora = () => saldos(fisicos(), dados.contagens, dados.compras, dados
 const negativas = () => coresNegativas(fisicos(), saldoAgora());
 function pendencias() {
   const trocas = (dados.trocas || []).filter(t => t.status !== 'resolvido');
-  const semItem = (dados.movimentos || []).filter(m => !m.item_id);
+  const semItem = movSemItem(dados.movimentos || []);
   const cores = negativas();  // cor negativa = saiu outra no lugar? (operador 09/12; Victor também resolve)
   return admin() ? [...dados.compras.filter(c => !c.item_id), ...comprasAPagar(dados.compras), ...custosAPagar(), ...trocas, ...semItem, ...cores] : [...trocas, ...cores];
 }
@@ -670,8 +670,8 @@ function telaPendencias() {
         h('span', { class: 'sub' }, ` · ${c.qtd} un × ${reais(c.preco)}`))), h('div', { class: 'sub' }, g.pago_parcial ? `${quando(g.em)} · compra de ${reais(g.total)} · já pago ${reais(g.pago_parcial)} · falta ${reais(g.valor)}`
           : `${quando(g.em)} · total ${reais(g.valor)}`)], { grupo: g.grupo, parcial: g.pago_parcial > 0 })),
     admin() && custPagar.map(c => anexarPag([h('div', {}, h('b', {}, `${c.categoria}: ${reais(c.valor)}`)), h('div', { class: 'sub' }, `${quando(c.em)} · ${c.motivo || ''}`)], { custo_id: c.id })),
-    admin() && (dados.movimentos || []).some(m => !m.item_id) && h('h2', {}, 'Devoluções do Renato sem item (escolha o item pelo pedido)'),
-    admin() && (dados.movimentos || []).filter(m => !m.item_id).map(m => { const s = sel(); const [bt, msg] = botaoSalvar('Ligar a este item', async () => {
+    admin() && movSemItem(dados.movimentos || []).length > 0 && h('h2', {}, 'Devoluções do Renato sem item (escolha o item pelo pedido)'),
+    admin() && movSemItem(dados.movimentos || []).map(m => { const s = sel(); const [bt, msg] = botaoSalvar('Ligar a este item', async () => {
       if (!s.value) throw new Error('escolha o item'); await post('ligar_mov', { mov_id: m.id, item_id: s.value }); await carregar(); telaPendencias(); });
       return h('div', { class: 'card' }, h('b', {}, `Pedido ${pedidoDaRef(m.ref) || '—'} · ${m.saldo === 'retorno' ? '↩️ Voltou ao estoque' : '🔁 Troca com fornecedor'}`),
         h('div', { class: 'sub' }, `${m.motivo.replace(/^devolução conferida pelo Renato: /, '')} · ${m.qtd} un · ${quando(m.em)}`), s, bt, msg); }),
@@ -1152,7 +1152,7 @@ async function abrir() {
   catch (e) {
     if (MSG[e.message]) return telaEntrar(MSG[e.message]);
     status.textContent = '';
-    montar(h('img', { src: 'logo.png?v=202612091615', alt: 'Logo', class: 'logo' }),
+    montar(h('img', { src: 'logo.png?v=202612091621', alt: 'Logo', class: 'logo' }),
       h('div', { class: 'card' }, h('p', { class: 'erro' }, 'Sem conexão com o servidor.'), h('button', { class: 'enviar', onclick: abrir }, 'Tentar de novo')));
   }
 }
