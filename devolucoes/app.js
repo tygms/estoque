@@ -1,6 +1,6 @@
 // Tela do Renato (design 03/12). Dados: backend Apps Script (CONTRATO.md). Nada de dado do comprador aqui.
-import { abrirCamera } from './camera.js?v=202612080321';
-import { aba, ABAS, buscar, campoDoNome, corDaVariante, faltaItem, ITEM_OUTRO, modoItem, novidade, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612080321';
+import { abrirCamera } from './camera.js?v=202612091534';
+import { aba, ABAS, buscar, campoDoNome, corDaVariante, faltaItem, ITEM_OUTRO, modoItem, novidade, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612091534';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbxtEOzAMY1nbEFzHWWwwqafz8I38sEYDo7k69J7G4dbZhy1SGYMvHSwgcl8awXonbYz/exec';  // backend Apps Script
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: servidor falso (scripts de teste)
@@ -81,7 +81,7 @@ async function post(acao, corpo = {}) {
 function telaSenha(msg = '') {
   atual = null; topo(false); status.textContent = '';
   const inp = h('input', { type: 'tel', inputmode: 'numeric', maxlength: '6', placeholder: 'Senha do dia (6 números)' });
-  montar(h('img', { src: 'logo.png?v=202612080321', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
+  montar(h('img', { src: 'logo.png?v=202612091534', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
     h('p', { class: 'sub' }, 'A senha do dia está no PDF das 6h. Admin: a sua senha do estoque.'), inp, msg && h('p', { class: 'erro' }, msg),
     h('button', { class: 'enviar', onclick: async () => { senha = inp.value.trim(); try { await carregar(); reenviarPendentes(); }
       catch (e) { telaSenha(e.message === 'bloqueado' ? 'Este celular foi bloqueado por senha errada. Peça o desbloqueio.' : 'Senha errada.'); } } }, 'Entrar')));
@@ -303,25 +303,76 @@ const cabecalho = t => h('div', { class: 'card' }, fatal(t), h('b', {}, `${t.ped
 const listaArquivos = nomes => nomes.length ? h('div', { class: 'thumbs' }, nomes.map(n => h('span', {}, `✓ ${NOMES_CAMPO[campoDoNome(n)] || ''} ${n}`)))
   : h('p', { class: 'sub' }, 'Sem arquivos.');
 
-// Respondida: cadeado; o Renato vê como respondeu e pode retificar (operador 03/12).
-function telaTravada(t) {
+// Analisar resposta (operador 09/12, só admin): fotos e vídeo abrem aqui, sem passar pelo Drive nem abrir o cadeado.
+const ehAdmin = () => dados.perfil === 'admin';
+const MIDIA = new Map();  // file_id → { url, tipo } já baixado neste acesso
+async function baixarMidia(id) {
+  if (!MIDIA.has(id)) {
+    const j = await post('ver_arquivo', { file_id: id });
+    const bytes = Uint8Array.from(atob(j.base64), c => c.charCodeAt(0));
+    MIDIA.set(id, { url: URL.createObjectURL(new Blob([bytes], { type: j.tipo })), tipo: j.tipo });
+  }
+  return MIDIA.get(id);
+}
+function blocoMidia(id, nome) {
+  const video = /\.(webm|mp4|mov|mkv|avi)$/i.test(nome), caixa = h('div', {});
+  const abrir = async () => {
+    caixa.replaceChildren(h('p', { class: 'sub' }, video ? 'abrindo o vídeo… (pode demorar)' : 'abrindo a foto…'));
+    try {
+      const m = await baixarMidia(id);
+      caixa.replaceChildren(m.tipo.startsWith('video') ? h('video', { src: m.url, controls: '', playsinline: '', class: 'midia' })
+        : h('img', { src: m.url, alt: nome, class: 'midia' }), h('a', { href: m.url, target: '_blank', class: 'sub' }, 'Abrir em tela cheia'));
+    } catch (e) {
+      if (e.message === 'senha' || e.message === 'bloqueado') return telaSenha('Sua senha venceu: entre de novo.');
+      caixa.replaceChildren(h('p', { class: 'erro' }, 'Não abriu (' + e.message + ').'), h('button', { class: 'sec', onclick: abrir }, 'Tentar de novo'));
+    }
+  };
+  if (video) caixa.append(h('button', { onclick: abrir }, '▶ Ver o vídeo')); else abrir();
+  return h('div', { class: 'bloco-midia' }, h('b', {}, NOMES_CAMPO[campoDoNome(nome)] || 'Arquivo'), h('div', { class: 'sub' }, nome), caixa);
+}
+function telaAnalise(t) {
   atual = t.uid;
-  const o = dados.respostas[t.uid] || {}, m = o.marcacoes || {};
-  const sn = v => v === 'sim' ? 'Sim' : v === 'nao' ? 'Não' : '—';
+  const o = dados.respostas[t.uid] || {}, ids = o.arquivos || [];
+  const pasta = h('span', { class: 'sub' }, ids.length ? 'procurando a pasta…' : '');
+  if (ids.length) post('ver_pasta', { plataforma: t.plataforma, pedido: t.pedido })
+    .then(j => pasta.replaceWith(h('a', { href: j.url, target: '_blank', rel: 'noopener', class: 'abrir-pasta' }, '📁 Abrir a pasta no Drive')))
+    .catch(() => { pasta.textContent = 'Pasta não encontrada no Drive.'; });
   montar(
-    h('button', { class: 'sec', onclick: () => voltarLista() }, '← Voltar'),
+    h('button', { class: 'sec', onclick: () => telaTravada(t) }, '← Voltar'),
     cabecalho(t),
-    h('div', { class: 'card travada' }, h('div', { class: 'cadeado' }, '🔒'), h('b', {}, `Respondida em ${quando(o.em)}`),
-      o.nao_recebido ? h('p', {}, 'Resposta: este pacote NÃO chegou ao galpão.') : ['ida', 'extravio'].includes(t.grupo) ? [
+    h('div', { class: 'card' }, h('b', {}, 'O cliente disse'), h('p', {}, t.relato || '—'),
+      t.fotos_cliente ? h('p', { class: 'sub' }, 'Foto do cliente: ' + t.fotos_cliente) : null),
+    h('div', { class: 'card' }, h('b', {}, `O Renato respondeu em ${quando(o.em)}`), linhasResposta(t, o)),
+    h('div', { class: 'card' }, h('b', {}, 'Fotos e vídeo'), ids.length ? ids.map((id, i) => blocoMidia(id, (o.nomes || [])[i] || `arquivo ${i + 1}`))
+      : h('p', { class: 'sub' }, 'Sem arquivos.'), h('p', {}, pasta)));
+  window.scrollTo(0, 0);
+}
+
+// Respondida: cadeado; o Renato vê como respondeu e pode retificar (operador 03/12).
+const simNao = v => v === 'sim' ? 'Sim' : v === 'nao' ? 'Não' : '—';
+const arquivosResposta = (t, o) => o.nao_recebido || ['ida', 'extravio'].includes(t.grupo) ? null : [h('p', { class: 'sub' }, 'Fotos e vídeo enviados'),
+  (o.nomes || []).length ? listaArquivos(o.nomes) : h('p', {}, `${(o.arquivos || []).length} arquivo(s)`)];
+function linhasResposta(t, o) {
+  const m = o.marcacoes || {}, sn = simNao;
+  return o.nao_recebido ? h('p', {}, 'Resposta: este pacote NÃO chegou ao galpão.') : ['ida', 'extravio'].includes(t.grupo) ? [
         ...perguntas(t.grupo).map(p => h('p', {}, `${p.texto} ${sn(m[p.id])}`)),
         t.grupo === 'ida' && m.chegou === 'sim' ? h('p', {}, `Destino: ${o.estoque === 'sim' ? 'Volta ao estoque' : 'Troca com fornecedor'}`) : null,
         o.item_nome ? h('p', {}, `Item do estoque: ${o.item_nome}`) : null,
         o.observacao ? h('p', { class: 'sub' }, (t.grupo === 'extravio' ? 'Chamado: ' : 'Obs.: ') + o.observacao) : null] : [
-        h('p', { class: 'sub' }, 'Fotos e vídeo enviados'), (o.nomes || []).length ? listaArquivos(o.nomes) : h('p', {}, `${(o.arquivos || []).length} arquivo(s)`),
         (o.faltando || []).length || o.outro ? h('p', {}, 'Faltou: ' + [...(o.faltando || []), o.outro].filter(Boolean).join(', ')) : h('p', {}, 'Faltou: nada'),
         ...perguntas(t.grupo, t.inspecao).map(p => h('p', {}, `${p.texto} ${sn(m[p.id])}${(m[p.id + '_opc'] || []).length ? ' · ' + m[p.id + '_opc'].join(', ') : ''}${m[p.id + '_obs'] ? ' · ' + m[p.id + '_obs'] : ''}`)),
         h('p', {}, `Destino: ${o.estoque === 'sim' ? 'Volta ao estoque' : o.estoque === 'nao' ? 'Troca com fornecedor' : '—'}`),
-        o.item_nome ? h('p', {}, `Item do estoque: ${o.item_nome}`) : null, o.observacao ? h('p', { class: 'sub' }, 'Obs.: ' + o.observacao) : null]),
+        o.item_nome ? h('p', {}, `Item do estoque: ${o.item_nome}`) : null, o.observacao ? h('p', { class: 'sub' }, 'Obs.: ' + o.observacao) : null];
+}
+function telaTravada(t) {
+  atual = t.uid;
+  const o = dados.respostas[t.uid] || {};
+  montar(
+    h('button', { class: 'sec', onclick: () => voltarLista() }, '← Voltar'),
+    cabecalho(t),
+    h('div', { class: 'card travada' }, h('div', { class: 'cadeado' }, '🔒'), h('b', {}, `Respondida em ${quando(o.em)}`),
+      arquivosResposta(t, o), linhasResposta(t, o)),
+    ehAdmin() ? h('button', { class: 'enviar', onclick: () => telaAnalise(t) }, '🔎 Analisar resposta') : null,
     h('button', { class: 'sec enviar', onclick: () => { DESTRAVADOS.add(t.uid); if (!o.nao_recebido) rascunhoDaResposta(t.uid, o); telaTicket(t); } },
       '🔓 Retificar (abrir o cadeado)'));
 }
