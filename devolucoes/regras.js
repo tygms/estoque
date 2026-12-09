@@ -47,15 +47,41 @@ export function corDaVariante(nome) {
 export const TIKTOK_CAIXA = 'A política do TikTok não aceita reclamação só de caixa ou plástico de suporte: aprovar o reembolso ou indicar outro motivo real';
 
 // Produto com inspeção própria (brain/10_PRODUCTS/INSPECAO.md, 04/12): os itens dela no lugar da pergunta geral de arranhões.
-export function perguntas(grupo, inspecao = []) {
-  const base = PERGUNTAS[grupo] || PERGUNTAS.defeito;
+// Microfones (operador 09/12): item `teste` ("liga e funciona" por parte) entra no lugar do "Liga e funciona?" geral, em
+// todo motivo. Com a resposta em andamento (r): parte que não voltou, pacote vazio ou produto de outro não são perguntados.
+export function perguntas(grupo, inspecao = [], r = {}) {
+  let base = PERGUNTAS[grupo] || PERGUNTAS.defeito;
   if (!(inspecao || []).length) return base;
+  const m = r.marcacoes || {}, falta = r.faltando || [], temTeste = inspecao.some(i => i.teste);
+  if (temTeste) {
+    base = base.filter(p => p.id !== 'funciona');
+    inspecao = m.nosso === 'nao' || m.vazio === 'sim' ? []
+      : inspecao.filter(i => !(falta.includes('receptor') && /receptor/.test(i.texto)) && !(falta.includes('2 microfones') && /microfones/.test(i.texto)));
+  }
   const cap = x => x.charAt(0).toUpperCase() + x.slice(1);
   // Queda/mau uso por último: o Renato marca depois de olhar cada parte (operador 04/12).
   const fim = base.filter(p => p.id === 'mau_uso');
-  return [...base.filter(p => p.id !== 'arranhoes' && p.id !== 'mau_uso'),
-    ...inspecao.map(i => ({ id: i.id, texto: `${cap(i.texto)}${i.dica ? ` (${i.dica})` : ''}?`, inspecao: true, nome: i.texto, opcoes: i.opcoes || [] })),
+  const testes = inspecao.filter(i => i.teste).map(i => ({ id: i.id, texto: cap(i.texto) + '?' }));
+  const meio = base.filter(p => p.id !== 'arranhoes' && p.id !== 'mau_uso');
+  return [...meio, ...testes,
+    ...inspecao.filter(i => !i.teste).map(i => ({ id: i.id, texto: `${cap(i.texto)}${i.dica ? ` (${i.dica})` : ''}?`, inspecao: true, nome: i.texto, opcoes: i.opcoes || [] })),
     ...fim];
+}
+
+// Peça que vem em par (microfones, clipes, ímãs): faltou → voltou um ou nenhum? Fica em `faltando` como "1 clipe" ou "2 clipes".
+export const opcoesPar = item => ({ um: '1 ' + item.replace(/s$/, ''), nenhum: '2 ' + item });
+export const entradaFalta = (item, faltando) => (faltando || []).find(x => x === item || x === opcoesPar(item).um || x === opcoesPar(item).nenhum);
+
+// O que vai na resposta: só as perguntas que estão na tela. `funciona` (usado na disputa) = todas as partes ligam.
+export function marcacoesFinais(t, r) {
+  const m = r.marcacoes || {};
+  if (!(t.inspecao || []).some(i => i.teste)) return m;
+  const out = {};
+  for (const p of perguntas(t.grupo, t.inspecao, r)) for (const k of [p.id, p.id + '_opc', p.id + '_obs']) if (m[k] !== undefined) out[k] = m[k];
+  if ((PERGUNTAS[t.grupo] || PERGUNTAS.defeito).some(p => p.id === 'funciona')) {
+    out.funciona = t.inspecao.filter(i => i.teste).every(i => out[i.id] === 'sim') ? 'sim' : 'nao';
+  }
+  return out;
 }
 
 export function podeEnviar(ticket, r) {
@@ -74,8 +100,10 @@ export function podeEnviar(ticket, r) {
   }
   if (ticket.video_obrigatorio && !(r.videos > 0)) return nao('vídeo da abertura obrigatório');
   if ((r.faltamPadrao || []).length) return nao('faltam as fotos: ' + r.faltamPadrao.join(', '));
-  if (perguntas(ticket.grupo, ticket.inspecao).some(p => !['sim', 'nao'].includes((r.marcacoes || {})[p.id]))) return nao('responda todas as perguntas');
-  const semOpcao = perguntas(ticket.grupo, ticket.inspecao).find(p => (p.opcoes || []).length && (r.marcacoes || {})[p.id] === 'sim'
+  const par = (ticket.kit_pares || []).find(x => (r.faltando || []).includes(x));
+  if (par) return nao('diga quantos voltaram: ' + par);
+  if (perguntas(ticket.grupo, ticket.inspecao, r).some(p => !['sim', 'nao'].includes((r.marcacoes || {})[p.id]))) return nao('responda todas as perguntas');
+  const semOpcao = perguntas(ticket.grupo, ticket.inspecao, r).find(p => (p.opcoes || []).length && (r.marcacoes || {})[p.id] === 'sim'
     && !((r.marcacoes || {})[p.id + '_opc'] || []).length);
   if (semOpcao) return nao('marque as opções de: ' + semOpcao.nome);
   if (!['sim', 'nao'].includes(r.estoque)) return nao('marque para onde vai: volta ao estoque ou troca com fornecedor');

@@ -1,6 +1,6 @@
 // Tela do Renato (design 03/12). Dados: backend Apps Script (CONTRATO.md). Nada de dado do comprador aqui.
-import { abrirCamera } from './camera.js?v=202612091534';
-import { aba, ABAS, buscar, campoDoNome, corDaVariante, faltaItem, ITEM_OUTRO, modoItem, novidade, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612091534';
+import { abrirCamera } from './camera.js?v=202612091553';
+import { aba, ABAS, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, ITEM_OUTRO, marcacoesFinais, modoItem, opcoesPar, novidade, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612091553';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbxtEOzAMY1nbEFzHWWwwqafz8I38sEYDo7k69J7G4dbZhy1SGYMvHSwgcl8awXonbYz/exec';  // backend Apps Script
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: servidor falso (scripts de teste)
@@ -81,7 +81,7 @@ async function post(acao, corpo = {}) {
 function telaSenha(msg = '') {
   atual = null; topo(false); status.textContent = '';
   const inp = h('input', { type: 'tel', inputmode: 'numeric', maxlength: '6', placeholder: 'Senha do dia (6 números)' });
-  montar(h('img', { src: 'logo.png?v=202612091534', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
+  montar(h('img', { src: 'logo.png?v=202612091553', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
     h('p', { class: 'sub' }, 'A senha do dia está no PDF das 6h. Admin: a sua senha do estoque.'), inp, msg && h('p', { class: 'erro' }, msg),
     h('button', { class: 'enviar', onclick: async () => { senha = inp.value.trim(); try { await carregar(); reenviarPendentes(); }
       catch (e) { telaSenha(e.message === 'bloqueado' ? 'Este celular foi bloqueado por senha errada. Peça o desbloqueio.' : 'Senha errada.'); } } }, 'Entrar')));
@@ -360,7 +360,7 @@ function linhasResposta(t, o) {
         o.item_nome ? h('p', {}, `Item do estoque: ${o.item_nome}`) : null,
         o.observacao ? h('p', { class: 'sub' }, (t.grupo === 'extravio' ? 'Chamado: ' : 'Obs.: ') + o.observacao) : null] : [
         (o.faltando || []).length || o.outro ? h('p', {}, 'Faltou: ' + [...(o.faltando || []), o.outro].filter(Boolean).join(', ')) : h('p', {}, 'Faltou: nada'),
-        ...perguntas(t.grupo, t.inspecao).map(p => h('p', {}, `${p.texto} ${sn(m[p.id])}${(m[p.id + '_opc'] || []).length ? ' · ' + m[p.id + '_opc'].join(', ') : ''}${m[p.id + '_obs'] ? ' · ' + m[p.id + '_obs'] : ''}`)),
+        ...perguntas(t.grupo, t.inspecao, o).map(p => h('p', {}, `${p.texto} ${sn(m[p.id])}${(m[p.id + '_opc'] || []).length ? ' · ' + m[p.id + '_opc'].join(', ') : ''}${m[p.id + '_obs'] ? ' · ' + m[p.id + '_obs'] : ''}`)),
         h('p', {}, `Destino: ${o.estoque === 'sim' ? 'Volta ao estoque' : o.estoque === 'nao' ? 'Troca com fornecedor' : '—'}`),
         o.item_nome ? h('p', {}, `Item do estoque: ${o.item_nome}`) : null, o.observacao ? h('p', { class: 'sub' }, 'Obs.: ' + o.observacao) : null];
 }
@@ -409,7 +409,7 @@ function telaTicket(t, erro = '') {
     const v = podeEnviar(t, resumo); if (!v.ok) return telaTicket(t, v.motivo);
     if (faltaItem(t, r)) return telaTicket(t, modoItem(t) === 'cores' ? 'Escolha a cor que voltou.' : 'Escolha qual produto voltou.');
     enviar.disabled = true; enviar.textContent = 'enviando…';
-    const payload = { uid: t.uid, plataforma: t.plataforma, pedido: t.pedido, marcacoes: r.marcacoes, faltando: r.faltando,
+    const payload = { uid: t.uid, plataforma: t.plataforma, pedido: t.pedido, marcacoes: marcacoesFinais(t, r), faltando: r.faltando,
       outro: r.outro || '', estoque: r.estoque, observacao: r.observacao || '', arquivos: ok.map(a => a.file_id), nomes: ok.map(a => a.nome),
       produto: t.produto || '', variante: t.variante || '', quantidade: t.quantidade || 1, ...itemEscolhido(t, r) };
     try { await post('responder', payload); r.enviado_em = new Date().toISOString(); salvar(); concluir(payload); }  // rascunho fica: dá para retificar
@@ -427,14 +427,17 @@ function telaTicket(t, erro = '') {
       ...CAMPOS.filter(c => c.modo === 'foto' || t.video_obrigatorio).map(campoFoto),
       campoFoto({ id: 'foto_extra', texto: 'Mais fotos (opcional)', modo: 'foto' })),
     h('div', { class: 'card' }, h('b', {}, 'O que faltou?'), h('p', { class: 'sub' }, 'Marque tudo o que NÃO voltou.'),
-      ...(t.kit || []).map(item => h('label', { class: 'chk' },
-        h('input', { type: 'checkbox', ...(r.faltando.includes(item) ? { checked: '' } : {}), onchange: e => {
-          r.faltando = e.target.checked ? [...r.faltando, item] : r.faltando.filter(x => x !== item); salvar(); } }), item)),
+      ...(t.kit || []).map(item => { const tem = entradaFalta(item, r.faltando), par = (t.kit_pares || []).includes(item) ? opcoesPar(item) : null;
+        const trocar = novo => { r.faltando = [...r.faltando.filter(x => x !== tem), ...(novo ? [novo] : [])]; salvar(); de_novo(); };
+        return h('div', {}, h('label', { class: 'chk' },
+          h('input', { type: 'checkbox', ...(tem ? { checked: '' } : {}), onchange: e => trocar(e.target.checked ? item : null) }), item),
+          par && tem ? h('div', { class: 'sn', style: 'margin:0 0 8px 28px' }, ...[[par.um, 'Voltou um'], [par.nenhum, 'Nenhum voltou']].map(([v, txt]) =>
+            h('button', { class: tem === v ? 'on' : 'sec', onclick: () => trocar(v) }, txt))) : null); }),
       h('input', { type: 'text', placeholder: (t.kit || []).length ? 'Outro item que faltou' : 'O que voltou na caixa / o que faltou', value: r.outro || '',
         oninput: e => { r.outro = e.target.value; salvar(); } })),
-    h('div', { class: 'card' }, ...perguntas(t.grupo, t.inspecao).map(p => h('div', { class: 'campo' }, p.texto, sn(r.marcacoes, p.id, de_novo),
+    h('div', { class: 'card' }, ...perguntas(t.grupo, t.inspecao, r).map(p => h('div', { class: 'campo' }, p.texto, sn(r.marcacoes, p.id, de_novo),
         // inspeção marcada "sim": observação opcional (ex.: porta USB torta), operador 04/12
-        p.inspecao && r.marcacoes[p.id] === 'sim' ? h('div', {},
+        p.inspecao && r.marcacoes[p.id] === 'sim' ? h('div', { class: 'opcoes' },
           ...(p.opcoes || []).map(o => h('label', { class: 'chk' }, h('input', { type: 'checkbox', ...((r.marcacoes[p.id + '_opc'] || []).includes(o) ? { checked: '' } : {}),
             onchange: e => { const a = r.marcacoes[p.id + '_opc'] || []; r.marcacoes[p.id + '_opc'] = e.target.checked ? [...a, o] : a.filter(x => x !== o); salvar(); } }), o)),
           h('input', { type: 'text', placeholder: 'Observação (opcional)', value: r.marcacoes[p.id + '_obs'] || '',
