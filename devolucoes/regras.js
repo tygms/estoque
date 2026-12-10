@@ -259,6 +259,9 @@ export function resumoPainel(linhas, ini = '', fim = '') {
   return { prejuizo: p, compensacao: c, estoque: card('estoque', true), troca: card('troca'), motoboy: card('motoboy'), plataforma: card('plataforma'), cliente: card('cliente') };
 }
 // Onde está a mercadoria de uma devolução respondida (aba Respondidas).
+// "Não chegou" cujo pacote depois apareceu como não identificada, ligada ao pedido (operador 09/12): vale o que foi achado.
+export const achadoEm = (t, o, nis = []) => o && o.nao_recebido && nis.find(n => ['sim', 'nao'].includes(n.estoque)
+  && [n.pedido, n.rastreio].some(x => x && String(x).trim().toUpperCase() === String(t.pedido).toUpperCase())) || null;
 export function situacao(o) {
   if (!o || o.nao_recebido) return ['⏳ Não chegou', 'semana'];
   if ((o.marcacoes || {}).nosso === 'nao' && !o.estoque) return ['❌ Prejuízo', 'urgente'];

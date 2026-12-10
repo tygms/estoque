@@ -1,6 +1,6 @@
 // Tela do Renato (design 03/12). Dados: backend Apps Script (CONTRATO.md). Nada de dado do comprador aqui.
-import { abrirCamera } from './camera.js?v=202612092225';
-import { aba, ABAS, bonito, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612092225';
+import { abrirCamera } from './camera.js?v=202612092228';
+import { aba, ABAS, achadoEm, bonito, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612092228';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbxtEOzAMY1nbEFzHWWwwqafz8I38sEYDo7k69J7G4dbZhy1SGYMvHSwgcl8awXonbYz/exec';  // backend Apps Script
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: servidor falso (scripts de teste)
@@ -83,7 +83,7 @@ async function post(acao, corpo = {}) {
 function telaSenha(msg = '') {
   atual = null; topo(false); status.textContent = '';
   const inp = h('input', { type: 'tel', inputmode: 'numeric', maxlength: '6', placeholder: 'Senha do dia (6 números)' });
-  montar(h('img', { src: 'logo.png?v=202612092225', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
+  montar(h('img', { src: 'logo.png?v=202612092228', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
     h('p', { class: 'sub' }, 'A senha do dia está no PDF das 6h. Admin: a sua senha do estoque.'), inp, msg && h('p', { class: 'erro' }, msg),
     h('button', { class: 'enviar', onclick: async () => { senha = inp.value.trim(); try { await carregar(); reenviarPendentes(); }
       catch (e) { telaSenha(e.message === 'bloqueado' ? 'Este celular foi bloqueado por senha errada. Peça o desbloqueio.' : 'Senha errada.'); } } }, 'Entrar')));
@@ -234,7 +234,7 @@ function telaLista() {
     h('div', {}, !t.ni && novidade(t.chegou_em) && !respondida(t) ? h('span', { class: 'ponto', title: 'chegou ontem' }) : null, h('b', {}, t.pedido),
       skuDe(t) ? h('div', { class: 'sku' }, skuDe(t)) : null, h('div', { class: 'sub' }, t.ni ? 'Devolução não identificada' : NOMES[t.plataforma]), t.ni ? null : fatal(t), t.procurar && !respondida(t) ? h('div', { class: 'fatal' }, '🔎 Procurar o pacote de novo') : null),
     t.ni ? h('span', { class: 'tag feito' }, t.ni.vinculado ? '🔗 Vinculada' : '🔒 Registrada')
-      : respondida(t) ? h('span', { class: 'tag ' + situacao(dados.respostas[t.uid])[1] }, situacao(dados.respostas[t.uid])[0])
+      : respondida(t) ? h('span', { class: 'tag ' + situacao(valeu(t))[1] }, (valeu(t) !== dados.respostas[t.uid] ? '🔎 Achado · ' : '') + situacao(valeu(t))[0])
       : etiqueta(t));
   const f = (id, txt) => h('button', { class: filtro === id ? 'on' : 'sec', onclick: () => { filtro = id; telaLista(); } }, txt);
   const conta = id => id === 'respondidas' ? feitas.length : id === 'conferir' ? daAba('conferir').length : daAba(id).length;
@@ -326,6 +326,7 @@ const listaArquivos = nomes => nomes.length ? h('div', { class: 'thumbs' }, nome
   : h('p', { class: 'sub' }, 'Sem arquivos.');
 
 // Analisar resposta (operador 09/12, só admin): fotos e vídeo abrem aqui, sem passar pelo Drive nem abrir o cadeado.
+const valeu = t => achadoEm(t, dados.respostas[t.uid], dados.nao_identificadas) || dados.respostas[t.uid];
 const ehAdmin = () => dados.perfil === 'admin';
 const MIDIA = new Map();  // file_id → { url, tipo } já baixado neste acesso
 async function baixarMidia(id) {
@@ -437,7 +438,7 @@ function telaTravada(t) {
   montar(
     h('button', { class: 'sec', onclick: () => voltarLista() }, '← Voltar'),
     cabecalho(t),
-    h('div', { class: 'card travada' }, h('div', { class: 'cadeado' }, '🔒'), h('b', {}, `Respondida em ${quando(o.em)}`),
+    h('div', { class: 'card travada' }, h('div', { class: 'cadeado' }, '🔒'), h('b', {}, `Respondida em ${quando(o.em)}`), valeu(t) !== dados.respostas[t.uid] ? h('p', {}, h('b', {}, `🔎 Este pacote foi achado em ${quando(valeu(t).em)} (não identificada). ${situacao(valeu(t))[0]}`)) : null,
       arquivosResposta(t, o), linhasResposta(t, o)),
     ehAdmin() ? h('button', { class: 'enviar', onclick: () => telaAnalise(t) }, '🔎 Analisar resposta') : null,
     h('button', { class: 'sec enviar', onclick: () => retificar(t) },
