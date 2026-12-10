@@ -16,7 +16,7 @@ const PERGUNTAS = {
 export const ABAS = [{ id: 'conferir', nome: 'Conferir' },
   { id: 'intactas', nome: 'Devolução lacrada' }, { id: 'extraviadas', nome: 'Extraviadas' }, { id: 'respondidas', nome: 'Respondidas' },
   { id: 'antes', nome: 'Antes da central' }];  // 08/12: expiradas antes da central (achar pela busca; sem prazo)
-export function aba(t) { return { ida: 'intactas', extravio: 'extraviadas', respondida: 'respondidas', antes_central: 'antes' }[t.faixa] || 'conferir'; }
+export function aba(t) { return { ida: 'intactas', extravio: 'extraviadas', respondida: 'respondidas', antes_central: 'antes', fora: 'fora' }[t.faixa] || 'conferir'; }
 
 // Item do estoque no ticket (operador 05/12): item já conhecido → fixo, sem perguntar; família conhecida e variante não
 // (Alaxe "aleatória") → só as cores; erro de despacho (grupo "errado") → todos os itens da base + "Outro".
@@ -265,6 +265,13 @@ export function donoDoCodigo(tickets, codigo) {
   const k = norma(codigo);
   return k.length < 8 ? null : tickets.find(t => !/^(ida|extravio):/.test(t.uid) && [t.pedido, ...(t.codigos || [])].some(x => norma(x) === k))
     || tickets.find(t => norma(t.pedido) === k) || null;
+}
+// O Renato digita o código do pacote: exato primeiro; senão, quem contém o pedaço digitado (5 letras ou mais).
+export function acharPacote(tickets, codigo) {
+  const k = norma(codigo), cods = t => [t.pedido, ...(t.codigos || [])].map(norma);
+  if (k.length < 5) return [];
+  const exato = tickets.filter(t => cods(t).includes(k));
+  return (exato.length ? exato : tickets.filter(t => cods(t).some(c => c.includes(k)))).slice(0, 6);
 }
 // Um pacote, um registro (operador 09/12): a não identificada que é de um pedido entra na resposta do pedido (destino, descrição,
 // fotos) e sai da lista. "Não chegou" deixa de valer; resposta completa do Renato fica, só ganha as fotos.

@@ -1,6 +1,6 @@
 // Tela do Renato (design 03/12). Dados: backend Apps Script (CONTRATO.md). Nada de dado do comprador aqui.
-import { abrirCamera } from './camera.js?v=202612092256';
-import { aba, ABAS, bonito, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612092256';
+import { abrirCamera } from './camera.js?v=202612092312';
+import { aba, ABAS, bonito, acharPacote, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612092312';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbxtEOzAMY1nbEFzHWWwwqafz8I38sEYDo7k69J7G4dbZhy1SGYMvHSwgcl8awXonbYz/exec';  // backend Apps Script
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: servidor falso (scripts de teste)
@@ -83,7 +83,7 @@ async function post(acao, corpo = {}) {
 function telaSenha(msg = '') {
   atual = null; topo(false); status.textContent = '';
   const inp = h('input', { type: 'tel', inputmode: 'numeric', maxlength: '6', placeholder: 'Senha do dia (6 números)' });
-  montar(h('img', { src: 'logo.png?v=202612092256', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
+  montar(h('img', { src: 'logo.png?v=202612092312', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
     h('p', { class: 'sub' }, 'A senha do dia está no PDF das 6h. Admin: a sua senha do estoque.'), inp, msg && h('p', { class: 'erro' }, msg),
     h('button', { class: 'enviar', onclick: async () => { senha = inp.value.trim(); try { await carregar(); reenviarPendentes(); }
       catch (e) { telaSenha(e.message === 'bloqueado' ? 'Este celular foi bloqueado por senha errada. Peça o desbloqueio.' : 'Senha errada.'); } } }, 'Entrar')));
@@ -92,14 +92,14 @@ function telaSenha(msg = '') {
 async function carregar() {
   status.textContent = 'Carregando…';
   const j = await post('listar');
-  dados = unificar({ respostas: {}, nao_identificadas: [], ...j });
+  dados = unificar({ respostas: {}, nao_identificadas: [], ...j, nao_identificadas: (j.nao_identificadas || []).filter(n => !(/^TESTE/i.test(n.rastreio || '') && Date.now() - new Date(n.em) > 864e5)) });  // teste some em 1 dia
   status.textContent = ''; topo(true); telaLista();
 }
 
 const NOMES = { shopee: 'Shopee', tiktok: 'TikTok', mercadolivre: 'Mercado Livre' };
 const TAG = { nao_localizada: 'URGENTE', urgente: 'URGENTE', amanha: 'Para amanhã', semana: 'Esta semana', depois: 'Depois', a_caminho: 'A caminho',
-  vencida: 'Vencida', ida: 'Devolução lacrada', extravio: 'Extraviada', respondida: 'Respondida', antes_central: 'Antes da central' };
-const SIMPLES = ['vencida', 'ida', 'extravio', 'antes_central'];  // etiqueta sem contador
+  vencida: 'Vencida', ida: 'Devolução lacrada', extravio: 'Extraviada', respondida: 'Respondida', antes_central: 'Antes da central', fora: 'Devolução' };
+const SIMPLES = ['vencida', 'ida', 'extravio', 'antes_central', 'fora'];  // etiqueta sem contador
 // Pacote não achado e disputa aberta (operador 09/12): a resposta "não chegou" de antes não vale; volta para ele procurar.
 const respondida = t => !!dados.respostas[t.uid] && !(t.procurar && dados.respostas[t.uid].nao_recebido && new Date(dados.respostas[t.uid].em) < new Date(t.procurar.desde));
 // Urgente (operador 04/12): o dia de folga do Renato já passou; o prazo que aparece é o da plataforma. Texto do operador,
@@ -113,7 +113,7 @@ const etiqueta = (t, attrs = {}) => t.faixa === 'a_caminho' || SIMPLES.includes(
   : h('span', { class: 'tag ' + (t.procurar ? 'semana' : t.faixa), ...attrs }, h('span', {}, prefixo(t)),
       h('span', { class: 'vivo', 'data-alvo': t.alvo || '' }, bonito(t.alvo ? falta(t.alvo) : t.contador)));
 setInterval(() => document.querySelectorAll('.vivo[data-alvo]').forEach(e => { if (e.dataset.alvo) e.textContent = bonito(falta(e.dataset.alvo)); }), 30000);
-const chegaram = () => dados.tickets.filter(t => novidade(t.chegou_em) && !respondida(t));  // respondida sai do sino (operador 05/12)
+const chegaram = () => dados.tickets.filter(t => t.faixa !== 'fora' && novidade(t.chegou_em) && !respondida(t));  // respondida sai do sino (operador 05/12)
 // Não identificada vira "ticket" de histórico: rastreio no lugar do pedido.
 const comoTicket = n => ({ uid: 'ni:' + (n.id || n.em), pedido: n.rastreio || 'Sem rastreio', rastreio: n.rastreio, ni: n });
 
@@ -246,8 +246,9 @@ function telaLista() {
     extraviadas: 'A plataforma não pagou o pacote perdido. Abra o chamado e anote o número.',
     antes: 'Devoluções de antes da central (até 03/12). Não contam como atraso. Se um desses pacotes aparecer, busque pelo pedido ou rastreio e confira normalmente.' };
   montar(
+    h('div', { class: 'topo-acoes' }, h('button', { class: 'cor', onclick: () => { empilhar(); telaCor(); } }, '🔄 Enviado outra cor')),
     urgentes.length ? h('div', { class: 'card urgentes' }, h('b', {}, 'Urgentes: '), urgentes.map(t => t.pedido).join(', ')) : null,
-    h('div', { class: 'topo-acoes' }, h('button', { class: 'sec', onclick: () => { empilhar(); telaNaoIdentificada(); } }, 'Devolução não identificada')),
+    h('div', { class: 'topo-acoes' }, h('button', { onclick: () => { empilhar(); telaPacote(); } }, '📦 Chegou pacote: digitar o código')),
     h('div', { class: 'filtros abas' }, ABAS.map(abaBt)),
     abaAtual === 'respondidas'
       ? h('div', { class: 'lista' }, feitas.length ? feitas.map(linha) : h('p', { class: 'sub' }, 'Nada respondido ainda.'))
@@ -625,12 +626,76 @@ function telaSimples(t, erro = '') {
 }
 
 // Não identificada: foto da caixa e do produto em campos próprios; depois de enviada fica no histórico (Respondidas).
-function telaNaoIdentificada() {
+// Chegou pacote (operador 09/12): digita o código, o sistema acha o pedido; não achou → registra e vira pendência da administração.
+function telaPacote(inicial = '') {
+  atual = 'pacote';
+  const inp = h('input', { type: 'text', class: 'codigo', autocapitalize: 'characters', autocomplete: 'off', placeholder: 'Pedido, devolução ou rastreio', value: inicial }), res = h('div', {});
+  const naoAchei = txt => h('button', { class: 'sec enviar', onclick: () => telaNaoIdentificada(inp.value.trim()) }, txt);
+  const procurar = () => {
+    const q = inp.value.trim(), achados = acharPacote(dados.tickets, q);
+    if (q.replace(/[^a-z0-9]/gi, '').length < 5) return res.replaceChildren(h('p', { class: 'sub' }, 'Digite pelo menos 5 letras ou números.'), naoAchei('O pacote não tem código'));
+    res.replaceChildren(...(achados.length ? [h('div', { class: 'achou' }, achados.length > 1 ? `Achei ${achados.length}. Toque no certo:` : '✓ Achei! Toque para conferir:'),
+      ...achados.map(t => h('div', { class: 'card dono', onclick: () => abrirDoPacote(t) }, h('b', {}, t.pedido), h('div', { class: 'sku' }, skuDe(t)),
+        h('div', { class: 'sub' }, [NOMES[t.plataforma], t.uid.startsWith('ida:') ? 'devolução lacrada' : '', respondida(t) ? 'já respondido' : ''].filter(Boolean).join(' · ')))),
+      donoDoCodigo(dados.tickets, q) ? null : naoAchei('Nenhum destes')]
+      : [h('div', { class: 'nao-achou' }, '✗ Não achei este código'), h('p', { class: 'sub' }, 'Confira se digitou certo ou tente outro código da etiqueta. Se não tiver outro, registre: a administração acha o pedido.'),
+        naoAchei('Registrar sem pedido')]).filter(Boolean));
+  };
+  inp.addEventListener('input', procurar);
+  montar(h('button', { class: 'sec', onclick: () => voltarLista() }, '← Voltar'),
+    h('div', { class: 'card' }, h('b', {}, '📦 Chegou pacote'), h('p', { class: 'sub' }, 'Digite qualquer código que está na etiqueta ou no papel.'), inp, res));
+  procurar(); setTimeout(() => inp.focus(), 50); window.scrollTo(0, 0);
+}
+const abrirDoPacote = t => { telaTicket(t); window.scrollTo(0, 0); };
+
+// Enviado outra cor (operador 09/12): quem despacha marca dia, cor pedida e cor enviada; o estoque muda na hora (servidor do estoque).
+const API_ESTOQUE = location.hostname === 'localhost' ? '/api-teste-estoque' : 'https://script.google.com/macros/s/AKfycbx7lL3V6Q-HZq0x0SKEjXfhGTDTtnn78f8CTotzV72eD95AcAV9WBo2lKE6rrjoS-PbUw/exec';
+async function postEstoque(acao, corpo = {}) {
+  const j = await (await fetch(API_ESTOQUE, { method: 'POST', body: JSON.stringify({ acao, senha, dispositivo: DISP, ...corpo }) })).json();
+  if (j.erro) throw new Error(j.erro);
+  return j;
+}
+async function telaCor(aviso = '') {
+  atual = 'cor';
+  const voltar = h('button', { class: 'sec', onclick: () => voltarLista() }, '← Voltar');
+  montar(voltar, h('div', { class: 'card' }, h('b', {}, '🔄 Enviado outra cor'), h('p', { class: 'sub' }, 'Carregando…')));
+  let d; try { d = await postEstoque('cor_listar'); } catch (e) { if (atual !== 'cor') return;
+    return montar(voltar, h('div', { class: 'card' }, h('p', { class: 'erro' }, 'Não abriu (' + e.message + ').'), h('button', { onclick: () => telaCor() }, 'Tentar de novo'))); }
+  if (atual !== 'cor') return;
+  let dia = d.hoje, pediu = null, foi = null, qtd = 1, id = 'cor-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const por = Object.fromEntries(d.itens.map(i => [i.id, i])), nome = i => i ? `${i.produto} ${i.variante}`.replace('Caixa de som ', '') : '?';
+  const rot = x => x === d.hoje ? 'Hoje' : x === d.dias[1] ? 'Ontem' : `${x.slice(8)}/${x.slice(5, 7)}`;
+  const form = h('div', { class: 'card' }), erro = h('p', { class: 'erro', hidden: '' });
+  const bolinha = i => { const c = corDaVariante(i.variante); return c ? h('span', { class: 'bola', style: 'background:' + c }) : null; };
+  const opcoes = (its, marcado, ao, conta) => h('div', { class: 'itens' }, its.map(i => h('button', { class: i === marcado ? 'on' : 'sec', onclick: () => ao(i) }, bolinha(i), nome(i), conta ? h('small', {}, conta(i)) : null)));
+  const desenhar = () => {
+    const ls = foi ? h('button', { class: 'enviar', onclick: salvar }, `Salvar: ${qtd}× ${nome(pediu)} → ${nome(foi)}`) : null;
+    form.replaceChildren(...[h('b', {}, '1. Que dia saiu?'), h('div', { class: 'itens' }, d.dias.map(x => h('button', { class: x === dia ? 'on' : 'sec', onclick: () => { dia = x; desenhar(); } }, rot(x)))),
+      h('b', {}, '2. O que o cliente pediu?'), opcoes(d.itens, pediu, i => { pediu = i; foi = null; desenhar(); }, i => { const n = (d.saidas[dia] || {})[i.id]; return n ? ` (saíram ${n})` : ''; }),
+      pediu ? h('b', {}, '3. O que foi no lugar?') : null, pediu ? opcoes(d.itens.filter(i => i.produto === pediu.produto && i !== pediu), foi, i => { foi = i; desenhar(); }) : null,
+      foi ? h('div', { class: 'campo' }, 'Quantos?', h('div', { class: 'sn' }, h('button', { class: 'sec', 'aria-label': 'menos', onclick: () => { qtd = Math.max(1, qtd - 1); desenhar(); } }, '−'), h('b', { class: 'num' }, qtd),
+        h('button', { class: 'sec', 'aria-label': 'mais', onclick: () => { qtd = Math.min(20, qtd + 1); desenhar(); } }, '+'))) : null, erro, ls].filter(Boolean));
+  };
+  async function salvar(e) {
+    const bt = e.currentTarget; bt.disabled = true; bt.textContent = 'Salvando…'; erro.hidden = true;
+    try { await postEstoque('troca_cor', { id, dia, pediu: pediu.id, foi: foi.id, qtd }); telaCor(`✓ Salvo: ${qtd}× ${nome(pediu)} → ${nome(foi)}. O estoque já mudou.`); window.scrollTo(0, 0); }
+    catch (x) { const m = /faltam (-?\d+)/.exec(x.message);
+      erro.textContent = m ? `Nesse dia saíram só ${Math.max(0, +m[1])} dessa cor. Confira o dia e a quantidade.` : 'Não salvou (' + x.message + '). Tente de novo.'; erro.hidden = false; desenhar(); }
+  }
+  desenhar();
+  const minhas = [...d.trocas].sort((a, b) => (a.em < b.em ? 1 : -1)).slice(0, 8);
+  montar(voltar, aviso ? h('div', { class: 'achou' }, aviso) : null, h('h2', {}, '🔄 Enviado outra cor'), form, minhas.length ? h('h2', {}, 'Últimas trocas') : null,
+    minhas.map(t => h('div', { class: 'card campo', style: 'padding:12px' }, h('span', {}, `${rot(t.dia)} · ${t.qtd}× ${nome(por[t.pediu])} → ${nome(por[t.foi])}`),
+      t.quem === 'renato' || ehAdmin() ? h('button', { class: 'sec', onclick: async e => { const b = e.currentTarget; if (b.dataset.certo !== 'sim') { b.dataset.certo = 'sim'; b.textContent = 'Toque de novo'; return; }
+        b.disabled = true; try { await postEstoque('troca_cor_excluir', { id: t.id }); telaCor('✓ Desfeito.'); } catch (x) { b.disabled = false; b.textContent = 'Erro'; } } }, 'Desfazer') : null)));
+}
+
+function telaNaoIdentificada(codigo = '') {
   const id = 'NI' + Date.now();
   atual = 'ni';
   const t = { uid: 'ni:' + id, plataforma: 'nao_identificadas', pedido: id };
   const r = rascunho(t.uid); r.arquivos = r.arquivos || [];
-  const rast = h('input', { type: 'text', placeholder: 'Código da etiqueta: pedido, devolução ou rastreio' });
+  const rast = h('input', { type: 'text', placeholder: 'Código da etiqueta (se tiver)', value: codigo });
   // operador 09/12: código de um pedido nosso → abre a conferência dele, não vira pacote solto
   const dono = () => donoDoCodigo(dados.tickets, rast.value), aviso = h('div', { class: 'dono', hidden: '' });
   let semCodigo = false;
@@ -667,8 +732,8 @@ function telaNaoIdentificada() {
     try { await post('nao_identificada', n); dados.nao_identificadas.push({ ...n, em: new Date().toISOString() });
       abaAtual = 'respondidas'; voltarLista(); }
     catch (e) { erro.textContent = 'Não enviou (' + e.message + '). Tente de novo.'; erro.hidden = false; enviar.disabled = false; enviar.textContent = 'Enviar'; } } }, 'Enviar');
-  montar(h('button', { class: 'sec', onclick: () => voltarLista() }, '← Voltar'),
-    h('div', { class: 'card' }, h('b', {}, 'Devolução não identificada'), h('p', { class: 'sub' }, 'Pacote sem pedido nosso reconhecível.'),
+  montar(h('button', { class: 'sec', onclick: () => telaPacote(rast.value) }, '← Voltar'),
+    h('div', { class: 'card' }, h('b', {}, 'Devolução não identificada'), h('p', { class: 'sub' }, 'Não achei o pedido. Registre o pacote: a administração procura de quem é.'),
       rast, aviso, campo('foto_caixa', 'Foto da caixa'), campo('foto_produto', 'Foto do produto'), desc, prod,
       h('div', { class: 'campo' }, 'Quantidade', qtd), h('div', { class: 'campo' }, h('b', {}, 'Para onde vai?'), h('div', { class: 'sn' }, ...destinos)), erro, enviar));
 }

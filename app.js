@@ -1,5 +1,5 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
-import { itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, outrasCores, coresNegativas } from './regras.js?v=202612092225';
+import { itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, outrasCores, coresNegativas } from './regras.js?v=202612092312';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbx7lL3V6Q-HZq0x0SKEjXfhGTDTtnn78f8CTotzV72eD95AcAV9WBo2lKE6rrjoS-PbUw/exec';
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: backend/teste/servidor.mjs (Code.gs no simulador)
@@ -74,7 +74,7 @@ function telaEntrar(msg = '') {
     } catch (e) { telaEntrar(MSG[e.message] || 'Sem conexão. Tente de novo.'); }
   } }, 'Entrar');
   inp.onkeydown = e => { if (e.key === 'Enter') bt.click(); };
-  montar(h('img', { src: 'logo.png?v=202612092225', alt: 'Logo', class: 'logo' }),
+  montar(h('img', { src: 'logo.png?v=202612092312', alt: 'Logo', class: 'logo' }),
     h('div', { class: 'card' }, h('h2', {}, 'Entrar'), h('p', { class: 'sub' }, 'Estoque e Devoluções: a sua senha abre a sua área.'), inp, msg && h('p', { class: 'erro' }, msg), bt));
 }
 
@@ -105,11 +105,24 @@ function cifrao(valor = bonifMes(dados.compras, mesAgora()).total) {
 
 const saldoAgora = () => saldos(fisicos(), dados.contagens, dados.compras, dados.ajustes, dados.saidas || [], dados.movimentos || []);
 const negativas = () => coresNegativas(fisicos(), saldoAgora());
+// Pacote devolvido sem pedido ou não achado há 15 dias (operador 09/12). Resolvido aqui some na hora; o Mac confirma em até 15 min.
+const pacotesFeitos = new Set();
+const pacotesAbertos = () => (dados.pacotes || []).filter(p => !pacotesFeitos.has(p.caso));
+function cartaoPacote(p) {
+  const chamado = p.tipo === 'chamado', num = h('input', { type: 'text', placeholder: 'Número do chamado' });
+  let certo = false;
+  const [bt, msg] = botaoSalvar(chamado ? 'Chamado aberto' : 'Encerrar sem achar', async () => {
+    if (!certo) { certo = true; msg.textContent = 'Toque de novo para confirmar.'; throw NAO; }
+    await post('pv_gravar', { caso_id: p.caso, dados: { pacote: chamado ? { acao: 'chamado', numero: num.value.trim() } : { acao: 'encerrar' } } });
+    pacotesFeitos.add(p.caso); telaPendencias(); });
+  return h('div', { class: 'card' }, h('b', {}, p.titulo), h('div', { class: 'sub' }, p.texto),
+    chamado ? num : h('button', { class: 'enviar', onclick: irDevolucoes }, 'Achar o pedido nas Devoluções'), bt, msg);
+}
 function pendencias() {
   const trocas = (dados.trocas || []).filter(t => t.status !== 'resolvido');
   const semItem = movSemItem(dados.movimentos || []);
   const cores = negativas();  // cor negativa = saiu outra no lugar? (operador 09/12; Victor também resolve)
-  return admin() ? [...dados.compras.filter(c => !c.item_id), ...comprasAPagar(dados.compras), ...custosAPagar(), ...trocas, ...semItem, ...cores] : [...trocas, ...cores];
+  return admin() ? [...dados.compras.filter(c => !c.item_id), ...comprasAPagar(dados.compras), ...custosAPagar(), ...trocas, ...semItem, ...cores, ...pacotesAbertos()] : [...trocas, ...cores];
 }
 
 function telaInicio() {
@@ -681,6 +694,8 @@ function telaPendencias() {
         h('span', { class: 'sub' }, ` · ${c.qtd} un × ${reais(c.preco)}`))), h('div', { class: 'sub' }, g.pago_parcial ? `${quando(g.em)} · compra de ${reais(g.total)} · já pago ${reais(g.pago_parcial)} · falta ${reais(g.valor)}`
           : `${quando(g.em)} · total ${reais(g.valor)}`)], { grupo: g.grupo, parcial: g.pago_parcial > 0 })),
     admin() && custPagar.map(c => anexarPag([h('div', {}, h('b', {}, `${c.categoria}: ${reais(c.valor)}`)), h('div', { class: 'sub' }, `${quando(c.em)} · ${c.motivo || ''}`)], { custo_id: c.id })),
+    admin() && pacotesAbertos().length > 0 && h('h2', {}, `Pacotes devolvidos a resolver (${pacotesAbertos().length})`),
+    admin() && pacotesAbertos().map(cartaoPacote),
     admin() && movSemItem(dados.movimentos || []).length > 0 && h('h2', {}, `Devoluções do Renato para decidir (${movSemItem(dados.movimentos || []).length})`),
     admin() && movSemItem(dados.movimentos || []).map(m => { const s = sel(); s.value = itemDoMotivo(m.motivo, fisicos(), nomeItem); const [bt, msg] = botaoSalvar('Entra no estoque como este item', async () => {
       if (!s.value) throw new Error('escolha o item'); await post('ligar_mov', { mov_id: m.id, item_id: s.value }); await carregar(); telaPendencias(); });
@@ -1164,7 +1179,7 @@ async function abrir() {
   catch (e) {
     if (MSG[e.message]) return telaEntrar(MSG[e.message]);
     status.textContent = '';
-    montar(h('img', { src: 'logo.png?v=202612092225', alt: 'Logo', class: 'logo' }),
+    montar(h('img', { src: 'logo.png?v=202612092312', alt: 'Logo', class: 'logo' }),
       h('div', { class: 'card' }, h('p', { class: 'erro' }, 'Sem conexão com o servidor.'), h('button', { class: 'enviar', onclick: abrir }, 'Tentar de novo')));
   }
 }
