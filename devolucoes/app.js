@@ -1,6 +1,6 @@
 // Tela do Renato (design 03/12). Dados: backend Apps Script (CONTRATO.md). Nada de dado do comprador aqui.
-import { abrirCamera } from './camera.js?v=202612092058';
-import { aba, ABAS, bonito, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612092058';
+import { abrirCamera } from './camera.js?v=202612092130';
+import { aba, ABAS, bonito, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612092130';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbxtEOzAMY1nbEFzHWWwwqafz8I38sEYDo7k69J7G4dbZhy1SGYMvHSwgcl8awXonbYz/exec';  // backend Apps Script
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: servidor falso (scripts de teste)
@@ -83,7 +83,7 @@ async function post(acao, corpo = {}) {
 function telaSenha(msg = '') {
   atual = null; topo(false); status.textContent = '';
   const inp = h('input', { type: 'tel', inputmode: 'numeric', maxlength: '6', placeholder: 'Senha do dia (6 números)' });
-  montar(h('img', { src: 'logo.png?v=202612092058', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
+  montar(h('img', { src: 'logo.png?v=202612092130', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
     h('p', { class: 'sub' }, 'A senha do dia está no PDF das 6h. Admin: a sua senha do estoque.'), inp, msg && h('p', { class: 'erro' }, msg),
     h('button', { class: 'enviar', onclick: async () => { senha = inp.value.trim(); try { await carregar(); reenviarPendentes(); }
       catch (e) { telaSenha(e.message === 'bloqueado' ? 'Este celular foi bloqueado por senha errada. Peça o desbloqueio.' : 'Senha errada.'); } } }, 'Entrar')));
@@ -100,11 +100,12 @@ const NOMES = { shopee: 'Shopee', tiktok: 'TikTok', mercadolivre: 'Mercado Livre
 const TAG = { nao_localizada: 'URGENTE', urgente: 'URGENTE', amanha: 'Para amanhã', semana: 'Esta semana', depois: 'Depois', a_caminho: 'A caminho',
   vencida: 'Vencida', ida: 'Devolução lacrada', extravio: 'Extraviada', respondida: 'Respondida', antes_central: 'Antes da central' };
 const SIMPLES = ['vencida', 'ida', 'extravio', 'antes_central'];  // etiqueta sem contador
-const respondida = t => !!dados.respostas[t.uid];
+// Pacote não achado e disputa aberta (operador 09/12): a resposta "não chegou" de antes não vale; volta para ele procurar.
+const respondida = t => !!dados.respostas[t.uid] && !(t.procurar && dados.respostas[t.uid].nao_recebido && new Date(dados.respostas[t.uid].em) < new Date(t.procurar.desde));
 // Urgente (operador 04/12): o dia de folga do Renato já passou; o prazo que aparece é o da plataforma. Texto do operador,
 // para dar urgência à conferência.
 const FATAL = 'PRAZO FATAL · já passou o dia e foi pedido adiamento';
-const fatal = t => t.faixa === 'urgente' && !respondida(t) ? h('div', { class: 'fatal' }, '⚠ ' + FATAL) : null;
+const fatal = t => t.faixa === 'urgente' && !t.procurar && !respondida(t) ? h('div', { class: 'fatal' }, '⚠ ' + FATAL) : null;
 // Etiqueta do prazo com contador ao vivo (operador 04/12): desce até zerar; atualiza a cada 30 s.
 // Duas linhas (04/12: em uma só a etiqueta empurrava o card no Android): o dia/urgência em cima, o contador embaixo.
 const prefixo = t => ['urgente', 'nao_localizada'].includes(t.faixa) || !t.prazo ? TAG[t.faixa] : rotuloPrazo(t.prazo);
@@ -231,7 +232,7 @@ function telaLista() {
   const linha = t => h('div', { class: 'card' + (t.uid === saindo ? ' sai' : ''), 'data-uid': t.uid,
       onclick: () => t.ni ? (empilhar(), telaNi(t.ni)) : abrirTicket(t) },
     h('div', {}, !t.ni && novidade(t.chegou_em) && !respondida(t) ? h('span', { class: 'ponto', title: 'chegou ontem' }) : null, h('b', {}, t.pedido),
-      h('div', { class: 'sub' }, t.ni ? 'Devolução não identificada' : `${NOMES[t.plataforma]} · ${t.produto}${unidadesDe(t) > 1 ? ` · ${unidadesDe(t)} unidades` : ''}`), t.ni ? null : fatal(t)),
+      h('div', { class: 'sub' }, t.ni ? 'Devolução não identificada' : `${NOMES[t.plataforma]} · ${t.produto}${unidadesDe(t) > 1 ? ` · ${unidadesDe(t)} unidades` : ''}`), t.ni ? null : fatal(t), t.procurar && !respondida(t) ? h('div', { class: 'fatal' }, '🔎 Procurar o pacote de novo') : null),
     t.ni ? h('span', { class: 'tag feito' }, t.ni.vinculado ? '🔗 Vinculada' : '🔒 Registrada')
       : respondida(t) ? h('span', { class: 'tag ' + situacao(dados.respostas[t.uid])[1] }, situacao(dados.respostas[t.uid])[0])
       : etiqueta(t));
