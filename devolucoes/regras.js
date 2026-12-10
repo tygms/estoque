@@ -325,6 +325,25 @@ export function buscar(lista, termo) {
   return lista.filter(t => [t.pedido, t.rastreio, ...(t.codigos || [])].some(x => String(x || '').toUpperCase().includes(q)));
 }
 
+// Leitor da busca (operador 10/12): o que a câmera leu → códigos de devolução. CEP, site e pedaço de código não valem.
+const RASTREIO = /BR\d{12}[A-Z0-9](?![A-Z0-9])|[A-Z]{2}\d{9}BR|26\d{4}[A-Z0-9]{8,9}(?![A-Z0-9])/g;
+export function codigosLidos(texto) {
+  let t = String(texto || '').trim();
+  if (t.startsWith('{')) { try { t = String(JSON.parse(t).id || ''); } catch (e) { return []; } }  // Mercado Livre: {"id":"<envio>"}
+  t = t.toUpperCase();
+  return [...new Set([...(/^\d{9,20}$/.test(t) ? [t] : []), ...(t.match(RASTREIO) || [])])];
+}
+// Código inteiro igual. Mais de um pedido com o mesmo código: devolve todos, quem confere escolhe.
+export function acharLido(lista, textos) {
+  const cods = [...new Set(textos.flatMap(codigosLidos))];
+  for (const t of textos.map(norma)) if (t.length >= 9 && !cods.includes(t)) cods.push(t);
+  for (const codigo of cods) {
+    const achados = lista.filter(t => [t.pedido, t.rastreio, ...(t.codigos || [])].some(x => norma(x) === codigo));
+    if (achados.length) return { codigo, achados };
+  }
+  return { codigo: textos.flatMap(codigosLidos)[0] || '', achados: [] };
+}
+
 // Senha digitada vale 6 horas no aparelho, renovadas a cada uso (operador 04/12).
 export const SESSAO_MIN = 360;
 export function sessaoValida(desde, agora = Date.now()) {

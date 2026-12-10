@@ -1,7 +1,8 @@
 // Tela do Renato (design 03/12). Dados: backend Apps Script (CONTRATO.md). Nada de dado do comprador aqui.
-import { abrirCamera } from './camera.js?v=202612100130';
-import { aba, ABAS, expandir, bonito, acharPacote, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612100130';
-import { haQuanto, QUEM, saidasPorDia, saidasReais, saldos } from '../regras.js?v=202612100130';
+import { abrirCamera } from './camera.js?v=202612100228';
+import { lerCodigo } from './leitor.js?v=202612100228';
+import { aba, ABAS, expandir, bonito, acharLido, acharPacote, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612100228';
+import { haQuanto, QUEM, saidasPorDia, saidasReais, saldos } from '../regras.js?v=202612100228';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbxtEOzAMY1nbEFzHWWwwqafz8I38sEYDo7k69J7G4dbZhy1SGYMvHSwgcl8awXonbYz/exec';  // backend Apps Script
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: servidor falso (scripts de teste)
@@ -66,7 +67,7 @@ const abrirTicket = t => { empilhar(); telaTicket(t); window.scrollTo(0, 0); }; 
 const voltarLista = () => { desempilhar(); telaLista(); };
 function abrirModal(...conteudo) {
   empilhar();
-  const fechar = () => { m.remove(); desempilhar(); };
+  const fechar = abrindo => { m.remove(); if (abrindo !== true) desempilhar(); };  // true: a tela que abre fica no lugar da janela no Voltar (10/12: saía do site)
   const m = h('div', { class: 'modal', onclick: e => { if (e.target === m) fechar(); } }, h('div', { class: 'card' }, ...conteudo));
   document.body.append(m);
   return fechar;
@@ -84,7 +85,7 @@ async function post(acao, corpo = {}) {
 function telaSenha(msg = '') {
   atual = null; topo(false); status.textContent = '';
   const inp = h('input', { type: 'tel', inputmode: 'numeric', maxlength: '6', placeholder: 'Senha do dia (6 números)' });
-  montar(h('img', { src: 'logo.png?v=202612100130', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
+  montar(h('img', { src: 'logo.png?v=202612100228', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
     h('p', { class: 'sub' }, 'A senha do dia está no PDF das 6h. Admin: a sua senha do estoque.'), inp, msg && h('p', { class: 'erro' }, msg),
     h('button', { class: 'enviar', onclick: async () => { senha = inp.value.trim(); try { await carregar(); reenviarPendentes(); }
       catch (e) { telaSenha(e.message === 'bloqueado' ? 'Este celular foi bloqueado por senha errada. Peça o desbloqueio.' : 'Senha errada.'); } } }, 'Entrar')));
@@ -131,17 +132,31 @@ function topo(ligado) {
   const n = chegaram().length, b = sino.querySelector('.badge');
   b.textContent = n; b.hidden = !n; sino.classList.toggle('tem', !!n);
   sino.onclick = () => { const fechar = abrirModal(h('b', {}, '🔔 Chegaram ontem'),
-    chegaram().length ? chegaram().map(t => h('div', { class: 'aviso', onclick: () => { fechar(); abrirTicket(t); } },
+    chegaram().length ? chegaram().map(t => h('div', { class: 'aviso', onclick: () => { fechar(true); abrirDoPacote(t); } },
       h('span', { class: 'ponto' }), `Pedido ${t.pedido} chegou`, h('div', { class: 'sub' }, `${NOMES[t.plataforma]} · ${skuDe(t)}`)))
       : h('p', { class: 'sub' }, 'Nenhum pacote novo de ontem.')); };
   lupa.onclick = () => {
-    const res = h('div', {}), inp = h('input', { type: 'text', placeholder: 'Número do pedido ou rastreio', oninput: () => {
-      const todos = [...dados.tickets, ...dados.nao_identificadas.map(comoTicket)];
-      res.replaceChildren(...buscar(todos, inp.value).slice(0, 20).map(t => h('div', { class: 'aviso', onclick: () => {
-        fechar(); t.ni ? (empilhar(), telaNi(t.ni)) : abrirTicket(t); } },
+    const todos = () => [...dados.tickets, ...dados.nao_identificadas.map(comoTicket)];
+    const procurar = () => {
+      const achados = buscar(todos(), inp.value);
+      res.replaceChildren(...achados.slice(0, 20).map(t => h('div', { class: 'aviso', onclick: () => {
+        fechar(true); t.ni ? telaNi(t.ni) : abrirDoPacote(t); } },
         h('b', {}, t.pedido), h('div', { class: 'sub' }, t.ni ? ['Devolução não identificada', skuDe(t)].filter(Boolean).join(' · ') : `${skuDe(t)} · ${NOMES[t.plataforma]} · ${respondida(t) ? 'respondida' : TAG[t.faixa]}`))));
-    } });
-    const fechar = abrirModal(h('b', {}, '🔍 Buscar'), inp, res);
+      return achados.length;
+    };
+    const res = h('div', {}), inp = h('input', { type: 'text', placeholder: 'Número do pedido ou rastreio', oninput: procurar });
+    // Câmera saltando ao lado da barra (operador 10/12): lê o código da etiqueta e mostra o pedido.
+    const ler = h('button', { class: 'ler', 'aria-label': 'Ler código com a câmera', onclick: async () => {
+      inp.blur(); empilhar();
+      const r = await lerCodigo(textos => acharLido(todos(), textos));
+      if (porVoltar) porVoltar = false; else desempilhar();
+      if (!r) return;
+      inp.value = r.codigo;
+      res.replaceChildren();
+      const n = procurar();
+      res.prepend(n ? h('div', { class: 'achou' }, n > 1 ? `Achei ${n}. Toque no certo:` : '✓ Achei! Toque para abrir:') : h('div', { class: 'nao-achou' }, '✗ Não achei este código. Tente outro da etiqueta.'));
+    } }, '📷');
+    const fechar = abrirModal(h('b', {}, '🔍 Buscar'), h('div', { class: 'barra' }, inp, ler), res);
     setTimeout(() => inp.focus(), 50);
   };
 }
