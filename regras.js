@@ -127,6 +127,12 @@ export function baldes(movimentos) {
   return r;
 }
 
+// O que o Renato disse que voltou ("… Renato disse: Controle P3 · preto (TY_P-3)") → id do item, só para vir escolhido; o admin confirma.
+export function itemDoMotivo(motivo, itens, nome) {
+  const d = (String(motivo || '').split('Renato disse: ')[1] || '');
+  return (itens.filter(i => nome(i) && (d === nome(i) || d.startsWith(nome(i) + ' '))).sort((a, b) => nome(b).length - nome(a).length)[0] || {}).id || '';
+}
+
 // Devoluções sem item que ainda valem: a desfeita (soma zero no mesmo pedido) sai da pendência (operador 09/12).
 export function movSemItem(movimentos) {
   const vazios = movimentos.filter(m => !m.item_id), soma = {};

@@ -126,20 +126,34 @@ export function skuDaVenda(t, itens = []) {
   if ((t.sku_confirmar || {}).sku) return `❓ ${comUn(t.sku_confirmar.sku, t.sku_confirmar.un)} (confirmar)`;
   return '❓ ' + comUn([t.produto, t.variante].filter(Boolean).join(' ') || 'Produto a confirmar', unidadesDe(t));
 }
-// Sem SKU na tabela (operador 09/12): o Renato confirma a sugestão ou escolhe o produto, com a quantidade; só então o ticket vira o
-// do produto confirmado (peças, perguntas, unidades). `c` = { item_id, un }. Sem confirmar, nada é enviado nem entra no estoque.
+// Sem SKU na tabela (operador 09/12): o Renato confirma a sugestão ou diz o que voltou (um ou mais produtos, com as unidades; "Outro" =
+// escreve o modelo); só então abre a ficha de cada peça. `lista` = [{ item_id, un, modelo, sug }]. Sugestão confirmada (`sug`) vai direto
+// ao estoque; o que ele escolheu vai sem item: vira pendência do admin na Central (app do estoque) e não mexe no saldo até lá.
 export const faltaSku = t => !!t.sku_confirmar && !t.sku_ok;
-export function aplicarSku(t, c, itens = []) {
+export function faltaNaLista(lista) {
+  for (const x of lista || []) {
+    if (!x.item_id) return 'Escolha o produto.';
+    if (x.item_id === ITEM_OUTRO && !(x.modelo || '').trim()) return 'Escreva o modelo do produto.';
+    if (!/^\d+$/.test(String(x.un ?? '').trim()) || Number(x.un) < 1) return 'Coloque quantas unidades são.';
+  }
+  if (!(lista || []).length) return 'Escolha o produto.';
+  return lista.reduce((a, x) => a + Number(x.un), 0) > 10 ? 'No máximo 10 unidades.' : '';
+}
+export function aplicarSku(t, lista, itens = []) {
   t = t.sku_base || t;  // trocar de produto parte sempre do ticket original
-  if (!t.sku_confirmar || !c || !c.item_id) return t;
-  const un = Math.min(10, Math.max(1, Math.floor(Number(c.un)) || 1)), outro = c.item_id === ITEM_OUTRO;
-  const it = itens.find(i => i.id === c.item_id) || {}, sku = outro ? 'Outro produto' : it.sku || it.nome || c.item_id;
-  const f = outro ? { item_id: '', item_nome: 'Outro produto (não é do estoque)', item_opcoes: [] }
-    : { ...((t.sku_fichas || {})[c.item_id] || {}), item_id: c.item_id, item_nome: it.nome || sku };
-  const n = { ...t, ...f, sku_ok: true, sku_base: t, titulo: [t.produto, t.variante].filter(Boolean).join(' '), produto: sku, variante: '', quantidade: 1,
-    skus: [{ sku, un }], unidades: un };
-  if (un > 1) n.produtos = Array.from({ length: un }, (_, i) => ({ ...f, rotulo: `${sku} · ${'ABCDEFGHIJ'[i]}` }));
-  return n;
+  if (!t.sku_confirmar || faltaNaLista(lista)) return t;
+  const pecas = [], skus = [];
+  for (const x of lista) {
+    const un = Number(x.un), outro = x.item_id === ITEM_OUTRO, it = itens.find(i => i.id === x.item_id) || {};
+    const sku = outro ? x.modelo.trim().slice(0, 60) : it.sku || it.nome || x.item_id, nome = outro ? 'Outro: ' + sku : it.nome || sku;
+    const ficha = outro ? { kit: [], kit_pares: [], inspecao: [] } : (t.sku_fichas || {})[x.item_id] || {};
+    skus.push({ sku, un });
+    for (let i = 0; i < un; i++) pecas.push({ ...ficha, item_id: x.sug ? x.item_id : '', item_nome: x.sug ? nome : `Renato disse: ${nome}`, item_opcoes: [],
+      rotulo: un > 1 ? `${sku} · ${'ABCDEFGHIJ'[i]}` : sku });
+  }
+  const { rotulo, ...p1 } = pecas[0];
+  return { ...t, ...p1, sku_ok: true, sku_base: t, pendencia: lista.some(x => !x.sug), titulo: [t.produto, t.variante].filter(Boolean).join(' '),
+    produto: skus.map(s => s.sku).join(' + '), variante: '', quantidade: 1, skus, unidades: pecas.length, ...(pecas.length > 1 ? { produtos: pecas } : {}) };
 }
 export const unidadesDe = t => Math.min(10, Math.max(1, Number(t.unidades) || 1));
 export function juntar(us) {

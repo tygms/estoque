@@ -1,5 +1,5 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
-import { movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, outrasCores, coresNegativas } from './regras.js?v=202612092058';
+import { itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, outrasCores, coresNegativas } from './regras.js?v=202612092225';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbx7lL3V6Q-HZq0x0SKEjXfhGTDTtnn78f8CTotzV72eD95AcAV9WBo2lKE6rrjoS-PbUw/exec';
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: backend/teste/servidor.mjs (Code.gs no simulador)
@@ -74,7 +74,7 @@ function telaEntrar(msg = '') {
     } catch (e) { telaEntrar(MSG[e.message] || 'Sem conexão. Tente de novo.'); }
   } }, 'Entrar');
   inp.onkeydown = e => { if (e.key === 'Enter') bt.click(); };
-  montar(h('img', { src: 'logo.png?v=202612092058', alt: 'Logo', class: 'logo' }),
+  montar(h('img', { src: 'logo.png?v=202612092225', alt: 'Logo', class: 'logo' }),
     h('div', { class: 'card' }, h('h2', {}, 'Entrar'), h('p', { class: 'sub' }, 'Estoque e Devoluções: a sua senha abre a sua área.'), inp, msg && h('p', { class: 'erro' }, msg), bt));
 }
 
@@ -638,6 +638,17 @@ function resolverTroca(t) {
   pintar();
 }
 
+// Devolução de produto que não é nosso (operador 09/12): resolve sem entrar no saldo (item inativo da Base, guarda o registro).
+const FORA = 'fora_estoque';
+function foraDoEstoque(m) {
+  if (!porId()[FORA]) return null;
+  let certo = false;
+  const [bt, msg] = botaoSalvar('Não entra no estoque (resolvido)', async () => {
+    if (!certo) { certo = true; msg.textContent = 'Toque de novo para confirmar.'; throw NAO; }
+    await post('ligar_mov', { mov_id: m.id, item_id: FORA }); await carregar(); telaPendencias(); });
+  bt.className = 'sec enviar';
+  return [bt, msg];
+}
 function telaPendencias() {
   const its = porId();
   const sel = () => h('select', {}, h('option', { value: '' }, 'Escolha o item…'), fisicos().map(i => h('option', { value: i.id }, nomeItem(i))));
@@ -670,11 +681,12 @@ function telaPendencias() {
         h('span', { class: 'sub' }, ` · ${c.qtd} un × ${reais(c.preco)}`))), h('div', { class: 'sub' }, g.pago_parcial ? `${quando(g.em)} · compra de ${reais(g.total)} · já pago ${reais(g.pago_parcial)} · falta ${reais(g.valor)}`
           : `${quando(g.em)} · total ${reais(g.valor)}`)], { grupo: g.grupo, parcial: g.pago_parcial > 0 })),
     admin() && custPagar.map(c => anexarPag([h('div', {}, h('b', {}, `${c.categoria}: ${reais(c.valor)}`)), h('div', { class: 'sub' }, `${quando(c.em)} · ${c.motivo || ''}`)], { custo_id: c.id })),
-    admin() && movSemItem(dados.movimentos || []).length > 0 && h('h2', {}, 'Devoluções do Renato sem item (escolha o item pelo pedido)'),
-    admin() && movSemItem(dados.movimentos || []).map(m => { const s = sel(); const [bt, msg] = botaoSalvar('Ligar a este item', async () => {
+    admin() && movSemItem(dados.movimentos || []).length > 0 && h('h2', {}, `Devoluções do Renato para decidir (${movSemItem(dados.movimentos || []).length})`),
+    admin() && movSemItem(dados.movimentos || []).map(m => { const s = sel(); s.value = itemDoMotivo(m.motivo, fisicos(), nomeItem); const [bt, msg] = botaoSalvar('Entra no estoque como este item', async () => {
       if (!s.value) throw new Error('escolha o item'); await post('ligar_mov', { mov_id: m.id, item_id: s.value }); await carregar(); telaPendencias(); });
-      return h('div', { class: 'card' }, h('b', {}, `Pedido ${pedidoDaRef(m.ref) || '—'} · ${m.saldo === 'retorno' ? '↩️ Voltou ao estoque' : '🔁 Troca com fornecedor'}`),
-        h('div', { class: 'sub' }, `${m.motivo.replace(/^devolução conferida pelo Renato: /, '')} · ${m.qtd} un · ${quando(m.em)}`), s, bt, msg); }),
+      return h('div', { class: 'card' }, h('b', {}, `Pedido ${pedidoDaRef(m.ref) || '—'} · ainda fora do estoque`),
+        h('div', { class: 'sub' }, `O Renato marcou: ${m.saldo === 'retorno' ? '↩️ volta ao estoque' : '🔁 troca com fornecedor'}`),
+        h('div', { class: 'sub' }, `${m.motivo.replace(/^devolução conferida pelo Renato: /, '')} · ${m.qtd} un · ${quando(m.em)}`), s, bt, msg, foraDoEstoque(m)); }),
     admin() && h('h2', {}, `Compras "Outro" sem item (${outros.length})`), admin() && outros.length > 0 && h('p', { class: 'sub' }, 'Produto que não está na Base: ligue a um item da Base, ou cadastre o item novo em Base e depois ligue.'),
     admin() && (outros.length ? outros.map(c => { const s = sel(); const [bt, msg] = botaoSalvar('Ligar a este item', async () => {
       if (!s.value) throw new Error('escolha o item'); await post('ligar', { compra_id: c.id, item_id: s.value }); await carregar(); telaPendencias(); });
@@ -1152,7 +1164,7 @@ async function abrir() {
   catch (e) {
     if (MSG[e.message]) return telaEntrar(MSG[e.message]);
     status.textContent = '';
-    montar(h('img', { src: 'logo.png?v=202612092058', alt: 'Logo', class: 'logo' }),
+    montar(h('img', { src: 'logo.png?v=202612092225', alt: 'Logo', class: 'logo' }),
       h('div', { class: 'card' }, h('p', { class: 'erro' }, 'Sem conexão com o servidor.'), h('button', { class: 'enviar', onclick: abrir }, 'Tentar de novo')));
   }
 }
