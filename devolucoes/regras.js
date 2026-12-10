@@ -13,10 +13,10 @@ const PERGUNTAS = {
 };
 
 // Abas da área Devoluções (junção 05/12).
-export const ABAS = [{ id: 'conferir', nome: 'Conferir' }, { id: 'vencidas', nome: 'Vencidas' },
+export const ABAS = [{ id: 'conferir', nome: 'Conferir' },
   { id: 'intactas', nome: 'Devolução lacrada' }, { id: 'extraviadas', nome: 'Extraviadas' }, { id: 'respondidas', nome: 'Respondidas' },
   { id: 'antes', nome: 'Antes da central' }];  // 08/12: expiradas antes da central (achar pela busca; sem prazo)
-export function aba(t) { return { vencida: 'vencidas', ida: 'intactas', extravio: 'extraviadas', respondida: 'respondidas', antes_central: 'antes' }[t.faixa] || 'conferir'; }
+export function aba(t) { return { ida: 'intactas', extravio: 'extraviadas', respondida: 'respondidas', antes_central: 'antes' }[t.faixa] || 'conferir'; }
 
 // Item do estoque no ticket (operador 05/12): item já conhecido → fixo, sem perguntar; família conhecida e variante não
 // (Alaxe "aleatória") → só as cores; erro de despacho (grupo "errado") → todos os itens da base + "Outro".
@@ -259,9 +259,35 @@ export function resumoPainel(linhas, ini = '', fim = '') {
   return { prejuizo: p, compensacao: c, estoque: card('estoque', true), troca: card('troca'), motoboy: card('motoboy'), plataforma: card('plataforma'), cliente: card('cliente') };
 }
 // Onde está a mercadoria de uma devolução respondida (aba Respondidas).
-// "Não chegou" cujo pacote depois apareceu como não identificada, ligada ao pedido (operador 09/12): vale o que foi achado.
-export const achadoEm = (t, o, nis = []) => o && o.nao_recebido && nis.find(n => ['sim', 'nao'].includes(n.estoque)
-  && [n.pedido, n.rastreio].some(x => x && String(x).trim().toUpperCase() === String(t.pedido).toUpperCase())) || null;
+// De qual pedido é este código? Número do pedido, da devolução ou rastreio (o Mac manda em `codigos`; operador 09/12).
+const norma = x => String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+export function donoDoCodigo(tickets, codigo) {
+  const k = norma(codigo);
+  return k.length < 8 ? null : tickets.find(t => !/^(ida|extravio):/.test(t.uid) && [t.pedido, ...(t.codigos || [])].some(x => norma(x) === k))
+    || tickets.find(t => norma(t.pedido) === k) || null;
+}
+// Um pacote, um registro (operador 09/12): a não identificada que é de um pedido entra na resposta do pedido (destino, descrição,
+// fotos) e sai da lista. "Não chegou" deixa de valer; resposta completa do Renato fica, só ganha as fotos.
+export function unificar(d) {
+  const respostas = { ...d.respostas }, soltas = [];
+  for (const n of d.nao_identificadas || []) {
+    const t = ['sim', 'nao'].includes(n.estoque) ? donoDoCodigo(d.tickets, n.pedido) || donoDoCodigo(d.tickets, n.rastreio) : null;
+    if (!t || /^(ida|extravio):/.test(t.uid)) { soltas.push(n); continue; }
+    const o = respostas[t.uid], vale = o && !o.nao_recebido && o.estoque;
+    respostas[t.uid] = vale ? { ...o, unificado: n, arquivos: [...(o.arquivos || []), ...(n.arquivos || [])], nomes: [...(o.nomes || []), ...(n.nomes || [])] }
+      : { marcacoes: { nosso: 'sim' }, faltando: [], outro: '', estoque: n.estoque, observacao: n.descricao || '', produto: t.produto, variante: t.variante,
+        item_id: n.item_id || '', item_nome: n.item_nome || '', quantidade: n.quantidade || 1, arquivos: n.arquivos || [], nomes: n.nomes || [], em: n.em,
+        unificado: n, antes: o || null };
+  }
+  return { ...d, respostas, respondidos: Object.keys(respostas), nao_identificadas: soltas };
+}
+export const tagUnificado = o => o && o.unificado ? `🔗 Unificado da devolução não identificada ${o.unificado.rastreio || 'sem código'}` : '';
+// Ordem da tela principal (operador 09/12): urgente de verdade, depois "procurar de novo", o resto por prazo e, no fim, as vencidas.
+export function grupoDaFila(t) {
+  if (t.procurar) return 'procurar';
+  if (['urgente', 'nao_localizada'].includes(t.faixa)) return 'urgente';
+  return t.faixa === 'vencida' ? 'vencida' : 'prazo';
+}
 export function situacao(o) {
   if (!o || o.nao_recebido) return ['⏳ Não chegou', 'semana'];
   if ((o.marcacoes || {}).nosso === 'nao' && !o.estoque) return ['❌ Prejuízo', 'urgente'];
@@ -284,7 +310,7 @@ export function campoDoNome(nome) { return String(nome).replace(/_\d+\.[a-z0-9]+
 export function buscar(lista, termo) {
   const q = String(termo || '').trim().toUpperCase();
   if (!q) return [];
-  return lista.filter(t => [t.pedido, t.rastreio].some(x => String(x || '').toUpperCase().includes(q)));
+  return lista.filter(t => [t.pedido, t.rastreio, ...(t.codigos || [])].some(x => String(x || '').toUpperCase().includes(q)));
 }
 
 // Senha digitada vale 6 horas no aparelho, renovadas a cada uso (operador 04/12).

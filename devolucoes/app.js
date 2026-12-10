@@ -1,6 +1,6 @@
 // Tela do Renato (design 03/12). Dados: backend Apps Script (CONTRATO.md). Nada de dado do comprador aqui.
-import { abrirCamera } from './camera.js?v=202612092228';
-import { aba, ABAS, achadoEm, bonito, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612092228';
+import { abrirCamera } from './camera.js?v=202612092256';
+import { aba, ABAS, bonito, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612092256';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbxtEOzAMY1nbEFzHWWwwqafz8I38sEYDo7k69J7G4dbZhy1SGYMvHSwgcl8awXonbYz/exec';  // backend Apps Script
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: servidor falso (scripts de teste)
@@ -83,7 +83,7 @@ async function post(acao, corpo = {}) {
 function telaSenha(msg = '') {
   atual = null; topo(false); status.textContent = '';
   const inp = h('input', { type: 'tel', inputmode: 'numeric', maxlength: '6', placeholder: 'Senha do dia (6 números)' });
-  montar(h('img', { src: 'logo.png?v=202612092228', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
+  montar(h('img', { src: 'logo.png?v=202612092256', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
     h('p', { class: 'sub' }, 'A senha do dia está no PDF das 6h. Admin: a sua senha do estoque.'), inp, msg && h('p', { class: 'erro' }, msg),
     h('button', { class: 'enviar', onclick: async () => { senha = inp.value.trim(); try { await carregar(); reenviarPendentes(); }
       catch (e) { telaSenha(e.message === 'bloqueado' ? 'Este celular foi bloqueado por senha errada. Peça o desbloqueio.' : 'Senha errada.'); } } }, 'Entrar')));
@@ -92,7 +92,7 @@ function telaSenha(msg = '') {
 async function carregar() {
   status.textContent = 'Carregando…';
   const j = await post('listar');
-  dados = { respostas: {}, nao_identificadas: [], ...j };
+  dados = unificar({ respostas: {}, nao_identificadas: [], ...j });
   status.textContent = ''; topo(true); telaLista();
 }
 
@@ -108,9 +108,9 @@ const FATAL = 'PRAZO FATAL · já passou o dia e foi pedido adiamento';
 const fatal = t => t.faixa === 'urgente' && !t.procurar && !respondida(t) ? h('div', { class: 'fatal' }, '⚠ ' + FATAL) : null;
 // Etiqueta do prazo com contador ao vivo (operador 04/12): desce até zerar; atualiza a cada 30 s.
 // Duas linhas (04/12: em uma só a etiqueta empurrava o card no Android): o dia/urgência em cima, o contador embaixo.
-const prefixo = t => ['urgente', 'nao_localizada'].includes(t.faixa) || !t.prazo ? TAG[t.faixa] : rotuloPrazo(t.prazo);
+const prefixo = t => t.procurar ? 'Procurar' : ['urgente', 'nao_localizada'].includes(t.faixa) || !t.prazo ? TAG[t.faixa] : rotuloPrazo(t.prazo);
 const etiqueta = (t, attrs = {}) => t.faixa === 'a_caminho' || SIMPLES.includes(t.faixa) ? h('span', { class: 'tag ' + t.faixa, ...attrs }, TAG[t.faixa])
-  : h('span', { class: 'tag ' + t.faixa, ...attrs }, h('span', {}, prefixo(t)),
+  : h('span', { class: 'tag ' + (t.procurar ? 'semana' : t.faixa), ...attrs }, h('span', {}, prefixo(t)),
       h('span', { class: 'vivo', 'data-alvo': t.alvo || '' }, bonito(t.alvo ? falta(t.alvo) : t.contador)));
 setInterval(() => document.querySelectorAll('.vivo[data-alvo]').forEach(e => { if (e.dataset.alvo) e.textContent = bonito(falta(e.dataset.alvo)); }), 30000);
 const chegaram = () => dados.tickets.filter(t => novidade(t.chegou_em) && !respondida(t));  // respondida sai do sino (operador 05/12)
@@ -219,28 +219,29 @@ function abrirEstoque() {
     h('p', { class: 'sub' }, 'Isto passa para a Central de Estoque todo dia às 22h.'));
 }
 
+const FILA = [['urgente', '⚠ Urgente'], ['procurar', '🔎 Procurar o pacote de novo'], ['prazo', 'Conferir no prazo'], ['vencida', 'Vencidas']];
 function telaLista() {
   atual = null;
   const pend = dados.tickets.filter(t => (!respondida(t) && t.faixa !== 'respondida') || t.uid === saindo);
-  const urgentes = pend.filter(t => ['urgente', 'nao_localizada'].includes(t.faixa) && t.uid !== saindo);
+  const urgentes = pend.filter(t => aba(t) === 'conferir' && grupoDaFila(t) === 'urgente' && t.uid !== saindo);
   const conferir = pend.filter(t => t.faixa !== 'a_caminho');  // todas as abas menos A caminho
   const caminho = pend.filter(t => t.faixa === 'a_caminho');
   const feitas = [...dados.tickets.filter(t => respondida(t) && t.uid !== saindo).map(t => [dados.respostas[t.uid].em, t]),
     ...dados.nao_identificadas.map(n => [n.em, comoTicket(n)])].sort((a, b) => String(b[0]).localeCompare(String(a[0]))).map(x => x[1]);
   const daAba = id => conferir.filter(t => aba(t) === id);
-  const visiveis = daAba('conferir').filter(t => filtro === 'todos' || (filtro === 'amanha' ? ['urgente', 'nao_localizada', 'amanha'].includes(t.faixa) : t.faixa !== 'depois'));
+  const visiveis = daAba('conferir').filter(t => filtro === 'todos' || ['procurar', 'vencida'].includes(grupoDaFila(t)) || (filtro === 'amanha' ? ['urgente', 'nao_localizada', 'amanha'].includes(t.faixa) : t.faixa !== 'depois'));
   const linha = t => h('div', { class: 'card' + (t.uid === saindo ? ' sai' : ''), 'data-uid': t.uid,
       onclick: () => t.ni ? (empilhar(), telaNi(t.ni)) : abrirTicket(t) },
     h('div', {}, !t.ni && novidade(t.chegou_em) && !respondida(t) ? h('span', { class: 'ponto', title: 'chegou ontem' }) : null, h('b', {}, t.pedido),
-      skuDe(t) ? h('div', { class: 'sku' }, skuDe(t)) : null, h('div', { class: 'sub' }, t.ni ? 'Devolução não identificada' : NOMES[t.plataforma]), t.ni ? null : fatal(t), t.procurar && !respondida(t) ? h('div', { class: 'fatal' }, '🔎 Procurar o pacote de novo') : null),
+      skuDe(t) ? h('div', { class: 'sku' }, skuDe(t)) : null, h('div', { class: 'sub' }, t.ni ? 'Devolução não identificada' : NOMES[t.plataforma]), t.ni ? null : fatal(t), t.procurar && !respondida(t) ? h('div', { class: 'procurar' }, '🔎 Procurar o pacote de novo') : null, respondida(t) ? tagUni(t) : null),
     t.ni ? h('span', { class: 'tag feito' }, t.ni.vinculado ? '🔗 Vinculada' : '🔒 Registrada')
-      : respondida(t) ? h('span', { class: 'tag ' + situacao(valeu(t))[1] }, (valeu(t) !== dados.respostas[t.uid] ? '🔎 Achado · ' : '') + situacao(valeu(t))[0])
+      : respondida(t) ? h('span', { class: 'tag ' + situacao(dados.respostas[t.uid])[1] }, situacao(dados.respostas[t.uid])[0])
       : etiqueta(t));
   const f = (id, txt) => h('button', { class: filtro === id ? 'on' : 'sec', onclick: () => { filtro = id; telaLista(); } }, txt);
   const conta = id => id === 'respondidas' ? feitas.length : id === 'conferir' ? daAba('conferir').length : daAba(id).length;
   const abaBt = a => h('button', { class: (abaAtual === a.id ? 'on' : 'sec') + (a.id === 'respondidas' && saindo ? ' pulsa' : ''),
     onclick: () => { abaAtual = a.id; telaLista(); } }, `${a.nome} (${conta(a.id)})`);
-  const AJUDA = { vencidas: 'Passou o prazo sem conferência. Abra o pacote mesmo assim: estoque ou troca.',
+  const AJUDA = {
     intactas: 'Pacote que nós enviamos e não foi entregue (motoboys, transportadora). Voltou? Confira sem abrir e mande ao estoque.',
     extraviadas: 'A plataforma não pagou o pacote perdido. Abra o chamado e anote o número.',
     antes: 'Devoluções de antes da central (até 03/12). Não contam como atraso. Se um desses pacotes aparecer, busque pelo pedido ou rastreio e confira normalmente.' };
@@ -253,7 +254,7 @@ function telaLista() {
       : abaAtual !== 'conferir'
       ? [h('p', { class: 'sub' }, AJUDA[abaAtual]), h('div', { class: 'lista' }, daAba(abaAtual).length ? daAba(abaAtual).map(linha) : h('p', { class: 'sub' }, 'Nada aqui.'))]
       : [h('div', { class: 'filtros' }, f('todos', 'Todos'), f('amanha', 'Hoje e amanhã'), f('semana', 'Esta semana')),
-         h('div', { class: 'lista' }, visiveis.length ? visiveis.map(linha) : h('p', { class: 'sub' }, 'Nada aqui.')),
+         h('div', { class: 'lista' }, visiveis.length ? FILA.map(([g, titulo]) => { const ts = visiveis.filter(t => grupoDaFila(t) === g); return ts.length ? [titulo && visiveis.some(t => grupoDaFila(t) !== g) ? h('h2', {}, `${titulo} (${ts.length})`) : null, ...ts.map(linha)] : null; }) : h('p', { class: 'sub' }, 'Nada aqui.')),
          caminho.length ? [h('h2', {}, `A caminho (${caminho.length}) — chegou? toque e confira`), h('div', { class: 'lista' }, caminho.map(linha))] : null]);
   if (saindo) { saindo = null; setTimeout(() => { if (!atual) telaLista(); }, 700); }  // corre para Respondidas
   topo(true);
@@ -275,7 +276,7 @@ const doEnvio = u => ({ voltou: u.voltou, marcacoes: u.marcacoes || {}, faltando
 function retificar(t) {
   const o = dados.respostas[t.uid] || {};
   DESTRAVADOS.add(t.uid); RASCUNHOS.set(t.uid, {});
-  if (o.nao_recebido) salvarRascunho(t.uid); else rascunhoDaResposta(t.uid, structuredClone(o));  // cópia: mexer no rascunho não muda a resposta na tela
+  if (o.nao_recebido || o.antes !== undefined) salvarRascunho(t.uid); else rascunhoDaResposta(t.uid, structuredClone(o));  // cópia: mexer no rascunho não muda a resposta na tela
   telaTicket(t);
 }
 function cancelarRetificar(t) {
@@ -326,7 +327,7 @@ const listaArquivos = nomes => nomes.length ? h('div', { class: 'thumbs' }, nome
   : h('p', { class: 'sub' }, 'Sem arquivos.');
 
 // Analisar resposta (operador 09/12, só admin): fotos e vídeo abrem aqui, sem passar pelo Drive nem abrir o cadeado.
-const valeu = t => achadoEm(t, dados.respostas[t.uid], dados.nao_identificadas) || dados.respostas[t.uid];
+const tagUni = t => { const x = tagUnificado(dados.respostas[t.uid]); return x ? h('div', { class: 'unificado' }, x) : null; };
 const ehAdmin = () => dados.perfil === 'admin';
 const MIDIA = new Map();  // file_id → { url, tipo } já baixado neste acesso
 async function baixarMidia(id) {
@@ -370,7 +371,7 @@ function telaAnalise(t) {
     h('div', { class: 'card' }, h('b', {}, 'O cliente disse'), h('p', {}, bonito(t.relato) || '—'),
       t.fotos_cliente ? h('p', { class: 'sub' }, 'Foto do cliente: ' + t.fotos_cliente) : null),
     h('div', { class: 'card' }, h('b', {}, `O Renato respondeu em ${quando(o.em)}`), linhasResposta(t, o)),
-    cartaoMidia(ids, o.nomes, t.plataforma, t.pedido));
+    o.unificado && o.em === o.unificado.em ? cartaoMidia(ids, o.nomes, 'nao_identificadas', o.unificado.id || '') : cartaoMidia(ids, o.nomes, t.plataforma, t.pedido));
   volta = () => telaTravada(t);
   window.scrollTo(0, 0);
 }
@@ -420,6 +421,9 @@ const arquivosResposta = (t, o) => o.nao_recebido || ['ida', 'extravio'].include
 function linhasResposta(t, o) {
   if ((o.unidades || []).length > 1) return o.unidades.map((u, i) => [h('h2', {}, rotuloProduto(t, i)), u.voltou === 'nao' ? h('p', {}, 'Não voltou.') : linhasResposta(produtoDe(t, i), u)]);
   const m = o.marcacoes || {}, sn = simNao;
+  if (o.antes !== undefined) return [  // veio da não identificada: só o que o Renato registrou lá
+    h('p', {}, `Destino: ${o.estoque === 'sim' ? 'Volta ao estoque' : 'Troca com fornecedor'}`), o.item_nome ? h('p', {}, `Produto: ${o.quantidade || 1}× ${o.item_nome}`) : null,
+    o.observacao ? h('p', {}, o.observacao) : null];
   return o.nao_recebido ? h('p', {}, 'Resposta: este pacote NÃO chegou ao galpão.') : ['ida', 'extravio'].includes(t.grupo) ? [
         ...perguntas(t.grupo).map(p => h('p', {}, `${p.texto} ${sn(m[p.id])}`)),
         t.grupo === 'ida' && m.chegou === 'sim' ? h('p', {}, `Destino: ${o.estoque === 'sim' ? 'Volta ao estoque' : 'Troca com fornecedor'}`) : null,
@@ -438,9 +442,10 @@ function telaTravada(t) {
   montar(
     h('button', { class: 'sec', onclick: () => voltarLista() }, '← Voltar'),
     cabecalho(t),
-    h('div', { class: 'card travada' }, h('div', { class: 'cadeado' }, '🔒'), h('b', {}, `Respondida em ${quando(o.em)}`), valeu(t) !== dados.respostas[t.uid] ? h('p', {}, h('b', {}, `🔎 Este pacote foi achado em ${quando(valeu(t).em)} (não identificada). ${situacao(valeu(t))[0]}`)) : null,
+    h('div', { class: 'card travada' }, h('div', { class: 'cadeado' }, '🔒'), h('b', {}, `Respondida em ${quando(o.em)}`), tagUni(t), o.antes && o.antes.nao_recebido ? h('p', { class: 'sub' }, `Antes: em ${quando(o.antes.em)}, marcado como não chegou.`) : null,
       arquivosResposta(t, o), linhasResposta(t, o)),
     ehAdmin() ? h('button', { class: 'enviar', onclick: () => telaAnalise(t) }, '🔎 Analisar resposta') : null,
+    ehAdmin() && o.unificado ? h('button', { class: 'sec enviar', onclick: () => { telaNi(o.unificado); volta = () => telaTravada(t); } }, '🔗 Ver ou corrigir a unificação') : null,
     h('button', { class: 'sec enviar', onclick: () => retificar(t) },
       '🔓 Retificar (abrir o cadeado)'));
 }
@@ -625,7 +630,13 @@ function telaNaoIdentificada() {
   atual = 'ni';
   const t = { uid: 'ni:' + id, plataforma: 'nao_identificadas', pedido: id };
   const r = rascunho(t.uid); r.arquivos = r.arquivos || [];
-  const rast = h('input', { type: 'text', placeholder: 'Código de rastreio (se tiver)' });
+  const rast = h('input', { type: 'text', placeholder: 'Código da etiqueta: pedido, devolução ou rastreio' });
+  // operador 09/12: código de um pedido nosso → abre a conferência dele, não vira pacote solto
+  const dono = () => donoDoCodigo(dados.tickets, rast.value), aviso = h('div', { class: 'dono', hidden: '' });
+  let semCodigo = false;
+  rast.addEventListener('input', () => { const d = dono(); aviso.hidden = !d;
+    aviso.replaceChildren(...(d ? [h('b', {}, `✓ Este pacote é do pedido ${d.pedido}`), h('div', { class: 'sub' }, [skuDe(d), NOMES[d.plataforma], respondida(d) ? 'já respondido' : ''].filter(Boolean).join(' · ')),
+      h('button', { class: 'enviar', onclick: () => telaTicket(d) }, 'Abrir este pedido')] : [])); });
   const desc = h('textarea', { rows: '3', placeholder: 'Como chegou e qual item é' });
   // operador 09/12: produto, quantidade e destino obrigatórios (o estoque dá entrada por aqui)
   const itens = dados.itens || [], prod = seletorItem();
@@ -646,6 +657,8 @@ function telaNaoIdentificada() {
     const falta = faltaNaNi({ campos: ok.map(a => a.campo), pendentes: r.arquivos.filter(a => a.estado === 'enviando').length, descricao: desc.value.trim(),
       item_id: prod.value, quantidade: qtd.value.trim(), estoque: destino }, itens.length > 0);
     if (falta) { erro.textContent = falta; erro.hidden = false; return; }
+    if (dono()) { erro.textContent = `Este pacote é do pedido ${dono().pedido}. Toque em "Abrir este pedido".`; erro.hidden = false; aviso.scrollIntoView({ block: 'center' }); return; }
+    if (!rast.value.trim() && !semCodigo) { semCodigo = true; erro.textContent = 'Faltou o código da etiqueta. Procure na caixa. Se não tem mesmo, toque em Enviar de novo.'; erro.hidden = false; return; }
     const item = itens.find(i => i.id === prod.value);
     enviar.disabled = true; enviar.textContent = 'Enviando…';
     const n = { id, rastreio: rast.value.trim(), descricao: desc.value.trim(), item_id: item ? item.id : '',
@@ -656,7 +669,7 @@ function telaNaoIdentificada() {
     catch (e) { erro.textContent = 'Não enviou (' + e.message + '). Tente de novo.'; erro.hidden = false; enviar.disabled = false; enviar.textContent = 'Enviar'; } } }, 'Enviar');
   montar(h('button', { class: 'sec', onclick: () => voltarLista() }, '← Voltar'),
     h('div', { class: 'card' }, h('b', {}, 'Devolução não identificada'), h('p', { class: 'sub' }, 'Pacote sem pedido nosso reconhecível.'),
-      rast, campo('foto_caixa', 'Foto da caixa'), campo('foto_produto', 'Foto do produto'), desc, prod,
+      rast, aviso, campo('foto_caixa', 'Foto da caixa'), campo('foto_produto', 'Foto do produto'), desc, prod,
       h('div', { class: 'campo' }, 'Quantidade', qtd), h('div', { class: 'campo' }, h('b', {}, 'Para onde vai?'), h('div', { class: 'sn' }, ...destinos)), erro, enviar));
 }
 
