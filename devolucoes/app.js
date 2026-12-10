@@ -1,8 +1,8 @@
 // Tela do Renato (design 03/12). Dados: backend Apps Script (CONTRATO.md). Nada de dado do comprador aqui.
-import { abrirCamera } from './camera.js?v=202612100332';
-import { lerCodigo } from './leitor.js?v=202612100332';
-import { aba, ABAS, expandir, bonito, acharLido, acharPacote, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612100332';
-import { haQuanto, QUEM, saidasPorDia, saidasReais, saldos } from '../regras.js?v=202612100332';
+import { abrirCamera } from './camera.js?v=202612100340';
+import { lerCodigo } from './leitor.js?v=202612100340';
+import { aba, ABAS, expandir, bonito, acharLido, acharPacote, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612100340';
+import { haQuanto, QUEM, saidasPorDia, saidasReais, saldos } from '../regras.js?v=202612100340';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbxtEOzAMY1nbEFzHWWwwqafz8I38sEYDo7k69J7G4dbZhy1SGYMvHSwgcl8awXonbYz/exec';  // backend Apps Script
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: servidor falso (scripts de teste)
@@ -62,6 +62,14 @@ document.addEventListener('touchend', e => {
   if (x0 < 30 || !(dx > 90 && Math.abs(dy) < 60)) return;  // começou na borda: é o gesto do próprio celular
   setTimeout(() => { if (ultimoPop < t0 && history.state && history.state.p) history.back(); }, 350);
 }, { passive: true });
+// Câmera saltando ao lado da barra (lupa e Chegou pacote, operador 10/12): lê o código da etiqueta e põe na barra.
+const botaoLer = (inp, lista, aoLer) => h('button', { class: 'ler', 'aria-label': 'Ler código com a câmera', onclick: async () => {
+  inp.blur(); empilhar();
+  const r = await lerCodigo(textos => acharLido(lista(), textos));
+  if (porVoltar) porVoltar = false; else desempilhar();
+  if (!r) return;
+  inp.value = r.codigo; aoLer(r);
+} }, '📷');
 async function camera(modo) { empilhar(); const cap = await abrirCamera(modo); if (porVoltar) porVoltar = false; else desempilhar(); return cap; }
 const abrirTicket = t => { empilhar(); telaTicket(t); window.scrollTo(0, 0); };  // abre do topo (09/12: a confirmação do produto ficava escondida)
 const voltarLista = () => { desempilhar(); telaLista(); };
@@ -85,7 +93,7 @@ async function post(acao, corpo = {}) {
 function telaSenha(msg = '') {
   atual = null; topo(false); status.textContent = '';
   const inp = h('input', { type: 'tel', inputmode: 'numeric', maxlength: '6', placeholder: 'Senha do dia (6 números)' });
-  montar(h('img', { src: 'logo.png?v=202612100332', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
+  montar(h('img', { src: 'logo.png?v=202612100340', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
     h('p', { class: 'sub' }, 'A senha do dia está no PDF das 6h. Admin: a sua senha do estoque.'), inp, msg && h('p', { class: 'erro' }, msg),
     h('button', { class: 'enviar', onclick: async () => { senha = inp.value.trim(); try { await carregar(); reenviarPendentes(); }
       catch (e) { telaSenha(e.message === 'bloqueado' ? 'Este celular foi bloqueado por senha errada. Peça o desbloqueio.' : 'Senha errada.'); } } }, 'Entrar')));
@@ -145,17 +153,11 @@ function topo(ligado) {
       return achados.length;
     };
     const res = h('div', {}), inp = h('input', { type: 'text', placeholder: 'Número do pedido ou rastreio', oninput: procurar });
-    // Câmera saltando ao lado da barra (operador 10/12): lê o código da etiqueta e mostra o pedido.
-    const ler = h('button', { class: 'ler', 'aria-label': 'Ler código com a câmera', onclick: async () => {
-      inp.blur(); empilhar();
-      const r = await lerCodigo(textos => acharLido(todos(), textos));
-      if (porVoltar) porVoltar = false; else desempilhar();
-      if (!r) return;
-      inp.value = r.codigo;
+    const ler = botaoLer(inp, todos, r => {
       res.replaceChildren();
       const n = procurar();
       res.prepend(n ? h('div', { class: 'achou' }, n > 1 ? `Achei ${n}. Toque no certo:` : '✓ Achei! Toque para abrir:') : h('div', { class: 'nao-achou' }, '✗ Não achei este código. Tente outro da etiqueta.'));
-    } }, '📷');
+    });
     const fechar = abrirModal(h('b', {}, '🔍 Buscar'), h('div', { class: 'barra' }, inp, ler), res);
     setTimeout(() => inp.focus(), 50);
   };
@@ -264,7 +266,7 @@ function telaLista() {
   montar(
     h('div', { class: 'topo-acoes' }, h('button', { class: 'cor', onclick: () => { empilhar(); telaCor(); } }, '🔄 Enviado outra cor')),
     urgentes.length ? h('div', { class: 'card urgentes' }, h('b', {}, 'Urgentes: '), urgentes.map(t => t.pedido).join(', ')) : null,
-    h('div', { class: 'topo-acoes' }, h('button', { onclick: () => { empilhar(); telaPacote(); } }, '📦 Chegou pacote: digitar o código')),
+    h('div', { class: 'topo-acoes' }, h('button', { onclick: () => { empilhar(); telaPacote(); } }, '📦 Chegou pacote: ler ou digitar o código')),
     h('div', { class: 'filtros abas' }, ABAS.map(abaBt)),
     abaAtual === 'respondidas'
       ? h('div', { class: 'lista' }, feitas.length ? feitas.map(linha) : h('p', { class: 'sub' }, 'Nada respondido ainda.'))
@@ -648,19 +650,20 @@ function telaPacote(inicial = '') {
   atual = 'pacote';
   const inp = h('input', { type: 'text', class: 'codigo', autocapitalize: 'characters', autocomplete: 'off', placeholder: 'Pedido, devolução ou rastreio', value: inicial }), res = h('div', {});
   const naoAchei = txt => h('button', { class: 'sec enviar', onclick: () => telaNaoIdentificada(inp.value.trim()) }, txt);
-  const procurar = () => {
-    const q = inp.value.trim(), achados = acharPacote(dados.tickets, q);
+  const procurar = lidos => {
+    const q = inp.value.trim(), achados = lidos || acharPacote(dados.tickets, q);
     if (q.replace(/[^a-z0-9]/gi, '').length < 5) return res.replaceChildren(h('p', { class: 'sub' }, 'Digite pelo menos 5 letras ou números.'), naoAchei('O pacote não tem código'));
     res.replaceChildren(...(achados.length ? [h('div', { class: 'achou' }, achados.length > 1 ? `Achei ${achados.length}. Toque no certo:` : '✓ Achei! Toque para conferir:'),
       ...achados.map(t => h('div', { class: 'card dono', onclick: () => abrirDoPacote(t) }, h('b', {}, t.pedido), h('div', { class: 'sku' }, skuDe(t)),
         h('div', { class: 'sub' }, [NOMES[t.plataforma], t.uid.startsWith('ida:') ? 'devolução lacrada' : '', respondida(t) ? 'já respondido' : ''].filter(Boolean).join(' · ')))),
       donoDoCodigo(dados.tickets, q) ? null : naoAchei('Nenhum destes')]
-      : [h('div', { class: 'nao-achou' }, '✗ Não achei este código'), h('p', { class: 'sub' }, 'Confira se digitou certo ou tente outro código da etiqueta. Se não tiver outro, registre: a administração acha o pedido.'),
+      : [h('div', { class: 'nao-achou' }, '✗ Não achei este código'), h('p', { class: 'sub' }, 'Tente outro código da etiqueta ou confira se digitou certo. Se não tiver outro, registre: a administração acha o pedido.'),
         naoAchei('Registrar sem pedido')]).filter(Boolean));
   };
-  inp.addEventListener('input', procurar);
+  inp.addEventListener('input', () => procurar());
+  const ler = botaoLer(inp, () => dados.tickets, r => procurar(r.achados));
   montar(h('button', { class: 'sec', onclick: () => voltarLista() }, '← Voltar'),
-    h('div', { class: 'card' }, h('b', {}, '📦 Chegou pacote'), h('p', { class: 'sub' }, 'Digite qualquer código que está na etiqueta ou no papel.'), inp, res));
+    h('div', { class: 'card' }, h('b', {}, '📦 Chegou pacote'), h('p', { class: 'sub' }, 'Toque na câmera para ler o código da etiqueta, ou digite.'), h('div', { class: 'barra' }, inp, ler), res));
   procurar(); setTimeout(() => inp.focus(), 50); window.scrollTo(0, 0);
 }
 const abrirDoPacote = t => { telaTicket(t); window.scrollTo(0, 0); };
