@@ -117,6 +117,14 @@ export function marcacoesFinais(t, r) {
 // Venda com 2+ unidades (operador 09/12): cada unidade tem a sua conferência e o seu destino. `juntar` faz o resumo que a
 // disputa e a Central leem: problema em uma vale para o pacote; destinos diferentes = "misto".
 export const PACOTE = ['vazio', 'caixa_envio'];  // perguntas do pacote: só no produto 1
+// Produto da venda pelo SKU curto + unidades (operador 09/12: a variante importa mais que o título do anúncio). Sem SKU na
+// tabela: o título com a variante, marcado para confirmar. Não identificada: o item que já foi escolhido nela.
+const comUn = (sku, un) => `${sku} · ${un} ${un > 1 ? 'unidades' : 'unidade'}`;
+export function skuDaVenda(t, itens = []) {
+  if (t.ni) return t.ni.item_id ? comUn((itens.find(i => i.id === t.ni.item_id) || {}).sku || t.ni.item_nome, Math.max(1, Number(t.ni.quantidade) || 1)) : '';
+  if ((t.skus || []).length) return t.skus.map(s => comUn(s.sku, s.un)).join(' + ');
+  return '❓ ' + comUn([t.produto, t.variante].filter(Boolean).join(' ') || 'Produto a confirmar', unidadesDe(t));
+}
 export const unidadesDe = t => Math.min(10, Math.max(1, Number(t.unidades) || 1));
 export function juntar(us) {
   const vieram = us.filter(u => u.voltou !== 'nao'), m = {};

@@ -1,6 +1,6 @@
 // Tela do Renato (design 03/12). Dados: backend Apps Script (CONTRATO.md). Nada de dado do comprador aqui.
-import { abrirCamera } from './camera.js?v=202612092130';
-import { aba, ABAS, bonito, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612092130';
+import { abrirCamera } from './camera.js?v=202612092135';
+import { aba, ABAS, bonito, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612092135';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbxtEOzAMY1nbEFzHWWwwqafz8I38sEYDo7k69J7G4dbZhy1SGYMvHSwgcl8awXonbYz/exec';  // backend Apps Script
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: servidor falso (scripts de teste)
@@ -83,7 +83,7 @@ async function post(acao, corpo = {}) {
 function telaSenha(msg = '') {
   atual = null; topo(false); status.textContent = '';
   const inp = h('input', { type: 'tel', inputmode: 'numeric', maxlength: '6', placeholder: 'Senha do dia (6 números)' });
-  montar(h('img', { src: 'logo.png?v=202612092130', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
+  montar(h('img', { src: 'logo.png?v=202612092135', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
     h('p', { class: 'sub' }, 'A senha do dia está no PDF das 6h. Admin: a sua senha do estoque.'), inp, msg && h('p', { class: 'erro' }, msg),
     h('button', { class: 'enviar', onclick: async () => { senha = inp.value.trim(); try { await carregar(); reenviarPendentes(); }
       catch (e) { telaSenha(e.message === 'bloqueado' ? 'Este celular foi bloqueado por senha errada. Peça o desbloqueio.' : 'Senha errada.'); } } }, 'Entrar')));
@@ -131,14 +131,14 @@ function topo(ligado) {
   b.textContent = n; b.hidden = !n; sino.classList.toggle('tem', !!n);
   sino.onclick = () => { const fechar = abrirModal(h('b', {}, '🔔 Chegaram ontem'),
     chegaram().length ? chegaram().map(t => h('div', { class: 'aviso', onclick: () => { fechar(); abrirTicket(t); } },
-      h('span', { class: 'ponto' }), `Pedido ${t.pedido} chegou`, h('div', { class: 'sub' }, `${NOMES[t.plataforma]} · ${t.produto}`)))
+      h('span', { class: 'ponto' }), `Pedido ${t.pedido} chegou`, h('div', { class: 'sub' }, `${NOMES[t.plataforma]} · ${skuDe(t)}`)))
       : h('p', { class: 'sub' }, 'Nenhum pacote novo de ontem.')); };
   lupa.onclick = () => {
     const res = h('div', {}), inp = h('input', { type: 'text', placeholder: 'Número do pedido ou rastreio', oninput: () => {
       const todos = [...dados.tickets, ...dados.nao_identificadas.map(comoTicket)];
       res.replaceChildren(...buscar(todos, inp.value).slice(0, 20).map(t => h('div', { class: 'aviso', onclick: () => {
         fechar(); t.ni ? (empilhar(), telaNi(t.ni)) : abrirTicket(t); } },
-        h('b', {}, t.pedido), h('div', { class: 'sub' }, t.ni ? 'Devolução não identificada' : `${NOMES[t.plataforma]} · ${respondida(t) ? 'respondida' : TAG[t.faixa]}`))));
+        h('b', {}, t.pedido), h('div', { class: 'sub' }, t.ni ? ['Devolução não identificada', skuDe(t)].filter(Boolean).join(' · ') : `${skuDe(t)} · ${NOMES[t.plataforma]} · ${respondida(t) ? 'respondida' : TAG[t.faixa]}`))));
     } });
     const fechar = abrirModal(h('b', {}, '🔍 Buscar'), inp, res);
     setTimeout(() => inp.focus(), 50);
@@ -232,7 +232,7 @@ function telaLista() {
   const linha = t => h('div', { class: 'card' + (t.uid === saindo ? ' sai' : ''), 'data-uid': t.uid,
       onclick: () => t.ni ? (empilhar(), telaNi(t.ni)) : abrirTicket(t) },
     h('div', {}, !t.ni && novidade(t.chegou_em) && !respondida(t) ? h('span', { class: 'ponto', title: 'chegou ontem' }) : null, h('b', {}, t.pedido),
-      h('div', { class: 'sub' }, t.ni ? 'Devolução não identificada' : `${NOMES[t.plataforma]} · ${t.produto}${unidadesDe(t) > 1 ? ` · ${unidadesDe(t)} unidades` : ''}`), t.ni ? null : fatal(t), t.procurar && !respondida(t) ? h('div', { class: 'fatal' }, '🔎 Procurar o pacote de novo') : null),
+      skuDe(t) ? h('div', { class: 'sku' }, skuDe(t)) : null, h('div', { class: 'sub' }, t.ni ? 'Devolução não identificada' : NOMES[t.plataforma]), t.ni ? null : fatal(t), t.procurar && !respondida(t) ? h('div', { class: 'fatal' }, '🔎 Procurar o pacote de novo') : null),
     t.ni ? h('span', { class: 'tag feito' }, t.ni.vinculado ? '🔗 Vinculada' : '🔒 Registrada')
       : respondida(t) ? h('span', { class: 'tag ' + situacao(dados.respostas[t.uid])[1] }, situacao(dados.respostas[t.uid])[0])
       : etiqueta(t));
@@ -317,8 +317,9 @@ async function enviarCaptura(id) {
 
 function reenviarPendentes() { for (const id of [...CAPTURAS.keys()]) enviarCaptura(id).catch(() => {}); }
 
+const skuDe = t => skuDaVenda(t, dados.itens || []);  // "KMF4-C · 1 unidade" em todas as abas
 const cabecalho = t => h('div', { class: 'card' }, fatal(t), h('b', {}, `${t.pedido} · ${NOMES[t.plataforma]}`),
-  h('div', { class: 'sub' }, `${t.produto} ${t.variante || ''}`), unidadesDe(t) > 1 ? h('b', {}, `${unidadesDe(t)} unidades`) : null,
+  h('div', { class: 'sku' }, skuDe(t)), (t.skus || []).length ? h('div', { class: 'sub' }, `${t.produto} ${t.variante || ''}`) : null,
   h('div', { style: 'margin-top:6px' }, etiqueta(t)));
 const listaArquivos = nomes => nomes.length ? h('div', { class: 'thumbs' }, nomes.map(n => h('span', {}, `✓ ${NOMES_CAMPO[campoDoNome(n)] || ''} ${n}`)))
   : h('p', { class: 'sub' }, 'Sem arquivos.');
