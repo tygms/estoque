@@ -1,6 +1,6 @@
 // Tela do Renato (design 03/12). Dados: backend Apps Script (CONTRATO.md). Nada de dado do comprador aqui.
-import { abrirCamera } from './camera.js?v=202612092135';
-import { aba, ABAS, bonito, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612092135';
+import { abrirCamera } from './camera.js?v=202612092158';
+import { aba, ABAS, bonito, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612092158';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbxtEOzAMY1nbEFzHWWwwqafz8I38sEYDo7k69J7G4dbZhy1SGYMvHSwgcl8awXonbYz/exec';  // backend Apps Script
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: servidor falso (scripts de teste)
@@ -83,7 +83,7 @@ async function post(acao, corpo = {}) {
 function telaSenha(msg = '') {
   atual = null; topo(false); status.textContent = '';
   const inp = h('input', { type: 'tel', inputmode: 'numeric', maxlength: '6', placeholder: 'Senha do dia (6 números)' });
-  montar(h('img', { src: 'logo.png?v=202612092135', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
+  montar(h('img', { src: 'logo.png?v=202612092158', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
     h('p', { class: 'sub' }, 'A senha do dia está no PDF das 6h. Admin: a sua senha do estoque.'), inp, msg && h('p', { class: 'erro' }, msg),
     h('button', { class: 'enviar', onclick: async () => { senha = inp.value.trim(); try { await carregar(); reenviarPendentes(); }
       catch (e) { telaSenha(e.message === 'bloqueado' ? 'Este celular foi bloqueado por senha errada. Peça o desbloqueio.' : 'Senha errada.'); } } }, 'Entrar')));
@@ -317,9 +317,9 @@ async function enviarCaptura(id) {
 
 function reenviarPendentes() { for (const id of [...CAPTURAS.keys()]) enviarCaptura(id).catch(() => {}); }
 
-const skuDe = t => skuDaVenda(t, dados.itens || []);  // "KMF4-C · 1 unidade" em todas as abas
+const skuDe = t => skuDaVenda(t.sku_confirmar && respondida(t) ? comSku(t) : t, dados.itens || []);  // "KMF4-C · 1 unidade" em todas as abas
 const cabecalho = t => h('div', { class: 'card' }, fatal(t), h('b', {}, `${t.pedido} · ${NOMES[t.plataforma]}`),
-  h('div', { class: 'sku' }, skuDe(t)), (t.skus || []).length ? h('div', { class: 'sub' }, `${t.produto} ${t.variante || ''}`) : null,
+  h('div', { class: 'sku' }, skuDe(t)), (t.skus || []).length ? h('div', { class: 'sub' }, t.titulo ?? `${t.produto} ${t.variante || ''}`) : null,
   h('div', { style: 'margin-top:6px' }, etiqueta(t)));
 const listaArquivos = nomes => nomes.length ? h('div', { class: 'thumbs' }, nomes.map(n => h('span', {}, `✓ ${NOMES_CAMPO[campoDoNome(n)] || ''} ${n}`)))
   : h('p', { class: 'sub' }, 'Sem arquivos.');
@@ -443,8 +443,36 @@ function telaTravada(t) {
       '🔓 Retificar (abrir o cadeado)'));
 }
 
+// Produto confirmado pelo Renato (venda sem SKU, operador 09/12): no rascunho ou, ao retificar, na resposta já dada.
+function comSku(t) {
+  if (!t.sku_confirmar) return t;
+  t = t.sku_base || t;
+  const r = rascunho(t.uid), o = dados.respostas[t.uid] || {};
+  if (r.confirma === undefined && !o.nao_recebido && (o.item_id || o.item_nome)) r.confirma = { item_id: o.item_id || ITEM_OUTRO, un: (o.unidades || []).length || o.quantidade || 1 };
+  return r.confirma ? aplicarSku(t, r.confirma, dados.itens || []) : t;
+}
+const SEM_SKU = 'Confirme qual é o produto e quantas unidades.';
+function cartaoSku(t, de_novo) {
+  if (!t.sku_confirmar) return null;
+  const r = rascunho(t.uid), s = t.sku_confirmar;
+  const confirmar = c => { r.confirma = c; r.escolher = false; delete r.item_id; r.extras = []; salvarRascunho(t.uid); de_novo(); };
+  if (t.sku_ok) return h('div', { class: 'card' }, h('b', {}, '✅ ' + skuDaVenda(t)), h('p', { class: 'sub' }, 'Produto confirmado por você.'),
+    h('button', { class: 'sec', onclick: () => { r.confirma = null; r.escolher = true; salvarRascunho(t.uid); de_novo(); } }, 'Trocar produto ou quantidade'));
+  if (s.sku && !r.escolher) return h('div', { class: 'card urgentes' }, h('b', {}, '❓ Confirme o produto'), h('p', { class: 'sub' }, 'O sistema não tem certeza. Olhe o produto antes de confirmar.'),
+    h('p', {}, 'Sugestão: ', h('b', {}, skuDaVenda({ skus: [s] }))),
+    h('button', { class: 'enviar', onclick: () => confirmar({ item_id: s.item_id, un: s.un }) }, '✓ Sim, é esse'),
+    h('button', { class: 'sec enviar', onclick: () => { r.escolher = true; salvarRascunho(t.uid); de_novo(); } }, 'Não, escolher outro'));
+  const sel = seletorItem(), qtd = h('input', { type: 'tel', inputmode: 'numeric', placeholder: 'Quantas unidades são?', value: s.un ? String(s.un) : '' }), msg = h('p', { class: 'erro' });
+  return h('div', { class: 'card urgentes' }, h('b', {}, '❓ Qual produto voltou?'), sel, h('p', { class: 'sub' }, 'Quantas unidades são?'), qtd, msg, h('button', { class: 'enviar', onclick: () => {
+    const n = Number(qtd.value.trim());
+    if (!sel.value) { msg.textContent = 'Escolha o produto.'; return; }
+    if (!Number.isInteger(n) || n < 1 || n > 10) { msg.textContent = 'Coloque a quantidade, de 1 a 10.'; return; }
+    confirmar({ item_id: sel.value, un: n }); } }, '✓ Confirmar'));
+}
+
 function telaTicket(t, erro = '') {
   if (respondida(t) && !DESTRAVADOS.has(t.uid)) return telaTravada(t);
+  t = comSku(t);
   if (['ida', 'extravio'].includes(t.grupo)) return telaSimples(t, erro);
   atual = t.uid;
   const r = rascunho(t.uid);
@@ -508,6 +536,7 @@ function telaTicket(t, erro = '') {
     catch (e) { telaTicket(t, 'Não enviou (' + e.message + ').'); } } }, 'Este pacote NÃO chegou');
   const enviar = h('button', { class: 'enviar', onclick: async () => {
     const ok = (r.arquivos || []).filter(a => a.estado === 'ok');
+    if (faltaSku(t)) return telaTicket(t, SEM_SKU);
     const v = podeEnviarTodas(t, resumoArquivos(r.arquivos || []), us.map(u => ({ voltou: u.voltou, faltando: u.faltando, outro: u.outro, estoque: u.estoque, marcacoes: u.marcacoes })));
     if (!v.ok) return telaTicket(t, v.motivo);
     if (us.some((u, i) => u.voltou !== 'nao' && u.marcacoes.nosso !== 'nao' && faltaItem(produtoDe(t, i), u))) return telaTicket(t, modoItem(t) === 'cores' ? 'Escolha a cor que voltou.' : 'Escolha qual produto voltou.');
@@ -532,7 +561,8 @@ function telaTicket(t, erro = '') {
     h('div', { class: 'card' }, h('b', {}, 'Fotos e vídeo'), h('button', { class: 'sec', style: 'margin:6px 0', onclick: () => modalModelos() }, 'Como tirar as fotos'),
       ...CAMPOS.filter(c => c.modo === 'foto' || t.video_obrigatorio).map(campoFoto),
       campoFoto({ id: 'foto_extra', texto: 'Mais fotos (opcional)', modo: 'foto' })),
-    us.map((u, i) => cartoes(u, i)),
+    cartaoSku(t, de_novo),
+    faltaSku(t) ? h('p', { class: 'sub' }, 'Depois de confirmar, aparecem as perguntas desse produto.') : us.map((u, i) => cartoes(u, i)),
     erro ? h('p', { class: 'erro' }, bonito(erro)) : null,
     t.faixa !== 'a_caminho' ? naoChegou : null,
     enviar);
@@ -541,6 +571,7 @@ function telaTicket(t, erro = '') {
 
 // Devolução lacrada e extraviada (junção 05/12): uma pergunta, sem as fotos da conferência.
 function telaSimples(t, erro = '') {
+  t = comSku(t);
   atual = t.uid;
   const r = rascunho(t.uid); r.marcacoes = r.marcacoes || {};
   const salvar = () => salvarRascunho(t.uid), de_novo = () => telaSimples(t);
@@ -551,6 +582,7 @@ function telaSimples(t, erro = '') {
     const v = podeEnviar(t, { pendentes: 0, marcacoes: r.marcacoes, estoque: r.estoque, observacao: r.observacao });
     if (!v.ok) return telaSimples(t, v.motivo);
     const voltou = ida && r.marcacoes.chegou === 'sim';
+    if (voltou && faltaSku(t)) return telaSimples(t, SEM_SKU);
     if (voltou && (t.produtos || []).length < 2 && faltaItem(t, r)) return telaSimples(t, modoItem(t) === 'cores' ? 'Escolha a cor que voltou.' : 'Escolha qual produto voltou.');
     enviar.disabled = true; enviar.textContent = 'Enviando…';
     const payload = { uid: t.uid, plataforma: t.plataforma, pedido: t.pedido, marcacoes: r.marcacoes, faltando: [], outro: '',
@@ -568,6 +600,7 @@ function telaSimples(t, erro = '') {
       t.feito ? h('p', { class: 'sub' }, t.feito) : null, h('b', {}, 'O que fazer'), h('p', {}, t.testar)),
     h('div', { class: 'card' }, h('div', { class: 'campo' }, p.texto, sn(p.id)),
       ida && r.marcacoes.chegou === 'sim' ? [
+        cartaoSku(t, de_novo),
         h('div', { class: 'campo' }, h('b', {}, 'Para onde vai?'), h('div', { class: 'sn' }, ...[['sim', 'Volta ao estoque'], ['nao', 'Troca com fornecedor']].map(([v, txt]) =>
           h('button', { class: r.estoque === v ? 'on' : 'sec', onclick: () => { r.estoque = v; salvar(); de_novo(); } }, txt)))),
         (t.produtos || []).length > 1 ? h('div', { class: 'sub' }, 'Dentro do pacote: ', h('b', {}, t.produtos.map(p => p.rotulo).join(' + '))) : campoItem(t, r, salvar)] : null,

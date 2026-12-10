@@ -123,7 +123,23 @@ const comUn = (sku, un) => `${sku} · ${un} ${un > 1 ? 'unidades' : 'unidade'}`;
 export function skuDaVenda(t, itens = []) {
   if (t.ni) return t.ni.item_id ? comUn((itens.find(i => i.id === t.ni.item_id) || {}).sku || t.ni.item_nome, Math.max(1, Number(t.ni.quantidade) || 1)) : '';
   if ((t.skus || []).length) return t.skus.map(s => comUn(s.sku, s.un)).join(' + ');
+  if ((t.sku_confirmar || {}).sku) return `❓ ${comUn(t.sku_confirmar.sku, t.sku_confirmar.un)} (confirmar)`;
   return '❓ ' + comUn([t.produto, t.variante].filter(Boolean).join(' ') || 'Produto a confirmar', unidadesDe(t));
+}
+// Sem SKU na tabela (operador 09/12): o Renato confirma a sugestão ou escolhe o produto, com a quantidade; só então o ticket vira o
+// do produto confirmado (peças, perguntas, unidades). `c` = { item_id, un }. Sem confirmar, nada é enviado nem entra no estoque.
+export const faltaSku = t => !!t.sku_confirmar && !t.sku_ok;
+export function aplicarSku(t, c, itens = []) {
+  t = t.sku_base || t;  // trocar de produto parte sempre do ticket original
+  if (!t.sku_confirmar || !c || !c.item_id) return t;
+  const un = Math.min(10, Math.max(1, Math.floor(Number(c.un)) || 1)), outro = c.item_id === ITEM_OUTRO;
+  const it = itens.find(i => i.id === c.item_id) || {}, sku = outro ? 'Outro produto' : it.sku || it.nome || c.item_id;
+  const f = outro ? { item_id: '', item_nome: 'Outro produto (não é do estoque)', item_opcoes: [] }
+    : { ...((t.sku_fichas || {})[c.item_id] || {}), item_id: c.item_id, item_nome: it.nome || sku };
+  const n = { ...t, ...f, sku_ok: true, sku_base: t, titulo: [t.produto, t.variante].filter(Boolean).join(' '), produto: sku, variante: '', quantidade: 1,
+    skus: [{ sku, un }], unidades: un };
+  if (un > 1) n.produtos = Array.from({ length: un }, (_, i) => ({ ...f, rotulo: `${sku} · ${'ABCDEFGHIJ'[i]}` }));
+  return n;
 }
 export const unidadesDe = t => Math.min(10, Math.max(1, Number(t.unidades) || 1));
 export function juntar(us) {
