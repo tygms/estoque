@@ -1,6 +1,6 @@
 // Tela do Renato (design 03/12). Dados: backend Apps Script (CONTRATO.md). Nada de dado do comprador aqui.
-import { abrirCamera } from './camera.js?v=202612092158';
-import { aba, ABAS, bonito, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612092158';
+import { abrirCamera } from './camera.js?v=202612092212';
+import { aba, ABAS, bonito, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612092212';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbxtEOzAMY1nbEFzHWWwwqafz8I38sEYDo7k69J7G4dbZhy1SGYMvHSwgcl8awXonbYz/exec';  // backend Apps Script
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: servidor falso (scripts de teste)
@@ -61,7 +61,7 @@ document.addEventListener('touchend', e => {
   setTimeout(() => { if (ultimoPop < t0 && history.state && history.state.p) history.back(); }, 350);
 }, { passive: true });
 async function camera(modo) { empilhar(); const cap = await abrirCamera(modo); if (porVoltar) porVoltar = false; else desempilhar(); return cap; }
-const abrirTicket = t => { empilhar(); telaTicket(t); };
+const abrirTicket = t => { empilhar(); telaTicket(t); window.scrollTo(0, 0); };  // abre do topo (09/12: a confirmação do produto ficava escondida)
 const voltarLista = () => { desempilhar(); telaLista(); };
 function abrirModal(...conteudo) {
   empilhar();
@@ -83,7 +83,7 @@ async function post(acao, corpo = {}) {
 function telaSenha(msg = '') {
   atual = null; topo(false); status.textContent = '';
   const inp = h('input', { type: 'tel', inputmode: 'numeric', maxlength: '6', placeholder: 'Senha do dia (6 números)' });
-  montar(h('img', { src: 'logo.png?v=202612092158', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
+  montar(h('img', { src: 'logo.png?v=202612092212', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
     h('p', { class: 'sub' }, 'A senha do dia está no PDF das 6h. Admin: a sua senha do estoque.'), inp, msg && h('p', { class: 'erro' }, msg),
     h('button', { class: 'enviar', onclick: async () => { senha = inp.value.trim(); try { await carregar(); reenviarPendentes(); }
       catch (e) { telaSenha(e.message === 'bloqueado' ? 'Este celular foi bloqueado por senha errada. Peça o desbloqueio.' : 'Senha errada.'); } } }, 'Entrar')));
@@ -553,7 +553,7 @@ function telaTicket(t, erro = '') {
   montar(
     h('button', { class: 'sec', onclick: () => voltarDoTicket(t) }, '← Voltar'),
     t.video_obrigatorio ? h('div', { class: 'faixa' }, '🎥 FILME ANTES DE ABRIR O PACOTE (etiqueta inteira, até 58 s)') : null,
-    cabecalho(t),
+    cabecalho(t), cartaoSku(t, de_novo),
     h('div', { class: 'card' }, h('b', {}, 'O cliente disse'), h('p', {}, bonito(t.relato) || '—'),
       t.fotos_cliente ? h('p', { class: 'sub' }, 'Foto do cliente: ' + t.fotos_cliente) : null,
       t.feito ? [h('b', {}, 'O que já fizemos'), h('p', {}, t.feito)] : null,
@@ -561,8 +561,7 @@ function telaTicket(t, erro = '') {
     h('div', { class: 'card' }, h('b', {}, 'Fotos e vídeo'), h('button', { class: 'sec', style: 'margin:6px 0', onclick: () => modalModelos() }, 'Como tirar as fotos'),
       ...CAMPOS.filter(c => c.modo === 'foto' || t.video_obrigatorio).map(campoFoto),
       campoFoto({ id: 'foto_extra', texto: 'Mais fotos (opcional)', modo: 'foto' })),
-    cartaoSku(t, de_novo),
-    faltaSku(t) ? h('p', { class: 'sub' }, 'Depois de confirmar, aparecem as perguntas desse produto.') : us.map((u, i) => cartoes(u, i)),
+    faltaSku(t) ? h('p', { class: 'sub' }, 'Confirme o produto lá em cima: aí aparecem as perguntas dele.') : us.map((u, i) => cartoes(u, i)),
     erro ? h('p', { class: 'erro' }, bonito(erro)) : null,
     t.faixa !== 'a_caminho' ? naoChegou : null,
     enviar);
@@ -595,12 +594,11 @@ function telaSimples(t, erro = '') {
       else telaSimples(t, 'Não enviou (' + e.message + '). Tente de novo.'); } } }, respondida(t) ? 'Salvar a correção' : 'Enviar');
   montar(
     h('button', { class: 'sec', onclick: () => voltarDoTicket(t) }, '← Voltar'),
-    cabecalho(t),
+    cabecalho(t), ida ? cartaoSku(t, de_novo) : null,
     h('div', { class: 'card' }, h('b', {}, ida ? 'O que aconteceu' : 'Pacote extraviado'), h('p', {}, bonito(t.relato) || '—'),
       t.feito ? h('p', { class: 'sub' }, t.feito) : null, h('b', {}, 'O que fazer'), h('p', {}, t.testar)),
     h('div', { class: 'card' }, h('div', { class: 'campo' }, p.texto, sn(p.id)),
       ida && r.marcacoes.chegou === 'sim' ? [
-        cartaoSku(t, de_novo),
         h('div', { class: 'campo' }, h('b', {}, 'Para onde vai?'), h('div', { class: 'sn' }, ...[['sim', 'Volta ao estoque'], ['nao', 'Troca com fornecedor']].map(([v, txt]) =>
           h('button', { class: r.estoque === v ? 'on' : 'sec', onclick: () => { r.estoque = v; salvar(); de_novo(); } }, txt)))),
         (t.produtos || []).length > 1 ? h('div', { class: 'sub' }, 'Dentro do pacote: ', h('b', {}, t.produtos.map(p => p.rotulo).join(' + '))) : campoItem(t, r, salvar)] : null,
