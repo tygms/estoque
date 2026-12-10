@@ -1,5 +1,5 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
-import { itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, outrasCores, coresNegativas } from './regras.js?v=202612092335';
+import { itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas } from './regras.js?v=202612100002';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbx7lL3V6Q-HZq0x0SKEjXfhGTDTtnn78f8CTotzV72eD95AcAV9WBo2lKE6rrjoS-PbUw/exec';
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: backend/teste/servidor.mjs (Code.gs no simulador)
@@ -48,7 +48,7 @@ async function post(acao, corpo = {}) {
   const r = await fetch(API, { method: 'POST', body: JSON.stringify({ acao, senha, dispositivo: DISP, ...corpo }) });
   const j = await r.json();
   if (['senha', 'bloqueado', 'senha_vencida'].includes(j.erro)) { sair(); throw new Error(j.erro); }
-  if (j.erro) throw new Error(j.erro);
+  if (j.erro) throw Object.assign(new Error(j.erro), { dados: j });
   return j;
 }
 function sair() { senha = ''; perfil = ''; dados = null; guardar('senha', null); guardar('perfil', null); guardar('desde', null); }
@@ -74,7 +74,7 @@ function telaEntrar(msg = '') {
     } catch (e) { telaEntrar(MSG[e.message] || 'Sem conexão. Tente de novo.'); }
   } }, 'Entrar');
   inp.onkeydown = e => { if (e.key === 'Enter') bt.click(); };
-  montar(h('img', { src: 'logo.png?v=202612092335', alt: 'Logo', class: 'logo' }),
+  montar(h('img', { src: 'logo.png?v=202612100002', alt: 'Logo', class: 'logo' }),
     h('div', { class: 'card' }, h('h2', {}, 'Entrar'), h('p', { class: 'sub' }, 'Estoque e Devoluções: a sua senha abre a sua área.'), inp, msg && h('p', { class: 'erro' }, msg), bt));
 }
 
@@ -555,9 +555,9 @@ function telaCorTrocada(pediu = null) {
   const its = porId(), diaBr = d => `${d.slice(8)}/${d.slice(5, 7)}`;
   const comCor = fisicos().filter(i => outrasCores(fisicos(), i).some(o => outrasCores(fisicos(), o).includes(i)));
   const s = saldoAgora(), trocas = dados.trocas_cor || [];
-  const dias = pediu ? saidasPorDia(dados.saidas || [], trocas, pediu.id) : [];
+  const dias = pediu ? saidasPorDia(saidasReais(dados.saidas || [], dados.ajustes || []), trocas, pediu.id) : [];
   const cartao = d => {
-    const id = novoId('t'); let foi = null; const livre = d.qtd - d.trocadas;
+    const id = novoId('t'); let foi = null, certo = false; const livre = d.qtd - d.trocadas;
     const qtd = h('input', { type: 'tel', inputmode: 'numeric', placeholder: `Quantas (até ${livre})` }), ops = h('div', { class: 'opcoes' });
     const pintar = () => ops.replaceChildren(...outrasCores(fisicos(), pediu).map(c => h('button', { class: c === foi ? 'on' : 'sec', onclick: () => { foi = c; pintar(); } }, `${c.variante} (${s[c.id]})`)));
     pintar();
@@ -565,20 +565,24 @@ function telaCorTrocada(pediu = null) {
       if (!foi) throw new Error('escolha a cor que foi');
       const q = inteiro(qtd.value); if (!q) throw new Error('quantidade'); if (q > livre) throw new Error(`nesse dia só faltam ${livre}`);
       if (!(await confirmar('Enviado outra cor', [['Dia', diaBr(d.dia)], ['Pediram', nomeItem(pediu)], ['Foi', nomeItem(foi)], ['Quantidade', `${q} un`]], true, 'Confirma? O estoque devolve a cor pedida e tira a que foi.'))) throw NAO;
-      await post('troca_cor', { id, dia: d.dia, pediu: pediu.id, foi: foi.id, qtd: q }); await carregar(); telaCorTrocada(pediu); plim();
+      try { await post('troca_cor', { id, dia: d.dia, pediu: pediu.id, foi: foi.id, qtd: q, certo }); }
+      catch (e) { if (e.message !== 'ja_lancada') throw e; certo = true; const j = e.dados || {};
+        throw new Error(`${QUEM[j.quem] || j.quem} já lançou ${j.qtd} ${pediu.variante} → ${(its[j.foi] || {}).variante} desse dia, ${haQuanto(j.em || '')}. Se é outra, salve de novo`); }
+      await carregar(); telaCorTrocada(pediu); plim();
     });
     return h('div', { class: 'card' }, h('b', {}, `${diaBr(d.dia)} · saíram ${d.qtd}`), d.trocadas > 0 && h('span', { class: 'tag' }, `${d.trocadas} já trocada${d.trocadas > 1 ? 's' : ''}`),
       h('details', {}, h('summary', { class: 'sub' }, `${d.pedidos.length} pedido(s)`), h('div', { class: 'sub' }, d.pedidos.join(' · '))),
       livre > 0 && [h('label', {}, 'Que cor foi no lugar?'), ops, qtd, bt, msg]);
   };
   const feitas = [...trocas].sort((a, b) => (a.em < b.em ? 1 : -1)).slice(0, 20);
-  montar(h('h2', {}, '🔄 Enviado outra cor'), h('p', { class: 'sub' }, 'Quando a cor pedida acabou e foi outra no lugar. Marque o dia em que as etiquetas saíram.'),
+  const linhaFeita = t => { const bx = admin() && h('button', { class: 'sec', onclick: async () => { if (bx.dataset.certo !== 'sim') { bx.dataset.certo = 'sim'; bx.textContent = 'Toque de novo'; return; }
+      bx.disabled = true; try { await post('troca_cor_excluir', { id: t.id }); await carregar(); telaCorTrocada(pediu); } catch (e) { bx.disabled = false; bx.textContent = 'Erro: ' + e.message; } } }, 'Excluir');
+    return h('div', { class: 'linha' }, h('span', {}, h('b', {}, `${haQuanto(t.em)} · ${QUEM[t.quem] || t.quem}`), h('div', { class: 'sub' }, `${t.qtd}× ${nomeItem(its[t.pediu])} → ${(its[t.foi] || {}).variante || '?'} (dia ${diaBr(t.dia)})`)), bx); };
+  montar(h('h2', {}, '🔄 Enviado outra cor'), h('div', { class: 'card' }, h('b', {}, '🕐 Últimas trocas'), feitas.length ? feitas.slice(0, 3).map(linhaFeita) : h('p', { class: 'sub' }, 'Nenhuma troca lançada ainda.'),
+      feitas.length > 3 && h('details', {}, h('summary', { class: 'sub' }, `Ver mais ${feitas.length - 3}`), feitas.slice(3).map(linhaFeita))),
+    h('p', { class: 'sub' }, 'Quando a cor pedida acabou e foi outra no lugar. Marque o dia em que as etiquetas saíram.'),
     h('label', {}, 'Cor que o cliente pediu'), h('div', { class: 'opcoes' }, comCor.map(i => h('button', { class: pediu && i.id === pediu.id ? 'on' : 'sec', onclick: () => telaCorTrocada(i) }, `${nomeItem(i)} (${s[i.id]})`))),
     pediu && h('h2', {}, `Dias em que saiu ${nomeItem(pediu)}`), pediu && (dias.length ? dias.map(cartao) : h('p', { class: 'sub' }, 'Nenhuma saída dessa cor.')),
-    feitas.length > 0 && h('h2', {}, 'Trocas lançadas'),
-    feitas.map(t => { const bx = admin() && h('button', { class: 'sec', onclick: async () => { if (bx.dataset.certo !== 'sim') { bx.dataset.certo = 'sim'; bx.textContent = 'Toque de novo'; return; }
-        bx.disabled = true; try { await post('troca_cor_excluir', { id: t.id }); await carregar(); telaCorTrocada(pediu); } catch (e) { bx.disabled = false; bx.textContent = 'Erro: ' + e.message; } } }, 'Excluir');
-      return h('div', { class: 'linha' }, h('span', {}, `${diaBr(t.dia)} · ${t.qtd} un: pediram ${nomeItem(its[t.pediu])}, foi ${nomeItem(its[t.foi])} · ${t.quem}`), bx); }),
     h('button', { class: 'sec enviar', onclick: voltarInicio }, 'Voltar'));
 }
 
@@ -1179,7 +1183,7 @@ async function abrir() {
   catch (e) {
     if (MSG[e.message]) return telaEntrar(MSG[e.message]);
     status.textContent = '';
-    montar(h('img', { src: 'logo.png?v=202612092335', alt: 'Logo', class: 'logo' }),
+    montar(h('img', { src: 'logo.png?v=202612100002', alt: 'Logo', class: 'logo' }),
       h('div', { class: 'card' }, h('p', { class: 'erro' }, 'Sem conexão com o servidor.'), h('button', { class: 'enviar', onclick: abrir }, 'Tentar de novo')));
   }
 }

@@ -196,6 +196,17 @@ export function descontosEquipe(compras) {
 export function outrosSemItem(compras) { return compras.filter(c => !c.item_id && c.equipe !== 'sim'); }
 
 // Cor trocada no envio (operador 09/12): quantas da cor saíram em cada dia, os pedidos e quantas já foram marcadas.
+// Pedido cancelado antes de sair não conta como enviado.
+export const saidasReais = (saidas, ajustes) => { const c = new Set(ajustes.filter(a => String(a.id).startsWith('canc-')).map(a => a.id.slice(5))); return saidas.filter(s => !c.has(String(s.id).slice(4))); };
+export const QUEM = { admin: 'Administrador', victor: 'Victor', renato: 'Renato' };
+// "há 18 min" (hora do servidor é a de São Paulo, sem fuso).
+export function haQuanto(em, agora = Date.now()) {
+  const min = Math.floor((agora - Date.parse(/Z|[+-]\d\d:\d\d$/.test(em) ? em : em + '-03:00')) / 6e4);
+  if (!(min >= 1)) return 'agora mesmo';
+  if (min < 60) return `há ${min} min`;
+  if (min < 1440) return `há ${Math.floor(min / 60)} h`;
+  const d = Math.floor(min / 1440); return `há ${d} dia${d > 1 ? 's' : ''}`;
+}
 export function saidasPorDia(saidas, trocas, itemId) {
   const por = {};
   for (const s of saidas) if (s.item_id === itemId) { const dia = s.em.slice(0, 10);
