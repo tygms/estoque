@@ -1,5 +1,5 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
-import { itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas } from './regras.js?v=202612100019';
+import { pesquisaNovas, itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas } from './regras.js?v=202612100040';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbx7lL3V6Q-HZq0x0SKEjXfhGTDTtnn78f8CTotzV72eD95AcAV9WBo2lKE6rrjoS-PbUw/exec';
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: backend/teste/servidor.mjs (Code.gs no simulador)
@@ -74,7 +74,7 @@ function telaEntrar(msg = '') {
     } catch (e) { telaEntrar(MSG[e.message] || 'Sem conexão. Tente de novo.'); }
   } }, 'Entrar');
   inp.onkeydown = e => { if (e.key === 'Enter') bt.click(); };
-  montar(h('img', { src: 'logo.png?v=202612100019', alt: 'Logo', class: 'logo' }),
+  montar(h('img', { src: 'logo.png?v=202612100040', alt: 'Logo', class: 'logo' }),
     h('div', { class: 'card' }, h('h2', {}, 'Entrar'), h('p', { class: 'sub' }, 'Estoque e Devoluções: a sua senha abre a sua área.'), inp, msg && h('p', { class: 'erro' }, msg), bt));
 }
 
@@ -122,7 +122,7 @@ function pendencias() {
   const trocas = (dados.trocas || []).filter(t => t.status !== 'resolvido');
   const semItem = movSemItem(dados.movimentos || []);
   const cores = negativas();  // cor negativa = saiu outra no lugar? (operador 09/12; Victor também resolve)
-  return admin() ? [...dados.compras.filter(c => !c.item_id), ...comprasAPagar(dados.compras), ...custosAPagar(), ...trocas, ...semItem, ...cores, ...pacotesAbertos()] : [...trocas, ...cores];
+  return admin() ? [...dados.compras.filter(c => !c.item_id), ...comprasAPagar(dados.compras), ...custosAPagar(), ...trocas, ...semItem, ...cores, ...pacotesAbertos(), ...pesquisaNovas(dados.pesquisa)] : [...trocas, ...cores];
 }
 
 function telaInicio() {
@@ -130,15 +130,13 @@ function telaInicio() {
   const pend = pendencias().length;
   const bPend = b(`⚠️ Pendências${pend ? ` (${pend})` : ''}`, ir(telaPendencias));
   montar(cifrao(),
-    // Victor (operador 09/12): ordem do dia a dia dele, Pendências por último. O admin mantém a dele.
+    // Victor (operador 09/12): ordem do dia a dia dele, Pendências por último. Admin: ordem do operador de 10/12.
     h('div', { class: 'grande' }, admin() ? [
-      b('🔎 Pesquisa de produto', ir(telaPesquisa)),
-      b('🛒 Compras', ir(telaComprei)), b('💸 Paguei um custo', ir(telaCusto)),
-      b('📋 Contar estoque', ir(telaContar)), b('📦 Estoque', ir(telaEstoque)), b('🔄 Enviado outra cor', ir(telaCorTrocada)),
-      b('🧾 Compras lançadas', ir(telaCompras)), b('➕➖ Ajuste de estoque', ir(telaAjuste)),
-      b('🧠 Central de pendências', () => { location.href = 'central/'; }),
-      b('↩️ Devoluções', irDevolucoes),
-      b('⚙️ Base', ir(telaBase)), b('📊 Financeiro', ir(telaFinanceiro)), bPend,
+      b('🧠 Central pós-venda', () => { location.href = 'central/'; }), bPend,
+      b('🔎 Pesquisa de produto', ir(telaPesquisa)), b('🛒 Compras', ir(telaComprei)), b('💸 Paguei um custo', ir(telaCusto)),
+      b('📦 Estoque', ir(telaEstoque)), b('🔄 Enviado outra cor', ir(telaCorTrocada)), b('↩️ Devoluções', irDevolucoes),
+      b('📋 Contar estoque', ir(telaContar)), b('🧾 Compras lançadas', ir(telaCompras)), b('➕➖ Ajuste de estoque', ir(telaAjuste)),
+      b('⚙️ Base', ir(telaBase)), b('📊 Financeiro', ir(telaFinanceiro)),
     ] : [
       b('🔎 Pesquisa de produto', ir(telaPesquisa)), b('🛒 Compras', ir(telaComprei)), b('💸 Paguei um custo', ir(telaCusto)),
       b('🔄 Enviado outra cor', ir(telaCorTrocada)), b('📦 Estoque', ir(telaEstoque)), b('🧾 Histórico de compras', ir(telaCompras)),
@@ -497,10 +495,13 @@ function telaCusto(mes = mesAgora()) {
     await post('custo', { id, categoria: cat, valor: v, motivo: motivo.value.trim(), file_id: fileId || '', prazo: comp.prazo(), parcelas: n || '' });
     await carregar(); voltarInicio(); plim();
   });
-  montar(h('h2', {}, '💸 Paguei um custo'), h('label', {}, 'Categoria'), cats, h('label', {}, 'Valor (R$)'), valor,
+  montar(h('h2', {}, '💸 Paguei um custo'), ultimosCustos(), h('label', {}, 'Categoria'), cats, h('label', {}, 'Valor (R$)'), valor,
     h('label', {}, 'Motivo'), motivo, comp.el, bt, msg, custosLancados(mes), h('button', { class: 'sec enviar', onclick: voltarInicio }, 'Voltar'));
 }
 
+// O Victor vê os últimos custos de qualquer pessoa (operador 10/12), para não lançar em cima; o admin já vê a lista inteira embaixo.
+const ultimosCustos = () => { const us = dados.ultimos_custos || []; return admin() ? null : h('div', { class: 'card' }, h('b', {}, '🕐 Últimos custos lançados'),
+  us.length ? us.map(u => linhaBreve('', u.em, u.quem, [u.categoria, u.motivo].filter(Boolean).join(' · '), h('b', {}, reais(u.valor)))) : h('p', { class: 'sub' }, 'Nenhum ainda.')); };
 // Custos lançados (operador 09/12): histórico do mês embaixo de "Paguei um custo". Custo não entra na bonificação.
 function custosLancados(mes) {
   const meses = [...new Set([mesAgora(), ...(dados.custos || []).map(c => c.em.slice(0, 7))])].sort().reverse();
@@ -668,6 +669,16 @@ function foraDoEstoque(m) {
   bt.className = 'sec enviar';
   return [bt, msg];
 }
+// Resposta do Victor na pesquisa de produto (operador 10/12): o próximo passo é do admin; "Já resolvi" tira daqui.
+const PASSO_PESQ = { resp: 'Analisar a concorrência e decidir se cria o anúncio', naoachou: 'Sem contato: procurar outro fornecedor ou deixar para depois', semcorr: 'Não é o mesmo produto: pesquisar de novo ou descartar',
+  indireta: 'Refazer a pesquisa com o produto que o Victor indicou', aguardando: 'Só acompanhar: o fornecedor ainda vai responder' };
+function cartaoPesquisa(c) {
+  const est = estadoPesquisa(c), passo = est === 'resp' && c.resposta.contato === 'nao' ? 'naoachou' : est;
+  const [bt, msg] = botaoSalvar('✅ Já resolvi', async () => { await post('pesquisa_visto', { card_id: c.id, resp_id: c.resposta.id }); await carregar(); telaPendencias(); });
+  return h('div', { class: 'card' }, h('b', {}, c.titulo), h('div', { class: 'pesq-resp' }, ...respostaPesquisa(c)),
+    h('div', { class: 'sub' }, `Próximo passo: ${PASSO_PESQ[passo]}`),
+    h('button', { class: 'sec enviar', onclick: ir(() => telaPesquisa(est)) }, 'Abrir na pesquisa'), bt, msg);
+}
 function telaPendencias() {
   const its = porId();
   const sel = () => h('select', {}, h('option', { value: '' }, 'Escolha o item…'), fisicos().map(i => h('option', { value: i.id }, nomeItem(i))));
@@ -678,7 +689,10 @@ function telaPendencias() {
     if (!comp.arquivo()) throw new Error('cole ou escolha o comprovante do pagamento');
     const f = (await post('arquivo', await lerComprovante(comp.arquivo()))).file_id; await post('pagar', { grupo: corpo.grupo, custo_id: corpo.custo_id, file_id: f }); await carregar(); telaPendencias(); });
     return h('div', { class: 'card' }, h('span', { class: 'tag' }, corpo.parcial ? 'PARCIAL · falta pagar' : 'A PRAZO · a pagar'), rot, comp.el, bt, msg); };
+  const novasPesq = admin() ? pesquisaNovas(dados.pesquisa) : [];
   montar(h('h2', {}, '⚠️ Pendências'),
+    admin() && h('h2', {}, `🔎 Pesquisa de produto: o Victor atualizou (${novasPesq.length})`),
+    admin() && (novasPesq.length ? novasPesq.map(cartaoPesquisa) : h('p', { class: 'sub' }, 'Nenhuma.')),
     h('h2', {}, `Trocas com fornecedor (${trocas.length})`),
     trocas.length ? trocas.map(t => h('div', { class: 'card' }, h('b', {}, `${t.codigo ? t.codigo + ' · ' : ''}${t.fornecedor || 'Fornecedor'}`), h('div', { class: 'sub' }, `Enviado pelo Renato em ${quando(t.em)}`),
       h('div', {}, t.linhas.map(l => `${l.qtd}× ${nomeItem(its[l.item_id])}`).join(' · ')), h('button', { class: 'enviar', onclick: () => resolverTroca(t) }, 'Resolver')))
@@ -745,12 +759,13 @@ function blocosDeCompra(ls) {
 // Produtos conferidos pela pesquisa de mercado com margem de 20%+ (já com imposto e taxas), do que mais vende para o que
 // menos vende. O Victor vê foto, link, preço de compra sugerido, volume (caixas/mês), fornecedor e telefone, e responde
 // se conseguiu contato e o preço atual. Margem, preço de venda, taxas e lucro: só admin (o servidor nem manda ao Victor).
+const estadoPesquisa = c => !c.resposta || c.resposta.status === 'reaberto' ? 'abertos' : c.resposta.status === 'sem_correspondencia' ? 'semcorr'
+  : c.resposta.status === 'indireta' ? 'indireta' : c.resposta.contato === 'aguardando' ? 'aguardando' : 'resp';
 function telaPesquisa(filtro = 'abertos') {
   const cards = (dados.pesquisa || []).slice().sort((a, b) => (Number(b.un_mes) || 0) - (Number(a.un_mes) || 0));
   // abas (operador 07/12): para contatar · respondidos · sem correspondência (o produto do fornecedor não bate com o anúncio)
   // Aguardando retorno (operador 09/12): o fornecedor ainda não respondeu tudo → aba própria no filtro.
-  const estado = c => !c.resposta || c.resposta.status === 'reaberto' ? 'abertos' : c.resposta.status === 'sem_correspondencia' ? 'semcorr'
-    : c.resposta.status === 'indireta' ? 'indireta' : c.resposta.contato === 'aguardando' ? 'aguardando' : 'resp';
+  const estado = estadoPesquisa;
   const abertos = cards.filter(c => estado(c) === 'abertos'), resp = cards.filter(c => estado(c) === 'resp'),
     semcorr = cards.filter(c => estado(c) === 'semcorr'), aguardando = cards.filter(c => estado(c) === 'aguardando'),
     indireta = cards.filter(c => estado(c) === 'indireta');
@@ -1191,7 +1206,7 @@ async function abrir() {
   catch (e) {
     if (MSG[e.message]) return telaEntrar(MSG[e.message]);
     status.textContent = '';
-    montar(h('img', { src: 'logo.png?v=202612100019', alt: 'Logo', class: 'logo' }),
+    montar(h('img', { src: 'logo.png?v=202612100040', alt: 'Logo', class: 'logo' }),
       h('div', { class: 'card' }, h('p', { class: 'erro' }, 'Sem conexão com o servidor.'), h('button', { class: 'enviar', onclick: abrir }, 'Tentar de novo')));
   }
 }

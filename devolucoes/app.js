@@ -1,7 +1,7 @@
 // Tela do Renato (design 03/12). Dados: backend Apps Script (CONTRATO.md). Nada de dado do comprador aqui.
-import { abrirCamera } from './camera.js?v=202612100019';
-import { aba, ABAS, bonito, acharPacote, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612100019';
-import { haQuanto, QUEM, saidasPorDia, saidasReais, saldos } from '../regras.js?v=202612100019';
+import { abrirCamera } from './camera.js?v=202612100040';
+import { aba, ABAS, bonito, acharPacote, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612100040';
+import { haQuanto, QUEM, saidasPorDia, saidasReais, saldos } from '../regras.js?v=202612100040';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbxtEOzAMY1nbEFzHWWwwqafz8I38sEYDo7k69J7G4dbZhy1SGYMvHSwgcl8awXonbYz/exec';  // backend Apps Script
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: servidor falso (scripts de teste)
@@ -84,7 +84,7 @@ async function post(acao, corpo = {}) {
 function telaSenha(msg = '') {
   atual = null; topo(false); status.textContent = '';
   const inp = h('input', { type: 'tel', inputmode: 'numeric', maxlength: '6', placeholder: 'Senha do dia (6 números)' });
-  montar(h('img', { src: 'logo.png?v=202612100019', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
+  montar(h('img', { src: 'logo.png?v=202612100040', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
     h('p', { class: 'sub' }, 'A senha do dia está no PDF das 6h. Admin: a sua senha do estoque.'), inp, msg && h('p', { class: 'erro' }, msg),
     h('button', { class: 'enviar', onclick: async () => { senha = inp.value.trim(); try { await carregar(); reenviarPendentes(); }
       catch (e) { telaSenha(e.message === 'bloqueado' ? 'Este celular foi bloqueado por senha errada. Peça o desbloqueio.' : 'Senha errada.'); } } }, 'Entrar')));
@@ -220,7 +220,7 @@ function abrirEstoque() {
     h('p', { class: 'sub' }, 'Isto passa para a Central de Estoque todo dia às 22h.'));
 }
 
-const FILA = [['urgente', '⚠ Urgente'], ['procurar', '🔎 Procurar o pacote de novo'], ['prazo', 'Conferir no prazo'], ['vencida', 'Vencidas']];
+const FILA = [['urgente', '⚠ Urgente'], ['prazo', 'Conferir no prazo'], ['procurar', '🔎 Procurar o pacote de novo'], ['caminho', 'A caminho — chegou? toque e confira'], ['vencida', 'Vencidas']];
 function telaLista() {
   atual = null;
   const pend = dados.tickets.filter(t => (!respondida(t) && t.faixa !== 'respondida') || t.uid === saindo);
@@ -256,8 +256,7 @@ function telaLista() {
       : abaAtual !== 'conferir'
       ? [h('p', { class: 'sub' }, AJUDA[abaAtual]), h('div', { class: 'lista' }, daAba(abaAtual).length ? daAba(abaAtual).map(linha) : h('p', { class: 'sub' }, 'Nada aqui.'))]
       : [h('div', { class: 'filtros' }, f('todos', 'Todos'), f('amanha', 'Hoje e amanhã'), f('semana', 'Esta semana')),
-         h('div', { class: 'lista' }, visiveis.length ? FILA.map(([g, titulo]) => { const ts = visiveis.filter(t => grupoDaFila(t) === g); return ts.length ? [titulo && visiveis.some(t => grupoDaFila(t) !== g) ? h('h2', {}, `${titulo} (${ts.length})`) : null, ...ts.map(linha)] : null; }) : h('p', { class: 'sub' }, 'Nada aqui.')),
-         caminho.length ? [h('h2', {}, `A caminho (${caminho.length}) — chegou? toque e confira`), h('div', { class: 'lista' }, caminho.map(linha))] : null]);
+         h('div', { class: 'lista' }, visiveis.length || caminho.length ? FILA.map(([g, titulo]) => { const ts = g === 'caminho' ? caminho : visiveis.filter(t => grupoDaFila(t) === g); return ts.length ? [g === 'caminho' || caminho.length || visiveis.some(t => grupoDaFila(t) !== g) ? h('h2', {}, `${titulo} (${ts.length})`) : null, ...ts.map(linha)] : null; }) : h('p', { class: 'sub' }, 'Nada aqui.'))]);
   if (saindo) { saindo = null; setTimeout(() => { if (!atual) telaLista(); }, 700); }  // corre para Respondidas
   topo(true);
 }

@@ -198,6 +198,9 @@ export function outrosSemItem(compras) { return compras.filter(c => !c.item_id &
 // Cor trocada no envio (operador 09/12): quantas da cor saíram em cada dia, os pedidos e quantas já foram marcadas.
 // Pedido cancelado antes de sair não conta como enviado.
 export const saidasReais = (saidas, ajustes) => { const c = new Set(ajustes.filter(a => String(a.id).startsWith('canc-')).map(a => a.id.slice(5))); return saidas.filter(s => !c.has(String(s.id).slice(4))); };
+// Respostas do Victor na pesquisa de produto que o administrador ainda não tratou (operador 10/12), da mais nova para a mais velha.
+export const pesquisaNovas = cards => (cards || []).filter(c => c.resposta && c.resposta.quem === 'victor' && c.resposta.status !== 'reaberto' && c.visto !== c.resposta.id)
+  .sort((a, b) => (a.resposta.em < b.resposta.em ? 1 : -1));
 export const QUEM = { admin: 'Administrador', victor: 'Victor', renato: 'Renato', sistema: 'Sistema' };
 // "há 18 min" (hora do servidor é a de São Paulo, sem fuso).
 export function haQuanto(em, agora = Date.now()) {

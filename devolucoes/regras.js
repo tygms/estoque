@@ -289,7 +289,7 @@ export function unificar(d) {
   return { ...d, respostas, respondidos: Object.keys(respostas), nao_identificadas: soltas };
 }
 export const tagUnificado = o => o && o.unificado ? `🔗 Unificado da devolução não identificada ${o.unificado.rastreio || 'sem código'}` : '';
-// Ordem da tela principal (operador 09/12): urgente de verdade, depois "procurar de novo", o resto por prazo e, no fim, as vencidas.
+// Ordem da tela principal (operador 10/12): urgente, no prazo, procurar de novo, a caminho e, no fim, as vencidas.
 export function grupoDaFila(t) {
   if (t.procurar) return 'procurar';
   if (['urgente', 'nao_localizada'].includes(t.faixa)) return 'urgente';
