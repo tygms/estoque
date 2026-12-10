@@ -1,5 +1,5 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
-import { pesquisaNovas, itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas } from './regras.js?v=202612100040';
+import { pesquisaNovas, itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas } from './regras.js?v=202612100130';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbx7lL3V6Q-HZq0x0SKEjXfhGTDTtnn78f8CTotzV72eD95AcAV9WBo2lKE6rrjoS-PbUw/exec';
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: backend/teste/servidor.mjs (Code.gs no simulador)
@@ -74,13 +74,13 @@ function telaEntrar(msg = '') {
     } catch (e) { telaEntrar(MSG[e.message] || 'Sem conexão. Tente de novo.'); }
   } }, 'Entrar');
   inp.onkeydown = e => { if (e.key === 'Enter') bt.click(); };
-  montar(h('img', { src: 'logo.png?v=202612100040', alt: 'Logo', class: 'logo' }),
+  montar(h('img', { src: 'logo.png?v=202612100130', alt: 'Logo', class: 'logo' }),
     h('div', { class: 'card' }, h('h2', {}, 'Entrar'), h('p', { class: 'sub' }, 'Estoque e Devoluções: a sua senha abre a sua área.'), inp, msg && h('p', { class: 'erro' }, msg), bt));
 }
 
 async function carregar() {
   status.textContent = 'carregando…';
-  dados = await post('listar');
+  dados = await post('listar', { v: 2 });
   perfil = dados.perfil;
   status.textContent = '';
   document.getElementById('sair').hidden = false;
@@ -103,7 +103,8 @@ function cifrao(valor = bonifMes(dados.compras, mesAgora()).total) {
       h('div', { class: 'sub', id: 'cifrao-m' }, `${reais(valor / 2)} para cada (${nomes})`)));
 }
 
-const saldoAgora = () => saldos(fisicos(), dados.contagens, dados.compras, dados.ajustes, dados.saidas || [], dados.movimentos || []);
+const todasSaidas = () => [...(dados.saidas || []), ...(dados.saidas_antes || [])];  // saidas_antes: soma por item do que a tela não mostra
+const saldoAgora = () => saldos(fisicos(), dados.contagens, dados.compras, dados.ajustes, todasSaidas(), dados.movimentos || []);
 const negativas = () => coresNegativas(fisicos(), saldoAgora());
 // Pacote devolvido sem pedido ou não achado há 15 dias (operador 09/12). Resolvido aqui some na hora; o Mac confirma em até 15 min.
 const pacotesFeitos = new Set();
@@ -591,7 +592,7 @@ function telaCorTrocada(pediu = null) {
 
 // ---------- Estoque ----------
 function telaEstoque() {
-  const s = saldos(fisicos(), dados.contagens, dados.compras, dados.ajustes, dados.saidas || [], dados.movimentos || []);
+  const s = saldos(fisicos(), dados.contagens, dados.compras, dados.ajustes, todasSaidas(), dados.movimentos || []);
   const ult = dados.contagens.reduce((a, c) => (c.em > a ? c.em : a), '');
   const contado = new Set(dados.contagens.map(c => c.item_id));
   const bl = baldes(dados.movimentos || []);
@@ -1124,7 +1125,7 @@ function fecharMes() {
   let mes = meses.includes(mesAnterior(mesAgora())) ? mesAnterior(mesAgora()) : meses[0];
   const caixa = h('div');
   const desenhar = () => {
-    const s = saldos(fisicos(), dados.contagens, dados.compras, dados.ajustes, dados.saidas || [], dados.movimentos || []);
+    const s = saldos(fisicos(), dados.contagens, dados.compras, dados.ajustes, todasSaidas(), dados.movimentos || []);
     const f = fechamento(dados.compras, mes, s), its = porId(), comp = Object.fromEntries(dados.compras.map(c => [c.id, c]));
     const [bt, msg] = botaoSalvar(`Fechar ${nomeMes(mes)}`, async () => {
       await post('fechar_mes', { mes, passa: f.passa }); fechar(); await carregar(); telaBase(); });
@@ -1206,7 +1207,7 @@ async function abrir() {
   catch (e) {
     if (MSG[e.message]) return telaEntrar(MSG[e.message]);
     status.textContent = '';
-    montar(h('img', { src: 'logo.png?v=202612100040', alt: 'Logo', class: 'logo' }),
+    montar(h('img', { src: 'logo.png?v=202612100130', alt: 'Logo', class: 'logo' }),
       h('div', { class: 'card' }, h('p', { class: 'erro' }, 'Sem conexão com o servidor.'), h('button', { class: 'enviar', onclick: abrir }, 'Tentar de novo')));
   }
 }

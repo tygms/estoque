@@ -656,7 +656,7 @@
   const API = location.hostname === "localhost" ? "/api-teste" : "https://script.google.com/macros/s/AKfycbx7lL3V6Q-HZq0x0SKEjXfhGTDTtnn78f8CTotzV72eD95AcAV9WBo2lKE6rrjoS-PbUw/exec";
   const lido = k => { try { return localStorage.getItem(k) || ""; } catch (e) { return ""; } };
   const SENHA = lido("senha"), PERFIL = lido("perfil"), DISP = lido("disp");
-  let extras = {}, desde = null, controles = [];
+  let relogio, parado = false, extras = {}, desde = null, controles = [];
   const casos = new Map(), decisoesDe = new Map();
   async function post(acao, corpo) {
     const r = await fetch(API, { method: "POST", body: JSON.stringify({ acao, senha: SENHA, dispositivo: DISP, ...(corpo || {}) }) });
@@ -678,19 +678,22 @@
     });
   }
   async function carregar() {
-    if (desde && document.hidden) return;
+    if (parado || (desde && document.hidden)) return;
     try {
-      const r = await post("pv_listar", desde ? { desde } : {});
+      const r = await post("pv_listar", desde ? { desde, v: 2 } : { v: 2 });
       for (const c of r.casos) casos.set(c.id, c);
       if (r.ids) { const vivos = new Set(r.ids); for (const id of [...casos.keys()]) if (!vivos.has(id)) casos.delete(id); }
       for (const l of r.decisoes || []) { const a = decisoesDe.get(l.caso_id) || []; if (!a.some(x => x.em === l.em && JSON.stringify(x.dados) === JSON.stringify(l.dados))) a.push(l); decisoesDe.set(l.caso_id, a); }
       // 5 min para trás (revisão 1b): um lote gravado durante a consulta não se perde; repetir caso não faz mal
       const t = new Date(r.agora); t.setMinutes(t.getMinutes() - 5);
       const p2 = n => String(n).padStart(2, "0");
-      extras = r.extras || extras; controles = r.controles || controles; carregado = true; aviso("");
+      extras = { ...extras, ...(r.extras || {}) }; controles = r.controles || controles; carregado = true; aviso("");
       desde = isNaN(t) ? r.agora : `${t.getFullYear()}-${p2(t.getMonth() + 1)}-${p2(t.getDate())}T${p2(t.getHours())}:${p2(t.getMinutes())}:${p2(t.getSeconds())}.000`;
       montarDocs(); pedirRender(true);
-    } catch (e) { aviso("Não consegui atualizar: " + e.message); }
+    } catch (e) {
+      if (["senha", "senha_vencida", "bloqueado"].includes(e.message)) { clearInterval(relogio); parado = true; return aviso("Sua senha mudou. Entre de novo na página do estoque."); }  // repetir bloquearia o aparelho
+      aviso("Não consegui atualizar: " + e.message);
+    }
   }
   db = { doc: caminho => ({ update: async dados => {
     const id = caminho.replace(/^casos\//, ""), c = casos.get(id) || [...casos.values()].find(x => x.resumo && x.resumo.id === id);
@@ -711,7 +714,7 @@
   if (PERFIL !== "admin" || !SENHA) {
     $("#view").replaceChildren(el("div", { class: "empty" }, el("h2", {}, "Entre como administrador na página do estoque."), el("a", { href: "../" }, "Ir para o estoque")));
   } else {
-    render(); carregar(); setInterval(carregar, 60e3);
+    render(); carregar(); relogio = setInterval(carregar, 60e3);
     document.addEventListener("visibilitychange", () => { if (!document.hidden) carregar(); });
   }
 })();

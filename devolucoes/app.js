@@ -1,7 +1,7 @@
 // Tela do Renato (design 03/12). Dados: backend Apps Script (CONTRATO.md). Nada de dado do comprador aqui.
-import { abrirCamera } from './camera.js?v=202612100040';
-import { aba, ABAS, bonito, acharPacote, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612100040';
-import { haQuanto, QUEM, saidasPorDia, saidasReais, saldos } from '../regras.js?v=202612100040';
+import { abrirCamera } from './camera.js?v=202612100130';
+import { aba, ABAS, expandir, bonito, acharPacote, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612100130';
+import { haQuanto, QUEM, saidasPorDia, saidasReais, saldos } from '../regras.js?v=202612100130';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbxtEOzAMY1nbEFzHWWwwqafz8I38sEYDo7k69J7G4dbZhy1SGYMvHSwgcl8awXonbYz/exec';  // backend Apps Script
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: servidor falso (scripts de teste)
@@ -84,7 +84,7 @@ async function post(acao, corpo = {}) {
 function telaSenha(msg = '') {
   atual = null; topo(false); status.textContent = '';
   const inp = h('input', { type: 'tel', inputmode: 'numeric', maxlength: '6', placeholder: 'Senha do dia (6 números)' });
-  montar(h('img', { src: 'logo.png?v=202612100040', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
+  montar(h('img', { src: 'logo.png?v=202612100130', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
     h('p', { class: 'sub' }, 'A senha do dia está no PDF das 6h. Admin: a sua senha do estoque.'), inp, msg && h('p', { class: 'erro' }, msg),
     h('button', { class: 'enviar', onclick: async () => { senha = inp.value.trim(); try { await carregar(); reenviarPendentes(); }
       catch (e) { telaSenha(e.message === 'bloqueado' ? 'Este celular foi bloqueado por senha errada. Peça o desbloqueio.' : 'Senha errada.'); } } }, 'Entrar')));
@@ -92,7 +92,7 @@ function telaSenha(msg = '') {
 
 async function carregar() {
   status.textContent = 'Carregando…';
-  const j = await post('listar');
+  const j = expandir(await post('listar', { v: 2 }));
   dados = unificar({ respostas: {}, nao_identificadas: [], ...j, nao_identificadas: (j.nao_identificadas || []).filter(n => !(/^TESTE/i.test(n.rastreio || '') && Date.now() - new Date(n.em) > 864e5)) });  // teste some em 1 dia
   status.textContent = ''; topo(true); telaLista();
 }
@@ -331,11 +331,13 @@ const listaArquivos = nomes => nomes.length ? h('div', { class: 'thumbs' }, nome
 const tagUni = t => { const x = tagUnificado(dados.respostas[t.uid]); return x ? h('div', { class: 'unificado' }, x) : null; };
 const ehAdmin = () => dados.perfil === 'admin';
 const MIDIA = new Map();  // file_id → { url, tipo } já baixado neste acesso
+// Só foto e vídeo abrem na página (revisão 10/12): outro tipo de arquivo poderia rodar código com a senha do admin.
+const tipoSeguro = t => /^(image\/(jpeg|png|webp|heic|heif)|video\/[a-z0-9.+-]+)$/i.test(t) ? t : 'application/octet-stream';
 async function baixarMidia(id) {
   if (!MIDIA.has(id)) {
     const j = await post('ver_arquivo', { file_id: id });
     const bytes = Uint8Array.from(atob(j.base64), c => c.charCodeAt(0));
-    MIDIA.set(id, { url: URL.createObjectURL(new Blob([bytes], { type: j.tipo })), tipo: j.tipo });
+    MIDIA.set(id, { url: URL.createObjectURL(new Blob([bytes], { type: tipoSeguro(j.tipo) })), tipo: j.tipo });
   }
   return MIDIA.get(id);
 }
@@ -660,13 +662,13 @@ async function telaCor(pediuId = '', aviso = '') {
   atual = 'cor';
   const voltar = h('button', { class: 'sec', onclick: () => voltarLista() }, '← Voltar');
   if (!pediuId && !aviso) montar(voltar, h('div', { class: 'card' }, h('b', {}, '🔄 Enviado outra cor'), h('p', { class: 'sub' }, 'Carregando…')));
-  let d; try { d = await postEstoque('cor_listar'); } catch (e) { if (atual !== 'cor') return;
+  let d; try { d = await postEstoque('cor_listar', { v: 2 }); } catch (e) { if (atual !== 'cor') return;
     return montar(voltar, h('div', { class: 'card' }, h('p', { class: 'erro' }, 'Não abriu (' + e.message + ').'), h('button', { onclick: () => telaCor() }, 'Tentar de novo'))); }
   if (atual === 'cor') pintarCor(d, pediuId, aviso);
 }
 function pintarCor(d, pediuId, aviso = '') {
   const por = Object.fromEntries(d.itens.map(i => [i.id, i])), nome = i => i ? `${i.produto} · ${i.variante}` : '?', pediu = por[pediuId];
-  const s = saldos(d.itens, d.contagens, d.compras, d.ajustes, d.saidas, d.movimentos), diaBr = x => x === d.hoje ? 'Hoje' : `${x.slice(8)}/${x.slice(5, 7)}`;
+  const s = saldos(d.itens, d.contagens, d.compras, d.ajustes, [...d.saidas, ...(d.saidas_antes || [])], d.movimentos), diaBr = x => x === d.hoje ? 'Hoje' : `${x.slice(8)}/${x.slice(5, 7)}`;
   const dias = pediu ? saidasPorDia(saidasReais(d.saidas, d.ajustes), d.trocas_cor, pediu.id).slice(0, 15) : [];
   const cartao = x => {
     const id = 'cor-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8), livre = x.qtd - x.trocadas;
@@ -808,10 +810,9 @@ function telaNi(n) {
 
 function modalModelos() {
   const fechar = abrirModal(h('b', {}, 'Como tirar as fotos'),
-    ...[['1-etiqueta', 'Pacote fechado, etiqueta inteira e legível'], ['2-abertura', 'Vídeo: abrir o pacote sem cortar, etiqueta aparecendo'],
-        ['3-mesa', 'Tudo o que veio, espalhado na mesa'], ['4-close', 'De perto: o problema ou o teste funcionando']].map(([n, txt]) =>
-      h('div', {}, h('p', { class: 'sub' }, txt), h('img', { src: `modelos/${n}.jpg`, alt: txt, style: 'width:100%;border-radius:8px;margin:6px 0',
-        onerror: e => e.target.remove() }))),
+    ...['Pacote fechado, etiqueta inteira e legível', 'Vídeo: abrir o pacote sem cortar, etiqueta aparecendo',
+        'Tudo o que veio, espalhado na mesa', 'De perto: o problema ou o teste funcionando'].map(txt =>
+      h('p', {}, txt)),
     h('p', { class: 'sub' }, 'Vídeo de até 58 segundos. A câmera desta página já grava em HD.'),
     h('button', { class: 'enviar', onclick: () => fechar() }, 'Entendi'));
 }

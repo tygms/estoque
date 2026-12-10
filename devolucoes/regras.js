@@ -273,6 +273,11 @@ export function acharPacote(tickets, codigo) {
   const exato = tickets.filter(t => cods(t).includes(k));
   return (exato.length ? exato : tickets.filter(t => cods(t).some(c => c.includes(k)))).slice(0, 6);
 }
+// Lista enxuta (10/12): as fichas iguais de vários tickets vêm uma vez só em `partes`; aqui voltam para cada ticket.
+export function expandir(d) {
+  if (!d.partes) return d;
+  return { ...d, partes: undefined, tickets: d.tickets.map(({ _p, ...t }) => { for (const k in _p || {}) t[k] = JSON.parse(JSON.stringify(d.partes[_p[k]])); return t; }) };
+}
 // Um pacote, um registro (operador 09/12): a não identificada que é de um pedido entra na resposta do pedido (destino, descrição,
 // fotos) e sai da lista. "Não chegou" deixa de valer; resposta completa do Renato fica, só ganha as fotos.
 export function unificar(d) {
