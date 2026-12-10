@@ -1,5 +1,5 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
-import { itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas } from './regras.js?v=202612100015';
+import { itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas } from './regras.js?v=202612100019';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbx7lL3V6Q-HZq0x0SKEjXfhGTDTtnn78f8CTotzV72eD95AcAV9WBo2lKE6rrjoS-PbUw/exec';
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: backend/teste/servidor.mjs (Code.gs no simulador)
@@ -74,7 +74,7 @@ function telaEntrar(msg = '') {
     } catch (e) { telaEntrar(MSG[e.message] || 'Sem conexão. Tente de novo.'); }
   } }, 'Entrar');
   inp.onkeydown = e => { if (e.key === 'Enter') bt.click(); };
-  montar(h('img', { src: 'logo.png?v=202612100015', alt: 'Logo', class: 'logo' }),
+  montar(h('img', { src: 'logo.png?v=202612100019', alt: 'Logo', class: 'logo' }),
     h('div', { class: 'card' }, h('h2', {}, 'Entrar'), h('p', { class: 'sub' }, 'Estoque e Devoluções: a sua senha abre a sua área.'), inp, msg && h('p', { class: 'erro' }, msg), bt));
 }
 
@@ -144,7 +144,6 @@ function telaInicio() {
       b('🔄 Enviado outra cor', ir(telaCorTrocada)), b('📦 Estoque', ir(telaEstoque)), b('🧾 Histórico de compras', ir(telaCompras)),
       b('📋 Contar estoque', ir(telaContar)), bPend,
     ]),
-    historicoInicio(),
     h('p', { class: 'sub' }, admin() ? 'Você entrou como administrador.' : 'Você entrou como Victor.'));
 }
 
@@ -731,18 +730,11 @@ function botaoExcluir(aba, id, depois) {
 
 // Compras do mesmo pagamento (mesmo `grupo`) juntas, na ordem da mais recente; dentro do bloco, na ordem em que entraram.
 // Históricos breves (operador 10/12): quem lançou e há quanto tempo, para ninguém lançar de novo a mesma coisa.
-const textoCor = t => { const its = porId(); return `${t.qtd}× ${nomeItem(its[t.pediu])} → ${(its[t.foi] || {}).variante || '?'} (dia ${t.dia.slice(8)}/${t.dia.slice(5, 7)})`; };
-const ultimaCor = () => [...(dados.trocas_cor || [])].sort((a, b) => (a.em < b.em ? 1 : -1))[0];
 const ultimasCompras = n => blocosDeCompra([...dados.compras].sort((a, b) => (a.em < b.em ? 1 : -1))).slice(0, n).map(g => { const its = porId();
   return { em: g[g.length - 1].em, quem: g[0].quem, total: g.reduce((a, c) => a + c.qtd * c.preco, 0), itens: g.map(c => `${c.qtd} un ${c.item_id ? nomeItem(its[c.item_id]) : c.outro_nome}`) }; });
 const linhaBreve = (rot, em, quem, txt, dir) => h('div', { class: 'linha' }, h('span', {}, h('b', {}, `${rot}${haQuanto(em)} · ${QUEM[quem] || quem}`), h('div', { class: 'sub' }, txt)), dir);
 const historicoCompras = () => { const us = ultimasCompras(3); return h('div', { class: 'card' }, h('b', {}, '🕐 Últimas compras lançadas'),
   us.length ? us.map(u => linhaBreve('', u.em, u.quem, u.itens.join(' · '), h('b', {}, reais(u.total)))) : h('p', { class: 'sub' }, 'Nenhuma ainda.')); };
-function historicoInicio() {
-  const c = ultimaCor(), u = ultimasCompras(1)[0];
-  return c || u ? h('div', { class: 'card' }, h('b', {}, '🕐 Últimos lançamentos'), c && linhaBreve('🔄 ', c.em, c.quem, textoCor(c)),
-    u && linhaBreve('🛒 ', u.em, u.quem, u.itens.slice(0, 3).join(' · ') + (u.itens.length > 3 ? '…' : ''), h('b', {}, reais(u.total)))) : null;
-}
 function blocosDeCompra(ls) {
   const m = new Map();
   for (const c of ls) { const k = c.grupo || c.id; if (!m.has(k)) m.set(k, []); m.get(k).push(c); }
@@ -1199,7 +1191,7 @@ async function abrir() {
   catch (e) {
     if (MSG[e.message]) return telaEntrar(MSG[e.message]);
     status.textContent = '';
-    montar(h('img', { src: 'logo.png?v=202612100015', alt: 'Logo', class: 'logo' }),
+    montar(h('img', { src: 'logo.png?v=202612100019', alt: 'Logo', class: 'logo' }),
       h('div', { class: 'card' }, h('p', { class: 'erro' }, 'Sem conexão com o servidor.'), h('button', { class: 'enviar', onclick: abrir }, 'Tentar de novo')));
   }
 }

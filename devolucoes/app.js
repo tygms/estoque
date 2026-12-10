@@ -1,7 +1,7 @@
 // Tela do Renato (design 03/12). Dados: backend Apps Script (CONTRATO.md). Nada de dado do comprador aqui.
-import { abrirCamera } from './camera.js?v=202612100015';
-import { aba, ABAS, bonito, acharPacote, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612100015';
-import { haQuanto, QUEM, saidasPorDia, saidasReais, saldos } from '../regras.js?v=202612100015';
+import { abrirCamera } from './camera.js?v=202612100019';
+import { aba, ABAS, bonito, acharPacote, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612100019';
+import { haQuanto, QUEM, saidasPorDia, saidasReais, saldos } from '../regras.js?v=202612100019';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbxtEOzAMY1nbEFzHWWwwqafz8I38sEYDo7k69J7G4dbZhy1SGYMvHSwgcl8awXonbYz/exec';  // backend Apps Script
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: servidor falso (scripts de teste)
@@ -84,7 +84,7 @@ async function post(acao, corpo = {}) {
 function telaSenha(msg = '') {
   atual = null; topo(false); status.textContent = '';
   const inp = h('input', { type: 'tel', inputmode: 'numeric', maxlength: '6', placeholder: 'Senha do dia (6 números)' });
-  montar(h('img', { src: 'logo.png?v=202612100015', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
+  montar(h('img', { src: 'logo.png?v=202612100019', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
     h('p', { class: 'sub' }, 'A senha do dia está no PDF das 6h. Admin: a sua senha do estoque.'), inp, msg && h('p', { class: 'erro' }, msg),
     h('button', { class: 'enviar', onclick: async () => { senha = inp.value.trim(); try { await carregar(); reenviarPendentes(); }
       catch (e) { telaSenha(e.message === 'bloqueado' ? 'Este celular foi bloqueado por senha errada. Peça o desbloqueio.' : 'Senha errada.'); } } }, 'Entrar')));
@@ -247,7 +247,7 @@ function telaLista() {
     extraviadas: 'A plataforma não pagou o pacote perdido. Abra o chamado e anote o número.',
     antes: 'Devoluções de antes da central (até 03/12). Não contam como atraso. Se um desses pacotes aparecer, busque pelo pedido ou rastreio e confira normalmente.' };
   montar(
-    h('div', { class: 'topo-acoes' }, h('button', { class: 'cor', onclick: () => { empilhar(); telaCor(); } }, '🔄 Enviado outra cor'), ultimaCorInicio()),
+    h('div', { class: 'topo-acoes' }, h('button', { class: 'cor', onclick: () => { empilhar(); telaCor(); } }, '🔄 Enviado outra cor')),
     urgentes.length ? h('div', { class: 'card urgentes' }, h('b', {}, 'Urgentes: '), urgentes.map(t => t.pedido).join(', ')) : null,
     h('div', { class: 'topo-acoes' }, h('button', { onclick: () => { empilhar(); telaPacote(); } }, '📦 Chegou pacote: digitar o código')),
     h('div', { class: 'filtros abas' }, ABAS.map(abaBt)),
@@ -656,16 +656,6 @@ async function postEstoque(acao, corpo = {}) {
   if (j.erro) throw Object.assign(new Error(j.erro), { dados: j });
   return j;
 }
-// Última troca, na tela principal (operador 10/12). Busca sem travar a lista; vale 2 min.
-let coresLidas = null;
-function ultimaCorInicio() {
-  const cx = h('div', { class: 'sub ultima-cor' });
-  const pintar = () => { if (!coresLidas) return; const d = coresLidas.d, t = [...d.trocas_cor].sort((a, b) => (a.em < b.em ? 1 : -1))[0], v = i => (d.itens.find(x => x.id === i) || {});
-    cx.textContent = t ? `🕐 Última: ${haQuanto(t.em)} · ${QUEM[t.quem] || t.quem} · ${t.qtd}× ${v(t.pediu).produto || ''} ${v(t.pediu).variante || ''} → ${v(t.foi).variante || ''}` : '🕐 Nenhuma troca lançada ainda.'; };
-  pintar();
-  if (!coresLidas || Date.now() - coresLidas.em > 12e4) postEstoque('cor_listar').then(d => { coresLidas = { d, em: Date.now() }; pintar(); }).catch(() => {});
-  return cx;
-}
 // Mesmo formato da tela do estoque (operador 09/12): cor pedida → dias em que saiu → cor que foi → quantas.
 async function telaCor(pediuId = '', aviso = '') {
   atual = 'cor';
@@ -673,7 +663,6 @@ async function telaCor(pediuId = '', aviso = '') {
   if (!pediuId && !aviso) montar(voltar, h('div', { class: 'card' }, h('b', {}, '🔄 Enviado outra cor'), h('p', { class: 'sub' }, 'Carregando…')));
   let d; try { d = await postEstoque('cor_listar'); } catch (e) { if (atual !== 'cor') return;
     return montar(voltar, h('div', { class: 'card' }, h('p', { class: 'erro' }, 'Não abriu (' + e.message + ').'), h('button', { onclick: () => telaCor() }, 'Tentar de novo'))); }
-  coresLidas = { d, em: Date.now() };
   if (atual === 'cor') pintarCor(d, pediuId, aviso);
 }
 function pintarCor(d, pediuId, aviso = '') {
