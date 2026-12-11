@@ -1,5 +1,5 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
-import { pesquisaNovas, itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas } from './regras.js?v=202612111607';
+import { pesquisaNovas, itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas, pendentesEntrada, idPendente } from './regras.js?v=202612041951';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbx7lL3V6Q-HZq0x0SKEjXfhGTDTtnn78f8CTotzV72eD95AcAV9WBo2lKE6rrjoS-PbUw/exec';
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: backend/teste/servidor.mjs (Code.gs no simulador)
@@ -74,7 +74,7 @@ function telaEntrar(msg = '') {
     } catch (e) { telaEntrar(MSG[e.message] || 'Sem conexão. Tente de novo.'); }
   } }, 'Entrar');
   inp.onkeydown = e => { if (e.key === 'Enter') bt.click(); };
-  montar(h('img', { src: 'logo.png?v=202612111607', alt: 'Logo', class: 'logo' }),
+  montar(h('img', { src: 'logo.png?v=202612041400', alt: 'Logo', class: 'logo' }),
     h('div', { class: 'card' }, h('h2', {}, 'Entrar'), h('p', { class: 'sub' }, 'Estoque e Devoluções: a sua senha abre a sua área.'), inp, msg && h('p', { class: 'erro' }, msg), bt));
 }
 
@@ -121,11 +121,50 @@ function cartaoPacote(p) {
   return h('div', { class: 'card' }, h('b', {}, p.titulo), h('div', { class: 'sub' }, p.texto),
     chamado ? num : disputa ? null : h('button', { class: 'enviar', onclick: () => irDevolucoes(p.caso) }, 'Ver o pacote e achar o pedido'), bt, msg);
 }
+// ---------- Recebimento a prazo (operador 11/12): parte da compra que não chegou fica fora do saldo até tocar "Chegou" ----------
+const hojeSP = () => agoraSP().slice(0, 10);
+const dataBr = d => d ? `${d.slice(8, 10)}/${d.slice(5, 7)}` : 'sem data';
+const pedidoNum = c => `#${String(c.grupo || c.id).slice(-6).toUpperCase()}`;
+const pendEntrada = () => pendentesEntrada(dados.ajustes || [], hojeSP());
+const atrasadosEntrada = () => pendEntrada().filter(p => p.atrasado);
+function receberDepois(g, depois) {
+  const its = porId(), feitos = new Set((dados.ajustes || []).map(a => a.id));
+  const ls = g.filter(x => x.item_id && !feitos.has(idPendente(x.id, 's'))).map(x => ({ x, qtd: h('input', { type: 'tel', inputmode: 'numeric', value: String(x.qtd) }) }));
+  const data = h('input', { type: 'date', min: hojeSP() });
+  const [bt, msg] = botaoSalvar('Salvar: receber depois', async () => {
+    if (!data.value) throw new Error('escolha a data prevista');
+    const marcar = ls.map(l => ({ x: l.x, q: inteiro(l.qtd.value) || 0 })).filter(l => l.q > 0);
+    if (!marcar.length) throw new Error('quantidade');
+    for (const l of marcar) {
+      if (l.q > Number(l.x.qtd)) throw new Error(`${nomeItem(its[l.x.item_id])}: a compra tem só ${l.x.qtd}`);
+      // Contagem depois da compra já deixou de fora o que não chegou: tirar de novo contaria duas vezes.
+      if (dados.contagens.some(c => c.item_id === l.x.item_id && c.em > l.x.em)) throw new Error(`${nomeItem(its[l.x.item_id])} foi contado depois desta compra: a contagem já deixou de fora o que não chegou`);
+    }
+    for (const l of marcar) await post('ajuste', { id: idPendente(l.x.id, 's'), item_id: l.x.item_id, qtd: -l.q, motivo: `Pendente de entrada: chega ${data.value} (pedido ${pedidoNum(l.x)})` });
+    fechar(); await carregar(); depois(); plim();
+  });
+  const fechar = abrirModal(h('b', {}, `📦 Receber depois · pedido ${pedidoNum(g[0])}`),
+    h('p', { class: 'sub' }, 'Quantas unidades ainda não chegaram? Elas ficam fora do estoque até você tocar em "Chegou".'),
+    ls.length ? ls.map(l => [h('label', {}, nomeItem(its[l.x.item_id])), l.qtd]) : h('p', { class: 'sub' }, 'Nada para marcar.'),
+    h('label', {}, 'Data prevista de chegada'), data, bt, msg);
+}
+function botaoChegou(p, depois) {
+  if (!admin()) return null;
+  let certo = false;
+  const [bt, msg] = botaoSalvar('✅ Chegou', async () => {
+    if (!certo) { certo = true; msg.textContent = `Entram ${p.qtd} un no estoque agora. Toque de novo para confirmar.`; throw NAO; }
+    await post('ajuste', { id: idPendente(p.compra_id, 'e'), item_id: p.item_id, qtd: p.qtd, motivo: `Entrada: chegou (pendente desde ${quando(p.em)})` });
+    await carregar(); depois(); plim(); });
+  return [bt, msg];
+}
+const cartaoPendEntrada = (p, depois) => h('div', { class: 'card' }, h('div', { class: 'linha' }, h('b', {}, nomeItem(porId()[p.item_id])), h('b', {}, `${p.qtd} un`)),
+  h('div', { class: p.atrasado ? 'erro' : 'sub' }, `🔒 Pendente de entrada · chega ${dataBr(p.chega)}${p.atrasado ? ' · passou da data' : ''} · marcado ${quando(p.em)}`), botaoChegou(p, depois));
+
 function pendencias() {
   const trocas = (dados.trocas || []).filter(t => t.status !== 'resolvido');
   const semItem = movSemItem(dados.movimentos || []);
   const cores = negativas();  // cor negativa = saiu outra no lugar? (operador 09/12; Victor também resolve)
-  return admin() ? [...dados.compras.filter(c => !c.item_id), ...comprasAPagar(dados.compras), ...custosAPagar(), ...trocas, ...semItem, ...cores, ...pacotesAbertos(), ...pesquisaNovas(dados.pesquisa)] : [...trocas, ...cores];
+  return admin() ? [...dados.compras.filter(c => !c.item_id), ...comprasAPagar(dados.compras), ...custosAPagar(), ...trocas, ...semItem, ...cores, ...pacotesAbertos(), ...pesquisaNovas(dados.pesquisa), ...atrasadosEntrada()] : [...trocas, ...cores];
 }
 
 function telaInicio() {
@@ -471,6 +510,7 @@ function telaCompraAtual(compra) {
         h('b', {}, reais(Number(c.qtd) * Number(c.preco))))),
       h('div', { class: 'linha' }, h('b', {}, `Total: ${un} un`), h('b', {}, reais(total)))),
     h('button', { class: 'enviar', onclick: () => telaComprei(compra) }, '+ Adicionar mais produtos nesta compra'),
+    tagsEntrada(ls), botaoReceberDepois(ls, () => telaCompraAtual(compra)),
     h('h2', {}, `Comprovantes (${comps.length})`),
     admin() && comps.map((f, i) => h('button', { class: 'sec', onclick: () => verComprovante(f) }, `ver ${i + 1}`)),
     compra.prazo === 'sim' ? h('p', { class: 'sub' }, 'A prazo: o comprovante do pagamento entra depois, em Pendências.') : [comp.el, anexar, msgA],
@@ -622,6 +662,9 @@ function telaEstoque() {
             h('span', { class: 'sub' }, txt, k === 'incompleto' ? h('div', { class: 'sub' }, faltas(i.id)) : null,
               k === 'negado' ? h('div', { class: 'sub' }, tentativas(i.id)) : null),
             h('span', {}, h('b', {}, String(bl[i.id][k]) + ' '), admin() && k === 'incompleto' ? h('button', { class: 'sec', onclick: () => usar(i, k) }, 'Usar') : null)))]))),
+    pendEntrada().length > 0 && h('h2', {}, `🔒 Pendente de entrada (${pendEntrada().length})`),
+    pendEntrada().length > 0 && h('p', { class: 'sub' }, 'Comprado, mas ainda não chegou: não está no saldo acima. Entra quando tocar em "Chegou".'),
+    pendEntrada().map(p => cartaoPendEntrada(p, telaEstoque)),
     admin() && h('h2', {}, 'Contagens lançadas'),
     admin() && Object.values(dados.contagens.reduce((a, c) => { (a[c.id] ||= { id: c.id, em: c.em, quem: c.quem, n: 0 }).n++; return a; }, {}))
       .sort((a, b) => (a.em < b.em ? 1 : -1)).map(c => h('div', { class: 'linha' }, h('span', {}, `${quando(c.em)} · ${c.quem} · ${c.n} itens`), botaoExcluir('contagens', c.id, telaEstoque))),
@@ -711,6 +754,8 @@ function telaPendencias() {
     negativas().length > 0 && h('h2', {}, `Cor negativa no estoque (${negativas().length})`),
     negativas().map(i => h('div', { class: 'card' }, h('b', {}, `${nomeItem(i)} está em ${saldoAgora()[i.id]}`), h('div', { class: 'sub' }, 'Saiu outra cor no lugar?'),
       h('button', { class: 'enviar', onclick: ir(() => telaCorTrocada(i)) }, 'Dizer qual cor foi'))),
+    admin() && atrasadosEntrada().length > 0 && h('h2', {}, `Compra que já devia ter chegado (${atrasadosEntrada().length})`),
+    admin() && atrasadosEntrada().map(p => cartaoPendEntrada(p, telaPendencias)),
     admin() && h('h2', {}, `A pagar: compras e custos a prazo (${pagar.length + custPagar.length})`),
     // Uma pendência por compra (operador 05/12): as cores lançadas juntas pagam com um comprovante só.
     admin() && pagar.map(g => anexarPag([g.linhas.map(c => h('div', {}, h('b', {}, c.item_id ? nomeItem(its[c.item_id]) : `Outro: ${c.outro_nome}`),
@@ -752,6 +797,17 @@ const ultimasCompras = n => blocosDeCompra([...dados.compras].sort((a, b) => (a.
 const linhaBreve = (rot, em, quem, txt, dir) => h('div', { class: 'linha' }, h('span', {}, h('b', {}, `${rot}${haQuanto(em)} · ${QUEM[quem] || quem}`), h('div', { class: 'sub' }, txt)), dir);
 const historicoCompras = () => { const us = ultimasCompras(3); return h('div', { class: 'card' }, h('b', {}, '🕐 Últimas compras lançadas'),
   us.length ? us.map(u => linhaBreve('', u.em, u.quem, u.itens.join(' · '), h('b', {}, reais(u.total)))) : h('p', { class: 'sub' }, 'Nenhuma ainda.')); };
+// Na compra: o que ficou para receber depois e quando entrou (operador 11/12).
+function tagsEntrada(g) {
+  const aj = new Map((dados.ajustes || []).map(a => [a.id, a])), its = porId();
+  return g.map(x => { const s = aj.get(idPendente(x.id, 's')); if (!s) return null; const e = aj.get(idPendente(x.id, 'e'));
+    const chega = (String(s.motivo).match(/chega (\d{4}-\d\d-\d\d)/) || [])[1];
+    return [h('span', { class: 'tag' }, e ? `📦 ${-s.qtd} un ${nomeItem(its[x.item_id])} entrou em ${quando(e.em)}` : `🔒 Pendente de entrada · ${-s.qtd} un ${nomeItem(its[x.item_id])} · chega ${dataBr(chega)}`), ' ']; });
+}
+function botaoReceberDepois(g, depois) {
+  const feitos = new Set((dados.ajustes || []).map(a => a.id));
+  return admin() && g.some(x => x.item_id && !feitos.has(idPendente(x.id, 's'))) ? h('button', { class: 'sec', onclick: () => receberDepois(g, depois) }, '📦 Receber depois') : null;
+}
 function blocosDeCompra(ls) {
   const m = new Map();
   for (const c of ls) { const k = c.grupo || c.id; if (!m.has(k)) m.set(k, []); m.get(k).push(c); }
@@ -1035,9 +1091,11 @@ function telaCompras(mes = mesAgora()) {
           (x.preco_alterado === 'sim' && its[x.item_id] ? ` · base atual ${reais(its[x.item_id].custo_atual)}` : '')),
         botaoExcluir('compras', x.id, () => telaCompras(mes)))),
       g.length > 1 && h('div', {}, h('b', {}, `Total do pedido: ${reais(total)}`)),
+      tagsEntrada(g),
       h('div', { class: 'sub' }, `Bonificação de ${c.mes_bonif ? nomeMes(c.mes_bonif) : ''}`),
       h('div', { class: 'opcoes' }, [...new Set(g.flatMap(x => [x.file_id, ...(x.comprovantes || [])]).filter(Boolean))].map((f, i, t) =>
-          h('button', { class: 'sec', onclick: () => verComprovante(f) }, t.length > 1 ? `ver comprovante ${i + 1}` : 'ver comprovante'))));
+          h('button', { class: 'sec', onclick: () => verComprovante(f) }, t.length > 1 ? `ver comprovante ${i + 1}` : 'ver comprovante')),
+        botaoReceberDepois(g, () => telaCompras(mes))));
     })
       : h('p', { class: 'sub' }, 'Nenhuma compra no mês.'),
     h('button', { class: 'sec enviar', onclick: voltarInicio }, 'Voltar'));
@@ -1069,7 +1127,7 @@ function telaAjuste() {
     h('label', {}, 'Item'), sel, h('label', {}, 'Entrou ou saiu'), tipo, h('label', {}, 'Quantidade'), qtd, h('label', {}, 'Motivo'), motivo, bt, msg,
     ultimos.length && h('h2', {}, 'Últimos ajustes'),
     ultimos.map(a => h('div', { class: 'linha' }, h('span', {}, `${quando(a.em)} · ${nomeItem(its[a.item_id])} · ${a.motivo}`),
-      h('span', {}, h('b', {}, `${Number(a.qtd) > 0 ? '+' : ''}${a.qtd} `), !a.id.startsWith('tc-') && botaoExcluir('ajustes', a.id, telaAjuste)))),
+      h('span', {}, h('b', {}, `${Number(a.qtd) > 0 ? '+' : ''}${a.qtd} `), !/^(tc|pe)-/.test(a.id) && botaoExcluir('ajustes', a.id, telaAjuste)))),
     h('button', { class: 'sec enviar', onclick: voltarInicio }, 'Voltar'));
 }
 
@@ -1209,7 +1267,7 @@ async function abrir() {
   catch (e) {
     if (MSG[e.message]) return telaEntrar(MSG[e.message]);
     status.textContent = '';
-    montar(h('img', { src: 'logo.png?v=202612111607', alt: 'Logo', class: 'logo' }),
+    montar(h('img', { src: 'logo.png?v=202612041400', alt: 'Logo', class: 'logo' }),
       h('div', { class: 'card' }, h('p', { class: 'erro' }, 'Sem conexão com o servidor.'), h('button', { class: 'enviar', onclick: abrir }, 'Tentar de novo')));
   }
 }

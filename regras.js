@@ -220,3 +220,14 @@ export function saidasPorDia(saidas, trocas, itemId) {
 const COR = /\b(pret[oa]|branc[oa]|bege|azul|rosa|verde|cinza|amarel[oa]|vermelh[oa])\b/i;
 export const outrasCores = (itens, it) => itens.filter(i => i.produto === it.produto && i.id !== it.id && COR.test(i.variante || ''));
 export const coresNegativas = (itens, saldo) => itens.filter(i => COR.test(i.variante || '') && saldo[i.id] < 0 && outrasCores(itens, i).length);
+
+// Recebimento a prazo (operador 11/12): parte da compra que ainda não chegou. Fica fora do saldo por um ajuste
+// pe-<compra>-s (−N, "chega AAAA-MM-DD") e volta com pe-<compra>-e (+N) quando chega. Devolve os que ainda não chegaram.
+export const idPendente = (compraId, lado) => `pe-${compraId}-${lado}`;
+export function pendentesEntrada(ajustes, hoje = '') {
+  const ids = new Set(ajustes.map(a => a.id));
+  return ajustes.filter(a => /^pe-.+-s$/.test(a.id) && !ids.has(a.id.replace(/-s$/, '-e'))).map(a => {
+    const chega = (String(a.motivo).match(/chega (\d{4}-\d\d-\d\d)/) || [])[1] || '';
+    return { id: a.id, compra_id: a.id.slice(3, -2), item_id: a.item_id, qtd: -Number(a.qtd), chega, em: a.em, atrasado: !!(hoje && chega && chega < hoje) };
+  }).sort((a, b) => (a.chega < b.chega ? -1 : 1));
+}
