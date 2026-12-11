@@ -255,6 +255,8 @@ export function resumoPainel(linhas, ini = '', fim = '') {
   const p = card('prejuizo', true), c = card('compensacao', true);
   Object.assign(p, { produto: p.total, taxa: soma(p.linhas, 'taxa'), taxaVenda: soma(p.linhas, 'taxa_venda') });
   p.total = Math.round((p.produto + p.taxa + p.taxaVenda) * 100) / 100;
+  p.frete = soma(p.linhas, 'frete');  // operador 11/12: o prejuízo da devolução mostra o frete e as taxas separados
+  p.taxas = Math.round((p.taxa + p.taxaVenda - p.frete) * 100) / 100;
   p.porLoja = {};  // operador 11/12: custo de cada plataforma, explícito
   for (const l of p.linhas) { const k = l.loja || 'outra'; p.porLoja[k] = Math.round(((p.porLoja[k] || 0) + (Number(l.valor) || 0) + (Number(l.taxa) || 0) + (Number(l.taxa_venda) || 0)) * 100) / 100; }
   Object.assign(c, { confirmada: soma(c.linhas.filter(l => l.confirmado)), aConfirmar: soma(c.linhas.filter(l => !l.confirmado)) });
