@@ -1,8 +1,8 @@
 // Tela do Renato (design 03/12). Dados: backend Apps Script (CONTRATO.md). Nada de dado do comprador aqui.
-import { abrirCamera } from './camera.js?v=202612100340';
-import { lerCodigo } from './leitor.js?v=202612100340';
-import { aba, ABAS, expandir, bonito, acharLido, acharPacote, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612100340';
-import { haQuanto, QUEM, saidasPorDia, saidasReais, saldos } from '../regras.js?v=202612100340';
+import { abrirCamera } from './camera.js?v=202612111255';
+import { lerCodigo } from './leitor.js?v=202612111255';
+import { aba, ABAS, expandir, bonito, acharLido, acharPacote, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612111255';
+import { haQuanto, QUEM, saidasPorDia, saidasReais, saldos } from '../regras.js?v=202612111255';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbxtEOzAMY1nbEFzHWWwwqafz8I38sEYDo7k69J7G4dbZhy1SGYMvHSwgcl8awXonbYz/exec';  // backend Apps Script
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: servidor falso (scripts de teste)
@@ -12,13 +12,14 @@ const status = document.getElementById('status');
 let volta = null;  // tela de dentro (analisar, retificar): Voltar leva à respondida, não à lista (operador 09/12)
 const montar = (...xs) => (volta = null, app.replaceChildren(...xs.flat(Infinity).filter(x => x != null && x !== false && !(x instanceof Event))));
 const CAMPOS = [
-  { id: 'foto_etiqueta', texto: '1. Pacote fechado com a etiqueta', modo: 'foto' },
-  { id: 'video_abertura', texto: '2. Vídeo da abertura (até 58 s)', modo: 'video' },
-  { id: 'foto_mesa', texto: '3. Tudo em cima da mesa', modo: 'foto' },
-  { id: 'foto_close', texto: '4. Foto de perto do problema ou do teste', modo: 'foto' },
+  // Padrão do operador (11/12): um vídeo prova o pacote; as imagens ficam todas para o problema.
+  { id: 'video_abertura', texto: '1º Vídeo do pacote', dica: 'Etiqueta, pacote fechado e abertura. Um vídeo só, até 58 segundos.', modo: 'video' },
+  { id: 'foto_close', texto: '2º Problema mais grave', dica: 'Foto bem perto. Não funciona? Grave um vídeo curto. Sem problema? Foto do produto.', modo: 'foto' },
+  { id: 'foto_menor', texto: '3º Problema menor', dica: 'O segundo problema, ou o mesmo de outro ângulo.', modo: 'foto' },
+  { id: 'foto_extra', texto: '4º Mais uma prova (opcional)', dica: 'Se tiver mais algum problema.', modo: 'foto' },
 ];
-const NOMES_CAMPO = { foto_etiqueta: 'Etiqueta', video_abertura: 'Vídeo da abertura', foto_mesa: 'Mesa', foto_close: 'Close',
-  foto_extra: 'Extra', foto_caixa: 'Caixa', foto_produto: 'Produto' };
+const NOMES_CAMPO = { foto_etiqueta: 'Etiqueta', video_abertura: 'Vídeo do pacote', foto_mesa: 'Mesa', foto_close: 'Problema mais grave', foto_menor: 'Problema menor',
+  foto_extra: 'Mais uma prova', foto_caixa: 'Caixa', foto_produto: 'Produto' };
 // senha vale 6 horas no aparelho, renovadas a cada uso (operador 04/12)
 let senha = sessaoValida(guardado('senha_em')) ? (guardado('senha') || '') : '';
 const DISP = guardado('disp') || (() => { const d = Math.random().toString(36).slice(2) + Date.now().toString(36); guardar('disp', d); return d; })();
@@ -93,7 +94,7 @@ async function post(acao, corpo = {}) {
 function telaSenha(msg = '') {
   atual = null; topo(false); status.textContent = '';
   const inp = h('input', { type: 'tel', inputmode: 'numeric', maxlength: '6', placeholder: 'Senha do dia (6 números)' });
-  montar(h('img', { src: 'logo.png?v=202612100340', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
+  montar(h('img', { src: 'logo.png?v=202612111255', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
     h('p', { class: 'sub' }, 'A senha do dia está no PDF das 6h. Admin: a sua senha do estoque.'), inp, msg && h('p', { class: 'erro' }, msg),
     h('button', { class: 'enviar', onclick: async () => { senha = inp.value.trim(); try { await carregar(); reenviarPendentes(); }
       catch (e) { telaSenha(e.message === 'bloqueado' ? 'Este celular foi bloqueado por senha errada. Peça o desbloqueio.' : 'Senha errada.'); } } }, 'Entrar')));
@@ -450,7 +451,7 @@ function linhasResposta(t, o) {
         o.item_nome ? h('p', {}, `Item do estoque: ${o.item_nome}`) : null,
         o.observacao ? h('p', { class: 'sub' }, (t.grupo === 'extravio' ? 'Chamado: ' : 'Obs.: ') + o.observacao) : null] : [
         m.nosso ? h('p', {}, `É o nosso produto? ${sn(m.nosso)}`) : null,
-        ...(m.nosso === 'nao' && m.nosso_obs ? [h('p', {}, 'O que voltou: ' + bonito(m.nosso_obs)), h('p', {}, 'Destino: nenhum (não é o nosso produto)')] : [
+        ...(m.nosso === 'nao' ? [m.nosso_obs ? h('p', {}, 'O que voltou: ' + bonito(m.nosso_obs)) : null, h('p', {}, 'Destino: nenhum (não é o nosso produto)')] : [
         (o.faltando || []).length || o.outro ? h('p', {}, 'Faltou: ' + [...(o.faltando || []), o.outro].filter(Boolean).map(bonito).join(', ')) : h('p', {}, 'Faltou: nada'),
         ...perguntas(t.grupo, t.inspecao, o).filter(p => !PERGUNTAS_DA_CAIXA.includes(p.id) || m[p.id]).map(p => h('p', {}, `${p.texto} ${sn(m[p.id])}${(m[p.id + '_opc'] || []).length ? ' · ' + m[p.id + '_opc'].map(bonito).join(', ') : ''}${m[p.id + '_obs'] ? ' · ' + m[p.id + '_obs'] : ''}`)),
         h('p', {}, `Destino: ${o.estoque === 'sim' ? 'Volta ao estoque' : o.estoque === 'nao' ? 'Troca com fornecedor' : '—'}`),
@@ -523,7 +524,7 @@ function telaTicket(t, erro = '') {
   const us = [r, ...r.extras];  // produto 1 = o próprio rascunho; os outros em extras
   for (const u of us) { u.marcacoes = u.marcacoes || {}; u.faltando = u.faltando || [];
     if (u !== r) for (const k of PACOTE) { if (r.marcacoes[k] === undefined) delete u.marcacoes[k]; else u.marcacoes[k] = r.marcacoes[k]; } }
-  const campoFoto = c => h('div', { class: 'campo' }, h('div', {}, c.texto,
+  const campoFoto = c => h('div', { class: 'campo' }, h('div', {}, h('b', {}, c.texto), c.dica ? h('div', { class: 'sub' }, c.dica) : null,
       h('div', { class: 'thumbs' }, arqs(c.id).map(a => h('span', {}, a.estado === 'ok' ? '✓ ' + a.nome : a.estado === 'erro' ? '✗ Falhou (toque para refazer)' : '… Enviando')))),
     h('button', { onclick: async () => { const cap = await camera(c.modo); if (!cap) return;
       const p = subir(t, c.id, cap); de_novo();
@@ -539,7 +540,7 @@ function telaTicket(t, erro = '') {
     // Operador 09/12: em todo ticket. Não é o nosso → nem estoque nem troca; só o que voltou.
     h('div', { class: 'card' }, h('div', { class: 'campo', style: 'border-top:0' }, h('b', {}, 'O que voltou é o nosso produto?'), sn(u.marcacoes, 'nosso', de_novo)),
       u.marcacoes.nosso === 'nao' ? [h('p', { class: 'erro' }, 'Não vai para o estoque nem para troca.'),
-        h('textarea', { rows: '2', placeholder: 'O que voltou no lugar? (ex.: fone usado de outra marca)', oninput: e => { u.marcacoes.nosso_obs = e.target.value; salvar(); } }, u.marcacoes.nosso_obs || '')] : null),
+        h('textarea', { rows: '2', placeholder: 'O que voltou no lugar? (opcional)', oninput: e => { u.marcacoes.nosso_obs = e.target.value; salvar(); } }, u.marcacoes.nosso_obs || '')] : null),
     ...(u.marcacoes.nosso === 'nao' ? [] : [
     h('div', { class: 'card' }, h('b', {}, 'O que faltou?'), h('p', { class: 'sub' }, 'Marque tudo o que NÃO voltou.'),
       ...(p1.kit || []).map(item => { const tem = entradaFalta(item, u.faltando), par = (p1.kit_pares || []).includes(item) ? opcoesPar(item) : null;
@@ -586,15 +587,14 @@ function telaTicket(t, erro = '') {
       else telaTicket(t, 'Não enviou (' + e.message + '). Tente de novo.'); } } }, respondida(t) ? 'Salvar a correção' : 'Enviar');
   montar(
     h('button', { class: 'sec', onclick: () => voltarDoTicket(t) }, '← Voltar'),
-    t.video_obrigatorio ? h('div', { class: 'faixa' }, '🎥 FILME ANTES DE ABRIR O PACOTE (etiqueta inteira, até 58 s)') : null,
+    h('div', { class: 'faixa' }, '🎥 GRAVE O VÍDEO ANTES DE ABRIR O PACOTE'),
     cabecalho(t), cartaoSku(t, de_novo),
     h('div', { class: 'card' }, h('b', {}, 'O cliente disse'), h('p', {}, bonito(t.relato) || '—'),
       t.fotos_cliente ? h('p', { class: 'sub' }, 'Foto do cliente: ' + t.fotos_cliente) : null,
       t.feito ? [h('b', {}, 'O que já fizemos'), h('p', {}, t.feito)] : null,
       h('b', {}, 'O que provar ou testar'), h('p', {}, t.testar)),
-    h('div', { class: 'card' }, h('b', {}, 'Fotos e vídeo'), h('button', { class: 'sec', style: 'margin:6px 0', onclick: () => modalModelos() }, 'Como tirar as fotos'),
-      ...CAMPOS.filter(c => c.modo === 'foto' || t.video_obrigatorio).map(campoFoto),
-      campoFoto({ id: 'foto_extra', texto: 'Mais fotos (opcional)', modo: 'foto' })),
+    h('div', { class: 'card' }, h('b', {}, 'Fotos e vídeo'), h('button', { class: 'sec', style: 'margin:6px 0', onclick: () => modalModelos() }, 'Ver como fazer'),
+      ...CAMPOS.map(campoFoto)),
     faltaSku(t) ? h('p', { class: 'sub' }, 'Confirme o produto lá em cima: aí aparecem as perguntas dele.') : us.map((u, i) => cartoes(u, i)),
     erro ? h('p', { class: 'erro' }, bonito(erro)) : null,
     t.faixa !== 'a_caminho' ? naoChegou : null,
@@ -827,11 +827,11 @@ function telaNi(n) {
 }
 
 function modalModelos() {
-  const fechar = abrirModal(h('b', {}, 'Como tirar as fotos'),
-    ...['Pacote fechado, etiqueta inteira e legível', 'Vídeo: abrir o pacote sem cortar, etiqueta aparecendo',
-        'Tudo o que veio, espalhado na mesa', 'De perto: o problema ou o teste funcionando'].map(txt =>
+  const fechar = abrirModal(h('b', {}, 'Como fazer'),
+    ...['1. Grave o vídeo com o pacote fechado: etiqueta de perto por 3 segundos, os dois lados e a abertura. Termine com tudo na mesa.',
+        '2. Responda a ficha: Sim ou Não.', '3. Marcou um problema? Mostre ele bem de perto. O mais grave vem primeiro.',
+        'Faltou peça: foto da caixa aberta, com o lugar vazio.', 'Não funciona: vídeo curto, com você tentando usar.'].map(txt =>
       h('p', {}, txt)),
-    h('p', { class: 'sub' }, 'Vídeo de até 58 segundos. A câmera desta página já grava em HD.'),
     h('button', { class: 'enviar', onclick: () => fechar() }, 'Entendi'));
 }
 

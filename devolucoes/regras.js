@@ -198,12 +198,12 @@ export function podeEnviar(ticket, r) {
     if (!['sim', 'nao'].includes(r.estoque)) return nao('marque para onde vai: volta ao estoque ou troca com fornecedor');
     return { ok: true };
   }
-  if (ticket.video_obrigatorio && !(r.videos > 0)) return nao('vídeo da abertura obrigatório');
+  if (ticket.video_obrigatorio && !(r.videos > 0)) return nao('falta enviar: o vídeo do pacote');
   const naoNosso = m.nosso === 'nao';
-  if ((r.faltamPadrao || []).length) return nao('faltam as fotos: ' + r.faltamPadrao.join(', '));
+  if ((r.faltamPadrao || []).length) return nao('falta enviar: ' + r.faltamPadrao.join(', '));
   // Operador 09/12 (261127BXESEBSK): em todo ticket. Não é o nosso → sem estoque e sem troca; basta dizer o que voltou.
   if (!['sim', 'nao'].includes(m.nosso)) return nao('responda se é o nosso produto');
-  if (naoNosso) return (m.nosso_obs || '').trim() ? { ok: true } : nao('escreva o que voltou no lugar do nosso produto');
+  if (naoNosso) return { ok: true };  // escrever o que voltou é opcional (operador 11/12)
   const par = (ticket.kit_pares || []).find(x => (r.faltando || []).includes(x));
   if (par) return nao('diga quantos voltaram: ' + par);
   if (perguntas(ticket.grupo, ticket.inspecao, r, ticket.kit).some(p => !['sim', 'nao'].includes((r.marcacoes || {})[p.id]))) return nao('responda todas as perguntas');
@@ -218,12 +218,12 @@ export function podeEnviar(ticket, r) {
   return { ok: true };
 }
 
-const PADRAO = [['foto_etiqueta', 'etiqueta'], ['foto_mesa', 'mesa'], ['foto_close', 'close']];
+const PADRAO = [['foto_close', 'a imagem do problema mais grave']];  // etiqueta e mesa aparecem no vídeo (operador 11/12)
 
 // Arquivos do rascunho → contagem para podeEnviar (só 'ok' conta; 'enviando' bloqueia).
 export function resumoArquivos(arquivos) {
   const ok = arquivos.filter(a => a.estado === 'ok');
-  return { fotos: ok.filter(a => a.tipo.startsWith('image')).length, videos: ok.filter(a => a.tipo.startsWith('video')).length,
+  return { fotos: ok.filter(a => a.tipo.startsWith('image')).length, videos: ok.filter(a => a.campo === 'video_abertura' && a.tipo.startsWith('video')).length,
     pendentes: arquivos.filter(a => a.estado === 'enviando').length,
     faltamPadrao: PADRAO.filter(([c]) => !ok.some(a => a.campo === c)).map(([, n]) => n) };
 }
