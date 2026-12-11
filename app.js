@@ -1,5 +1,5 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
-import { pesquisaNovas, itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas, pendentesEntrada, idPendente } from './regras.js?v=202612111719';
+import { pesquisaNovas, itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas, pendentesEntrada, idPendente } from './regras.js?v=202612111814';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbx7lL3V6Q-HZq0x0SKEjXfhGTDTtnn78f8CTotzV72eD95AcAV9WBo2lKE6rrjoS-PbUw/exec';
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: backend/teste/servidor.mjs (Code.gs no simulador)
@@ -74,7 +74,7 @@ function telaEntrar(msg = '') {
     } catch (e) { telaEntrar(MSG[e.message] || 'Sem conexão. Tente de novo.'); }
   } }, 'Entrar');
   inp.onkeydown = e => { if (e.key === 'Enter') bt.click(); };
-  montar(h('img', { src: 'logo.png?v=202612111719', alt: 'Logo', class: 'logo' }),
+  montar(h('img', { src: 'logo.png?v=202612111814', alt: 'Logo', class: 'logo' }),
     h('div', { class: 'card' }, h('h2', {}, 'Entrar'), h('p', { class: 'sub' }, 'Estoque e Devoluções: a sua senha abre a sua área.'), inp, msg && h('p', { class: 'erro' }, msg), bt));
 }
 
@@ -1113,6 +1113,8 @@ function telaAjuste() {
     h('button', { class: sinal > 0 ? 'on' : 'sec', onclick: () => { sinal = 1; pintar(); } }, '➕ Entrou'),
     h('button', { class: sinal < 0 ? 'on' : 'sec', onclick: () => { sinal = -1; pintar(); } }, '➖ Saiu'));
   pintar();
+  // Retorno do Full (operador 11/12): produto nosso que volta do Mercado Livre Full entra como ajuste, não como compra.
+  const full = h('button', { class: 'sec', onclick: () => { sinal = 1; pintar(); motivo.value = 'Retorno do Full (Mercado Livre) · ref '; motivo.focus(); } }, '🚚 Retorno do Full');
   const its = porId();
   const ultimos = [...dados.ajustes].sort((a, b) => (a.em < b.em ? 1 : -1)).slice(0, 15);
   const [bt, msg] = botaoSalvar('Salvar ajuste', async () => {
@@ -1124,9 +1126,10 @@ function telaAjuste() {
     await carregar(); voltarInicio(); plim();
   });
   montar(h('h2', {}, '➕➖ Ajuste de estoque'), h('p', { class: 'sub' }, 'Entrada ou saída fora de compra e de pedido (defeito, troca, brinde, perda).'),
+    h('label', {}, 'Atalho'), h('div', { class: 'opcoes' }, full),
     h('label', {}, 'Item'), sel, h('label', {}, 'Entrou ou saiu'), tipo, h('label', {}, 'Quantidade'), qtd, h('label', {}, 'Motivo'), motivo, bt, msg,
     ultimos.length && h('h2', {}, 'Últimos ajustes'),
-    ultimos.map(a => h('div', { class: 'linha' }, h('span', {}, `${quando(a.em)} · ${nomeItem(its[a.item_id])} · ${a.motivo}`),
+    ultimos.map(a => h('div', { class: 'linha' }, h('span', {}, /^Retorno do Full/.test(a.motivo) ? h('span', { class: 'tag' }, '🚚 Full') : null, ` ${quando(a.em)} · ${nomeItem(its[a.item_id])} · ${a.motivo}`),
       h('span', {}, h('b', {}, `${Number(a.qtd) > 0 ? '+' : ''}${a.qtd} `), !/^(tc|pe)-/.test(a.id) && botaoExcluir('ajustes', a.id, telaAjuste)))),
     h('button', { class: 'sec enviar', onclick: voltarInicio }, 'Voltar'));
 }
@@ -1267,7 +1270,7 @@ async function abrir() {
   catch (e) {
     if (MSG[e.message]) return telaEntrar(MSG[e.message]);
     status.textContent = '';
-    montar(h('img', { src: 'logo.png?v=202612111719', alt: 'Logo', class: 'logo' }),
+    montar(h('img', { src: 'logo.png?v=202612111814', alt: 'Logo', class: 'logo' }),
       h('div', { class: 'card' }, h('p', { class: 'erro' }, 'Sem conexão com o servidor.'), h('button', { class: 'enviar', onclick: abrir }, 'Tentar de novo')));
   }
 }
