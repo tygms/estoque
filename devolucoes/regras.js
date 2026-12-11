@@ -304,7 +304,8 @@ export function unificar(d) {
   }
   return { ...d, respostas, respondidos: Object.keys(respostas), nao_identificadas: soltas };
 }
-export const tagUnificado = o => o && o.unificado ? `🔗 Unificado da devolução não identificada ${o.unificado.rastreio || 'sem código'}` : '';
+// Operador 11/12: o pedido mostra que o pacote veio sem ID e foi vinculado, com o rastreio (para conferir no Correio).
+export const tagUnificado = o => o && o.unificado ? `🔗 Pacote sem ID vinculado · ${o.unificado.rastreio ? 'rastreio ' + o.unificado.rastreio : 'sem rastreio'}` : '';
 // Ordem da tela principal (operador 10/12): urgente, no prazo, procurar de novo, a caminho e, no fim, as vencidas.
 export function grupoDaFila(t) {
   if (t.procurar) return 'procurar';
