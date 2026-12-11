@@ -273,6 +273,17 @@ export function acharPacote(tickets, codigo) {
   const exato = tickets.filter(t => cods(t).includes(k));
   return (exato.length ? exato : tickets.filter(t => cods(t).some(c => c.includes(k)))).slice(0, 6);
 }
+// Pendência "Pacote sem pedido" do estoque (11/12): o caso provisório do Mac é NI + data e hora do registro (12 números).
+export const codigoNi = n => 'NI' + String(n.em || '').replace(/\D/g, '').slice(0, 12);
+export function niDoCaso(lista, caso) {
+  const k = String(caso || '').split(':').pop();
+  return /^NI\d{12}$/.test(k) ? lista.find(n => codigoNi(n) === k) || null : null;
+}
+// De quem pode ser o pacote sem pedido: mesmo produto, ainda não conferido. Os que o Renato procura vêm primeiro.
+export function candidatos(tickets, item, conferido) {
+  const peso = t => t.procurar ? 0 : ['urgente', 'nao_localizada'].includes(t.faixa) ? 1 : t.faixa === 'a_caminho' ? 3 : 2;
+  return !item ? [] : tickets.filter(t => (t.item_id === item || (t.item_opcoes || []).some(o => o.id === item)) && !conferido(t)).sort((a, b) => peso(a) - peso(b)).slice(0, 8);
+}
 // Lista enxuta (10/12): as fichas iguais de vários tickets vêm uma vez só em `partes`; aqui voltam para cada ticket.
 export function expandir(d) {
   if (!d.partes) return d;

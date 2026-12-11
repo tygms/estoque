@@ -1,5 +1,5 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
-import { pesquisaNovas, itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas } from './regras.js?v=202612100340';
+import { pesquisaNovas, itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas } from './regras.js?v=202612111532';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbx7lL3V6Q-HZq0x0SKEjXfhGTDTtnn78f8CTotzV72eD95AcAV9WBo2lKE6rrjoS-PbUw/exec';
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: backend/teste/servidor.mjs (Code.gs no simulador)
@@ -54,8 +54,8 @@ async function post(acao, corpo = {}) {
 function sair() { senha = ''; perfil = ''; dados = null; guardar('senha', null); guardar('perfil', null); guardar('desde', null); }
 document.getElementById('sair').onclick = () => { sair(); telaEntrar(); };
 // Devoluções também no topo, ao lado de Sair (operador 05/12); o botão da lista continua.
-const irDevolucoes = () => { guardar('senha_em', String(Date.now())); location.href = 'devolucoes/'; };
-document.getElementById('devol').onclick = irDevolucoes;
+const irDevolucoes = (pacote = '') => { guardar('senha_em', String(Date.now())); location.href = 'devolucoes/' + (pacote && `?pacote=${encodeURIComponent(pacote)}`); };
+document.getElementById('devol').onclick = () => irDevolucoes();
 
 const MSG = { senha: 'Senha errada.', bloqueado: 'Este celular foi bloqueado por senha errada. Peça o desbloqueio.',
   senha_vencida: 'A senha venceu. Peça uma nova.' };
@@ -74,7 +74,7 @@ function telaEntrar(msg = '') {
     } catch (e) { telaEntrar(MSG[e.message] || 'Sem conexão. Tente de novo.'); }
   } }, 'Entrar');
   inp.onkeydown = e => { if (e.key === 'Enter') bt.click(); };
-  montar(h('img', { src: 'logo.png?v=202612100340', alt: 'Logo', class: 'logo' }),
+  montar(h('img', { src: 'logo.png?v=202612111532', alt: 'Logo', class: 'logo' }),
     h('div', { class: 'card' }, h('h2', {}, 'Entrar'), h('p', { class: 'sub' }, 'Estoque e Devoluções: a sua senha abre a sua área.'), inp, msg && h('p', { class: 'erro' }, msg), bt));
 }
 
@@ -108,7 +108,9 @@ const saldoAgora = () => saldos(fisicos(), dados.contagens, dados.compras, dados
 const negativas = () => coresNegativas(fisicos(), saldoAgora());
 // Pacote devolvido sem pedido ou não achado há 15 dias (operador 09/12). Resolvido aqui some na hora; o Mac confirma em até 15 min.
 const pacotesFeitos = new Set();
-const pacotesAbertos = () => (dados.pacotes || []).filter(p => !pacotesFeitos.has(p.caso));
+// Vínculo salvo na página das devoluções (11/12): sessionStorage, para sumir daqui antes de o Mac confirmar.
+const pacoteVinculado = caso => { try { return !!sessionStorage.getItem('pacote:' + caso.split(':').pop()); } catch (e) { return false; } };
+const pacotesAbertos = () => (dados.pacotes || []).filter(p => !pacotesFeitos.has(p.caso) && !pacoteVinculado(p.caso));
 function cartaoPacote(p) {
   const chamado = p.tipo === 'chamado', disputa = p.tipo === 'disputa', num = h('input', { type: 'text', placeholder: 'Número do chamado' });
   let certo = false;
@@ -117,7 +119,7 @@ function cartaoPacote(p) {
     await post('pv_gravar', { caso_id: p.caso, dados: { pacote: chamado ? { acao: 'chamado', numero: num.value.trim() } : { acao: disputa ? 'disputa' : 'encerrar' } } });
     pacotesFeitos.add(p.caso); telaPendencias(); });
   return h('div', { class: 'card' }, h('b', {}, p.titulo), h('div', { class: 'sub' }, p.texto),
-    chamado ? num : disputa ? null : h('button', { class: 'enviar', onclick: irDevolucoes }, 'Achar o pedido nas Devoluções'), bt, msg);
+    chamado ? num : disputa ? null : h('button', { class: 'enviar', onclick: () => irDevolucoes(p.caso) }, 'Ver o pacote e achar o pedido'), bt, msg);
 }
 function pendencias() {
   const trocas = (dados.trocas || []).filter(t => t.status !== 'resolvido');
@@ -135,7 +137,7 @@ function telaInicio() {
     h('div', { class: 'grande' }, admin() ? [
       b('🧠 Central pós-venda', () => { location.href = 'central/'; }), bPend,
       b('🔎 Pesquisa de produto', ir(telaPesquisa)), b('🛒 Compras', ir(telaComprei)), b('💸 Paguei um custo', ir(telaCusto)),
-      b('📦 Estoque', ir(telaEstoque)), b('🔄 Enviado outra cor', ir(telaCorTrocada)), b('↩️ Devoluções', irDevolucoes),
+      b('📦 Estoque', ir(telaEstoque)), b('🔄 Enviado outra cor', ir(telaCorTrocada)), b('↩️ Devoluções', () => irDevolucoes()),
       b('📋 Contar estoque', ir(telaContar)), b('🧾 Compras lançadas', ir(telaCompras)), b('➕➖ Ajuste de estoque', ir(telaAjuste)),
       b('⚙️ Base', ir(telaBase)), b('📊 Financeiro', ir(telaFinanceiro)),
     ] : [
@@ -1207,7 +1209,7 @@ async function abrir() {
   catch (e) {
     if (MSG[e.message]) return telaEntrar(MSG[e.message]);
     status.textContent = '';
-    montar(h('img', { src: 'logo.png?v=202612100340', alt: 'Logo', class: 'logo' }),
+    montar(h('img', { src: 'logo.png?v=202612111532', alt: 'Logo', class: 'logo' }),
       h('div', { class: 'card' }, h('p', { class: 'erro' }, 'Sem conexão com o servidor.'), h('button', { class: 'enviar', onclick: abrir }, 'Tentar de novo')));
   }
 }

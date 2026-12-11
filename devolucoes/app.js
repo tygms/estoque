@@ -1,8 +1,8 @@
 // Tela do Renato (design 03/12). Dados: backend Apps Script (CONTRATO.md). Nada de dado do comprador aqui.
-import { abrirCamera } from './camera.js?v=202612111255';
-import { lerCodigo } from './leitor.js?v=202612111255';
-import { aba, ABAS, expandir, bonito, acharLido, acharPacote, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612111255';
-import { haQuanto, QUEM, saidasPorDia, saidasReais, saldos } from '../regras.js?v=202612111255';
+import { abrirCamera } from './camera.js?v=202612111532';
+import { lerCodigo } from './leitor.js?v=202612111532';
+import { aba, ABAS, expandir, bonito, acharLido, acharPacote, candidatos, codigoNi, niDoCaso, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612111532';
+import { haQuanto, QUEM, saidasPorDia, saidasReais, saldos } from '../regras.js?v=202612111532';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbxtEOzAMY1nbEFzHWWwwqafz8I38sEYDo7k69J7G4dbZhy1SGYMvHSwgcl8awXonbYz/exec';  // backend Apps Script
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: servidor falso (scripts de teste)
@@ -43,7 +43,8 @@ const quando = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLoca
 let porVoltar = false, ignorar = 0;
 const empilhar = () => history.pushState({ p: 1 }, '');
 const desempilhar = () => { if (history.state && history.state.p) { ignorar++; history.back(); } };
-history.replaceState(null, '');
+let pacotePedido = new URLSearchParams(location.search).get('pacote');  // veio da pendência "Pacote sem pedido" do estoque (11/12)
+history.replaceState(null, '', location.pathname);
 window.addEventListener('popstate', () => {
   if (ignorar) { ignorar--; return; }
   const cam = document.querySelector('.cam-fechar, .cam-erro button');
@@ -94,7 +95,7 @@ async function post(acao, corpo = {}) {
 function telaSenha(msg = '') {
   atual = null; topo(false); status.textContent = '';
   const inp = h('input', { type: 'tel', inputmode: 'numeric', maxlength: '6', placeholder: 'Senha do dia (6 números)' });
-  montar(h('img', { src: 'logo.png?v=202612111255', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
+  montar(h('img', { src: 'logo.png?v=202612111532', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
     h('p', { class: 'sub' }, 'A senha do dia está no PDF das 6h. Admin: a sua senha do estoque.'), inp, msg && h('p', { class: 'erro' }, msg),
     h('button', { class: 'enviar', onclick: async () => { senha = inp.value.trim(); try { await carregar(); reenviarPendentes(); }
       catch (e) { telaSenha(e.message === 'bloqueado' ? 'Este celular foi bloqueado por senha errada. Peça o desbloqueio.' : 'Senha errada.'); } } }, 'Entrar')));
@@ -105,6 +106,13 @@ async function carregar() {
   const j = expandir(await post('listar', { v: 2 }));
   dados = unificar({ respostas: {}, nao_identificadas: [], ...j, nao_identificadas: (j.nao_identificadas || []).filter(n => !(/^TESTE/i.test(n.rastreio || '') && Date.now() - new Date(n.em) > 864e5)) });  // teste some em 1 dia
   status.textContent = ''; topo(true); telaLista();
+  if (pacotePedido) {
+    const n = niDoCaso(dados.nao_identificadas, pacotePedido), dono = n ? null : dados.tickets.find(t => niDoCaso([(dados.respostas[t.uid] || {}).unificado || {}], pacotePedido));
+    pacotePedido = null;
+    if (n) { empilhar(); telaNi(n); window.scrollTo(0, 0); }
+    else if (dono) abrirTicket(dono);
+    else status.textContent = 'Este pacote já saiu da lista.';
+  }
 }
 
 const NOMES = { shopee: 'Shopee', tiktok: 'TikTok', mercadolivre: 'Mercado Livre' };
@@ -790,8 +798,20 @@ function cartaoVinculo(n, editando = false) {
   }
   const loja = h('select', {}, Object.entries(NOMES).map(([k, v]) => h('option', { value: k }, v)));
   loja.value = n.plataforma || 'shopee';
-  const ped = h('input', { type: 'text', placeholder: 'Nº do pedido', value: n.vinculado ? n.pedido || '' : n.rastreio || '' });
+  const ped = h('input', { type: 'text', placeholder: 'Pedido ou rastreio', value: n.vinculado ? n.pedido || '' : n.rastreio || '' });
   const prod = seletorItem(); prod.value = n.item_id || (n.item_nome ? ITEM_OUTRO : '');
+  // Achar o pedido (operador 11/12): mostra de quem é o número digitado e, sem número, os pedidos do mesmo produto. Tocar escolhe.
+  const sug = h('div', {});
+  const cartaoPedido = t => h('div', { class: 'card dono', onclick: () => { ped.value = t.pedido; if (NOMES[t.plataforma]) loja.value = t.plataforma; if (!prod.value && t.item_id) prod.value = t.item_id; sugerir(); } },
+    h('b', {}, t.pedido), h('div', { class: 'sku' }, skuDe(t)), h('div', { class: 'sub' }, [NOMES[t.plataforma], t.procurar ? 'Renato está procurando' : respondida(t) ? 'já conferido' : TAG[t.faixa]].filter(Boolean).join(' · ')));
+  const sugerir = () => {
+    const q = ped.value.trim(), certo = donoDoCodigo(dados.tickets, q), xs = q ? (certo ? [certo] : acharPacote(dados.tickets, q)) : candidatos(dados.tickets, prod.value, respondida);
+    sug.replaceChildren(...(certo ? [h('div', { class: 'achou' }, '✓ O pacote vai para este pedido. Confira e toque em Salvar.'), cartaoPedido(certo)]
+      : xs.length ? [h('p', { class: 'sub' }, q ? 'Toque no pedido certo:' : 'Pode ser um destes (mesmo produto). Toque no certo:'), ...xs.map(cartaoPedido)]
+      : q.length >= 5 ? [h('div', { class: 'nao-achou' }, '✗ Este pedido não está na lista das devoluções. Confira o número.')] : []));
+  };
+  ped.addEventListener('input', sugerir); prod.addEventListener('change', sugerir); sugerir();
+  const ler = botaoLer(ped, () => dados.tickets, r => { if (r.achados.length === 1) ped.value = r.achados[0].pedido; sugerir(); });
   const qtd = h('input', { type: 'tel', inputmode: 'numeric', value: String(n.quantidade || 1), 'aria-label': 'Quantidade', style: 'width:90px' });
   let destino = n.estoque || '';
   const destinos = [['sim', 'Volta ao estoque'], ['nao', 'Troca com fornecedor']].map(([v, txt]) => { const b = h('button', { class: v === destino ? 'on' : 'sec', onclick: () => {
@@ -802,13 +822,14 @@ function cartaoVinculo(n, editando = false) {
     if (!outro && !item) return diz('Escolha o produto.');
     if (!/^[1-9]\d{0,3}$/.test(qtd.value.trim())) return diz('Escreva a quantidade.');
     if (!outro && !destino) return diz('Marque para onde vai.');
-    const v = { id: n.id, plataforma: loja.value, pedido: ped.value.trim().toUpperCase(), item_id: item ? item.id : '',
+    const dono = donoDoCodigo(dados.tickets, ped.value);
+    const v = { id: n.id, plataforma: (dono && NOMES[dono.plataforma] && dono.plataforma) || loja.value, pedido: dono ? dono.pedido : ped.value.trim().toUpperCase(), item_id: item ? item.id : '',
       item_nome: item ? item.nome : 'Outro produto (não é do estoque)', quantidade: Number(qtd.value.trim()), estoque: outro ? '' : destino };
     bt.disabled = true; bt.textContent = 'Salvando…';
-    try { await post('ni_vincular', v); Object.assign(n, v, { vinculado: true }); telaNi(n); document.querySelector('.vinculo-ok')?.scrollIntoView({ block: 'center' }); }
+    try { await post('ni_vincular', v); if (dono) guardar('pacote:' + codigoNi(n), '1', sessionStorage); Object.assign(n, v, { vinculado: true }); telaNi(n); document.querySelector('.vinculo-ok')?.scrollIntoView({ block: 'center' }); }
     catch (e) { diz('Não salvou (' + e.message + '). Tente de novo.'); bt.disabled = false; bt.textContent = 'Salvar'; } } }, 'Salvar');
   return h('div', { class: 'card' }, h('b', {}, n.vinculado ? '✏️ Retificar o vínculo' : '🔗 Vincular ao pedido e ao produto'),
-    h('div', { class: 'campo' }, 'Loja', loja), h('div', { class: 'campo' }, 'Pedido', ped), prod, h('div', { class: 'campo' }, 'Quantidade', qtd),
+    h('div', { class: 'campo' }, 'Loja', loja), h('b', {}, 'De qual pedido é?'), h('div', { class: 'barra' }, ped, ler), sug, prod, h('div', { class: 'campo' }, 'Quantidade', qtd),
     h('div', { class: 'campo' }, h('b', {}, 'Para onde vai?'), h('div', { class: 'sn' }, ...destinos)),
     h('p', { class: 'sub' }, 'Sem pedido? Deixe em branco. O estoque atualiza em até 15 minutos.'), msg, bt);
 }
@@ -817,7 +838,7 @@ function telaNi(n) {
   atual = 'ni';
   const ids = n.arquivos || [];
   montar(h('button', { class: 'sec', onclick: () => voltarLista() }, '← Voltar'),
-    h('div', { class: 'card travada' }, h('div', { class: 'cadeado' }, '🔒'), h('b', {}, n.rastreio || 'Sem rastreio'),
+    h('div', { class: 'card travada' }, h('div', { class: 'cadeado' }, '🔒'), h('b', {}, n.rastreio || 'Pacote sem código'),
       h('div', { class: 'sub' }, n.vinculado ? `✓ Vinculada${n.pedido ? ' ao pedido ' + n.pedido : ''}` : 'Devolução não identificada'), h('p', { class: 'sub' }, `Registrada em ${quando(n.em)}`),
       h('p', {}, n.descricao || '—'), n.item_nome ? h('p', {}, `Produto: ${n.quantidade || 1}× ${n.item_nome}`) : null,
       n.estoque ? h('p', {}, `Destino: ${n.estoque === 'sim' ? 'Volta ao estoque' : 'Troca com fornecedor'}`) : null,
