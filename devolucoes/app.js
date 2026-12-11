@@ -1,8 +1,8 @@
 // Tela do Renato (design 03/12). Dados: backend Apps Script (CONTRATO.md). Nada de dado do comprador aqui.
-import { abrirCamera } from './camera.js?v=202612111843';
-import { lerCodigo } from './leitor.js?v=202612111843';
-import { aba, ABAS, expandir, bonito, acharLido, acharPacote, candidatos, codigoNi, niDoCaso, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612111843';
-import { haQuanto, QUEM, saidasPorDia, saidasReais, saldos } from '../regras.js?v=202612111843';
+import { abrirCamera } from './camera.js?v=202612111949';
+import { lerCodigo } from './leitor.js?v=202612111949';
+import { aba, ABAS, expandir, bonito, acharLido, acharPacote, candidatos, codigoNi, niDoCaso, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612111949';
+import { haQuanto, QUEM, saidasPorDia, saidasReais, saldos } from '../regras.js?v=202612111949';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbxtEOzAMY1nbEFzHWWwwqafz8I38sEYDo7k69J7G4dbZhy1SGYMvHSwgcl8awXonbYz/exec';  // backend Apps Script
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: servidor falso (scripts de teste)
@@ -95,7 +95,7 @@ async function post(acao, corpo = {}) {
 function telaSenha(msg = '') {
   atual = null; topo(false); status.textContent = '';
   const inp = h('input', { type: 'tel', inputmode: 'numeric', maxlength: '6', placeholder: 'Senha do dia (6 números)' });
-  montar(h('img', { src: 'logo.png?v=202612111843', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
+  montar(h('img', { src: 'logo.png?v=202612111949', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
     h('p', { class: 'sub' }, 'A senha do dia está no PDF das 6h. Admin: a sua senha do estoque.'), inp, msg && h('p', { class: 'erro' }, msg),
     h('button', { class: 'enviar', onclick: async () => { senha = inp.value.trim(); try { await carregar(); reenviarPendentes(); }
       catch (e) { telaSenha(e.message === 'bloqueado' ? 'Este celular foi bloqueado por senha errada. Peça o desbloqueio.' : 'Senha errada.'); } } }, 'Entrar')));
@@ -162,7 +162,7 @@ function topo(ligado) {
       const achados = buscar(todos(), inp.value);
       res.replaceChildren(...achados.slice(0, 20).map(t => h('div', { class: 'aviso', onclick: () => {
         fechar(true); t.ni ? telaNi(t.ni) : abrirDoPacote(t); } },
-        h('b', {}, t.pedido), h('div', { class: 'sub' }, t.ni ? [sobreNi(t.ni), skuDe(t)].filter(Boolean).join(' · ') : `${skuDe(t)} · ${NOMES[t.plataforma]} · ${respondida(t) ? 'respondida' : TAG[t.faixa]}`))));
+        h('b', {}, t.pedido), ...etiquetas(t), h('div', { class: 'sub' }, t.ni ? [sobreNi(t.ni), skuDe(t)].filter(Boolean).join(' · ') : `${skuDe(t)} · ${NOMES[t.plataforma]} · ${respondida(t) ? 'respondida' : TAG[t.faixa]}`))));
       return achados.length;
     };
     const res = h('div', {}), inp = h('input', { type: 'text', placeholder: 'Número do pedido ou rastreio', oninput: procurar });
@@ -263,7 +263,7 @@ function telaLista() {
   const visiveis = daAba('conferir').filter(t => filtro === 'todos' || ['procurar', 'vencida'].includes(grupoDaFila(t)) || (filtro === 'amanha' ? ['urgente', 'nao_localizada', 'amanha'].includes(t.faixa) : t.faixa !== 'depois'));
   const linha = t => h('div', { class: 'card' + (t.uid === saindo ? ' sai' : ''), 'data-uid': t.uid,
       onclick: () => t.ni ? (empilhar(), telaNi(t.ni)) : abrirTicket(t) },
-    h('div', {}, !t.ni && novidade(t.chegou_em) && !respondida(t) ? h('span', { class: 'ponto', title: 'chegou ontem' }) : null, h('b', {}, t.pedido),
+    h('div', {}, !t.ni && novidade(t.chegou_em) && !respondida(t) ? h('span', { class: 'ponto', title: 'chegou ontem' }) : null, h('b', {}, t.pedido), ...etiquetas(t),
       skuDe(t) ? h('div', { class: 'sku' }, skuDe(t)) : null, h('div', { class: 'sub' }, t.ni ? sobreNi(t.ni) : NOMES[t.plataforma]), t.ni ? null : fatal(t), t.procurar && !respondida(t) ? h('div', { class: 'procurar' }, '🔎 Procurar o pacote de novo') : null, respondida(t) ? tagUni(t) : null, t.ni && t.ni.vinculado && t.ni.pedido ? h('div', { class: 'unificado' }, `🔗 Pacote sem ID vinculado · ${t.ni.rastreio ? 'rastreio ' + t.ni.rastreio : 'sem rastreio'}`) : null),
     t.ni ? h('span', { class: 'tag feito' }, t.ni.vinculado && t.ni.pedido ? '🔗 Vinculado' : '🔒 Sem ID')
       : respondida(t) ? h('span', { class: 'tag ' + situacao(dados.respostas[t.uid])[1] }, situacao(dados.respostas[t.uid])[0])
@@ -351,7 +351,9 @@ function reenviarPendentes() { for (const id of [...CAPTURAS.keys()]) enviarCapt
 
 const skuDe = t => { const o = respondida(t) && t.sku_confirmar ? dados.respostas[t.uid] : null;  // respondida sem SKU: o que o Renato disse (vem em `produto`)
   return o && !o.nao_recebido && o.item_nome ? `${o.produto} · ${(o.unidades || []).length || 1} un.` : skuDaVenda(t, dados.itens || []); };  // "KMF4-C · 1 unidade" em todas as abas
-const cabecalho = t => h('div', { class: 'card' }, fatal(t), h('b', {}, `${t.pedido} · ${NOMES[t.plataforma]}`),
+// Etiquetas (operador 11/12): de onde veio o pedido e, nos Flex, o desconto dos motoboys.
+const etiquetas = t => [t.tag_canal ? h('span', { class: 'tag canal' }, t.tag_canal) : null, t.tag_desconto ? h('span', { class: 'tag desconto' }, t.tag_desconto) : null].filter(Boolean);
+const cabecalho = t => h('div', { class: 'card' }, fatal(t), h('b', {}, `${t.pedido} · ${NOMES[t.plataforma]}`), ...etiquetas(t),
   h('div', { class: 'sku' }, skuDe(t)), (t.skus || []).length ? h('div', { class: 'sub' }, t.titulo ?? `${t.produto} ${t.variante || ''}`) : null,
   h('div', { style: 'margin-top:6px' }, etiqueta(t)));
 const listaArquivos = nomes => nomes.length ? h('div', { class: 'thumbs' }, nomes.map(n => h('span', {}, `✓ ${NOMES_CAMPO[campoDoNome(n)] || ''} ${n}`)))
