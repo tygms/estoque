@@ -1,8 +1,8 @@
 // Tela do Renato (design 03/12). Dados: backend Apps Script (CONTRATO.md). Nada de dado do comprador aqui.
-import { abrirCamera } from './camera.js?v=202612111532';
-import { lerCodigo } from './leitor.js?v=202612111532';
-import { aba, ABAS, expandir, bonito, acharLido, acharPacote, candidatos, codigoNi, niDoCaso, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612111532';
-import { haQuanto, QUEM, saidasPorDia, saidasReais, saldos } from '../regras.js?v=202612111532';
+import { abrirCamera } from './camera.js?v=202612111602';
+import { lerCodigo } from './leitor.js?v=202612111602';
+import { aba, ABAS, expandir, bonito, acharLido, acharPacote, candidatos, codigoNi, niDoCaso, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612111602';
+import { haQuanto, QUEM, saidasPorDia, saidasReais, saldos } from '../regras.js?v=202612111602';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbxtEOzAMY1nbEFzHWWwwqafz8I38sEYDo7k69J7G4dbZhy1SGYMvHSwgcl8awXonbYz/exec';  // backend Apps Script
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: servidor falso (scripts de teste)
@@ -95,7 +95,7 @@ async function post(acao, corpo = {}) {
 function telaSenha(msg = '') {
   atual = null; topo(false); status.textContent = '';
   const inp = h('input', { type: 'tel', inputmode: 'numeric', maxlength: '6', placeholder: 'Senha do dia (6 números)' });
-  montar(h('img', { src: 'logo.png?v=202612111532', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
+  montar(h('img', { src: 'logo.png?v=202612111602', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
     h('p', { class: 'sub' }, 'A senha do dia está no PDF das 6h. Admin: a sua senha do estoque.'), inp, msg && h('p', { class: 'erro' }, msg),
     h('button', { class: 'enviar', onclick: async () => { senha = inp.value.trim(); try { await carregar(); reenviarPendentes(); }
       catch (e) { telaSenha(e.message === 'bloqueado' ? 'Este celular foi bloqueado por senha errada. Peça o desbloqueio.' : 'Senha errada.'); } } }, 'Entrar')));
@@ -134,7 +134,11 @@ const etiqueta = (t, attrs = {}) => t.faixa === 'a_caminho' || SIMPLES.includes(
 setInterval(() => document.querySelectorAll('.vivo[data-alvo]').forEach(e => { if (e.dataset.alvo) e.textContent = bonito(falta(e.dataset.alvo)); }), 30000);
 const chegaram = () => dados.tickets.filter(t => t.faixa !== 'fora' && novidade(t.chegou_em) && !respondida(t));  // respondida sai do sino (operador 05/12)
 // Não identificada vira "ticket" de histórico: rastreio no lugar do pedido.
-const comoTicket = n => ({ uid: 'ni:' + (n.id || n.em), pedido: n.rastreio || 'Sem rastreio', rastreio: n.rastreio, ni: n });
+// Operador 11/12: vinculado aparece pelo número do pedido (antes "Sem rastreio", não dava para achar); a busca acha pelo pedido,
+// pelo código da etiqueta e pelo NI da pendência.
+const nomeNi = n => n.vinculado && n.pedido ? n.pedido : n.rastreio || `Pacote sem código · ${quando(n.em)}`;
+const sobreNi = n => n.vinculado ? [NOMES[n.plataforma], n.pedido ? 'pacote vinculado à mão' : 'pacote sem pedido'].filter(Boolean).join(' · ') : 'Devolução não identificada';
+const comoTicket = n => ({ uid: 'ni:' + (n.id || n.em), pedido: nomeNi(n), rastreio: n.rastreio, codigos: [n.pedido, codigoNi(n)].filter(Boolean), ni: n });
 
 // Sino e lupa no topo (operador 03/12)
 function topo(ligado) {
@@ -158,7 +162,7 @@ function topo(ligado) {
       const achados = buscar(todos(), inp.value);
       res.replaceChildren(...achados.slice(0, 20).map(t => h('div', { class: 'aviso', onclick: () => {
         fechar(true); t.ni ? telaNi(t.ni) : abrirDoPacote(t); } },
-        h('b', {}, t.pedido), h('div', { class: 'sub' }, t.ni ? ['Devolução não identificada', skuDe(t)].filter(Boolean).join(' · ') : `${skuDe(t)} · ${NOMES[t.plataforma]} · ${respondida(t) ? 'respondida' : TAG[t.faixa]}`))));
+        h('b', {}, t.pedido), h('div', { class: 'sub' }, t.ni ? [sobreNi(t.ni), skuDe(t)].filter(Boolean).join(' · ') : `${skuDe(t)} · ${NOMES[t.plataforma]} · ${respondida(t) ? 'respondida' : TAG[t.faixa]}`))));
       return achados.length;
     };
     const res = h('div', {}), inp = h('input', { type: 'text', placeholder: 'Número do pedido ou rastreio', oninput: procurar });
@@ -260,7 +264,7 @@ function telaLista() {
   const linha = t => h('div', { class: 'card' + (t.uid === saindo ? ' sai' : ''), 'data-uid': t.uid,
       onclick: () => t.ni ? (empilhar(), telaNi(t.ni)) : abrirTicket(t) },
     h('div', {}, !t.ni && novidade(t.chegou_em) && !respondida(t) ? h('span', { class: 'ponto', title: 'chegou ontem' }) : null, h('b', {}, t.pedido),
-      skuDe(t) ? h('div', { class: 'sku' }, skuDe(t)) : null, h('div', { class: 'sub' }, t.ni ? 'Devolução não identificada' : NOMES[t.plataforma]), t.ni ? null : fatal(t), t.procurar && !respondida(t) ? h('div', { class: 'procurar' }, '🔎 Procurar o pacote de novo') : null, respondida(t) ? tagUni(t) : null),
+      skuDe(t) ? h('div', { class: 'sku' }, skuDe(t)) : null, h('div', { class: 'sub' }, t.ni ? sobreNi(t.ni) : NOMES[t.plataforma]), t.ni ? null : fatal(t), t.procurar && !respondida(t) ? h('div', { class: 'procurar' }, '🔎 Procurar o pacote de novo') : null, respondida(t) ? tagUni(t) : null),
     t.ni ? h('span', { class: 'tag feito' }, t.ni.vinculado ? '🔗 Vinculada' : '🔒 Registrada')
       : respondida(t) ? h('span', { class: 'tag ' + situacao(dados.respostas[t.uid])[1] }, situacao(dados.respostas[t.uid])[0])
       : etiqueta(t));
@@ -838,7 +842,7 @@ function telaNi(n) {
   atual = 'ni';
   const ids = n.arquivos || [];
   montar(h('button', { class: 'sec', onclick: () => voltarLista() }, '← Voltar'),
-    h('div', { class: 'card travada' }, h('div', { class: 'cadeado' }, '🔒'), h('b', {}, n.rastreio || 'Pacote sem código'),
+    h('div', { class: 'card travada' }, h('div', { class: 'cadeado' }, '🔒'), h('b', {}, nomeNi(n)), n.vinculado && n.rastreio && n.pedido ? h('div', { class: 'sub' }, `Código da etiqueta: ${n.rastreio}`) : null,
       h('div', { class: 'sub' }, n.vinculado ? `✓ Vinculada${n.pedido ? ' ao pedido ' + n.pedido : ''}` : 'Devolução não identificada'), h('p', { class: 'sub' }, `Registrada em ${quando(n.em)}`),
       h('p', {}, n.descricao || '—'), n.item_nome ? h('p', {}, `Produto: ${n.quantidade || 1}× ${n.item_nome}`) : null,
       n.estoque ? h('p', {}, `Destino: ${n.estoque === 'sim' ? 'Volta ao estoque' : 'Troca com fornecedor'}`) : null,
