@@ -665,7 +665,12 @@
   function montarDocs() {
     docs = [...casos.values()].map(c => {
       const d = { ...JSON.parse(JSON.stringify(c.resumo)), historico: (c.resumo.ultimas || []).slice() };
-      for (const l of decisoesDe.get(c.id) || []) mesclar(d, JSON.parse(JSON.stringify(l.dados)));
+      const reaberto = (d.erro_expedicao || {}).reaberto_em;  // operador 11/12: pergunta reaberta, a resposta de antes não vale
+      for (const l of decisoesDe.get(c.id) || []) {
+        const dd = JSON.parse(JSON.stringify(l.dados));
+        if (reaberto && (dd.atualizado_em_central || "") <= reaberto) delete dd.erro_expedicao_resposta;
+        mesclar(d, dd);
+      }
       // Vencido (operador 08/12): o item não some; fica em Decidir com a etiqueta até a decisão dele (que vale mesmo atrasada)
       const agoraMs = Date.now(), semana = agoraMs - 7 * 86400e3;
       for (const x of d.partes || []) {
