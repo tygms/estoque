@@ -248,7 +248,26 @@ export function periodo(qual, hoje = new Date()) {
   if (qual === 'mes_passado') { const fim = new Date(d.getFullYear(), d.getMonth(), 0); return [iso(new Date(fim.getFullYear(), fim.getMonth(), 1)), iso(fim)]; }
   return ['', ''];
 }
-export function resumoPainel(linhas, ini = '', fim = '') {
+// operador 11/12: custo da mercadoria = preço médio das compras do período (ponderado pela quantidade); sem compra no período, o custo da base
+export function custoMedio(compras, base, item, ini = '', fim = '') {
+  const cs = (compras || []).filter(([i, d]) => i === item && (!ini || d >= ini) && (!fim || d <= fim));
+  const q = cs.reduce((a, c) => a + Number(c[2] || 0), 0);
+  if (q > 0) return cs.reduce((a, c) => a + Number(c[2] || 0) * Number(c[3] || 0), 0) / q;  // sem arredondar: só o valor final
+  return (base || {})[item] ?? null;
+}
+const r2 = v => Math.round(v * 100) / 100;
+function comCusto(l, cm) {  // refaz o valor da linha com o custo médio do período
+  if (l.card === 'prejuizo' && l.custo && cm != null) return { ...l, valor: r2(l.unidades * cm) };
+  if (l.card === 'compensacao' && l.venda != null && l.item) {
+    const merc = cm != null ? r2(l.unidades * cm) : 0;
+    const lucro = r2(l.venda - merc), mercadoria = l.voltou ? 0 : merc;  // voltou ao estoque: a mercadoria fica no estoque, sobra o lucro
+    return { ...l, lucro, mercadoria, valor: r2(lucro + mercadoria + (l.frete || 0)) };
+  }
+  if (l.card === 'compensacao') return { ...l, lucro: r2((l.venda ?? l.valor ?? 0)), mercadoria: 0 };
+  return l;
+}
+export function resumoPainel(linhas, ini = '', fim = '', compras = [], base = {}) {
+  linhas = linhas.map(l => comCusto(l, l.item ? custoMedio(compras, base, l.item, ini, fim) : null));
   const noPeriodo = l => (!ini || (l.data && l.data >= ini)) && (!fim || !l.data || l.data <= fim);
   const soma = (ls, k = 'valor') => Math.round(ls.reduce((a, l) => a + (Number(l[k]) || 0), 0) * 100) / 100;
   const card = (nome, filtra) => { const ls = linhas.filter(l => l.card === nome && (!filtra || noPeriodo(l)));
@@ -260,7 +279,9 @@ export function resumoPainel(linhas, ini = '', fim = '') {
   p.taxas = Math.round((p.taxa + p.taxaVenda - p.frete) * 100) / 100;
   p.porLoja = {};  // operador 11/12: custo de cada plataforma, explícito
   for (const l of p.linhas) { const k = l.loja || 'outra'; p.porLoja[k] = Math.round(((p.porLoja[k] || 0) + (Number(l.valor) || 0) + (Number(l.taxa) || 0) + (Number(l.taxa_venda) || 0)) * 100) / 100; }
-  Object.assign(c, { confirmada: soma(c.linhas.filter(l => l.confirmado)), aConfirmar: soma(c.linhas.filter(l => !l.confirmado)) });
+  const ok = c.linhas.filter(l => l.confirmado);
+  Object.assign(c, { confirmada: soma(ok), aConfirmar: soma(c.linhas.filter(l => !l.confirmado)),
+    lucro: soma(ok, 'lucro'), mercadoria: soma(ok, 'mercadoria'), frete: soma(ok, 'frete') });
   const balanco = Math.round((c.confirmada - p.total) * 100) / 100;  // o que entrou de volta (loja, disputa, motoboys) − o que perdemos
   const at = card('antes_triagem', true); at.total = Math.round(at.linhas.reduce((a, l) => a + (Number(l.taxa) || 0) + (Number(l.taxa_venda) || 0), 0) * 100) / 100;
   return { prejuizo: p, compensacao: c, semCusto: card('sem_custo', true), antesTriagem: at, balanco, estoque: card('estoque', true), troca: card('troca'), motoboy: card('motoboy'), plataforma: card('plataforma'), cliente: card('cliente') };

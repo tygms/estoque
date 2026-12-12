@@ -1,8 +1,8 @@
 // Tela do Renato (design 03/12). Dados: backend Apps Script (CONTRATO.md). Nada de dado do comprador aqui.
-import { abrirCamera } from './camera.js?v=202612112118';
-import { lerCodigo } from './leitor.js?v=202612112118';
-import { aba, ABAS, expandir, bonito, acharLido, acharPacote, candidatos, codigoNi, niDoCaso, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612112118';
-import { haQuanto, QUEM, saidasPorDia, saidasReais, saldos } from '../regras.js?v=202612112118';
+import { abrirCamera } from './camera.js?v=202612112144';
+import { lerCodigo } from './leitor.js?v=202612112144';
+import { aba, ABAS, expandir, bonito, acharLido, acharPacote, candidatos, codigoNi, niDoCaso, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612112144';
+import { haQuanto, QUEM, saidasPorDia, saidasReais, saldos } from '../regras.js?v=202612112144';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbxtEOzAMY1nbEFzHWWwwqafz8I38sEYDo7k69J7G4dbZhy1SGYMvHSwgcl8awXonbYz/exec';  // backend Apps Script
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: servidor falso (scripts de teste)
@@ -95,7 +95,7 @@ async function post(acao, corpo = {}) {
 function telaSenha(msg = '') {
   atual = null; topo(false); status.textContent = '';
   const inp = h('input', { type: 'tel', inputmode: 'numeric', maxlength: '6', placeholder: 'Senha do dia (6 números)' });
-  montar(h('img', { src: 'logo.png?v=202612112118', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
+  montar(h('img', { src: 'logo.png?v=202612112144', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
     h('p', { class: 'sub' }, 'A senha do dia está no PDF das 6h. Admin: a sua senha do estoque.'), inp, msg && h('p', { class: 'erro' }, msg),
     h('button', { class: 'enviar', onclick: async () => { senha = inp.value.trim(); try { await carregar(); reenviarPendentes(); }
       catch (e) { telaSenha(e.message === 'bloqueado' ? 'Este celular foi bloqueado por senha errada. Peça o desbloqueio.' : 'Senha errada.'); } } }, 'Entrar')));
@@ -420,7 +420,7 @@ function telaDados() {
   const voltar = h('button', { class: 'sec', onclick: () => voltarLista() }, '← Voltar');
   if (!p) return montar(voltar, h('div', { class: 'card' }, h('p', {}, 'Os dados ainda não chegaram. Tente de novo em até 15 minutos.')));
   const [ini, fim] = qual === 'datas' ? [de, ate] : periodo(qual);
-  const r = resumoPainel(p.linhas, ini, fim), dia = d => d ? d.slice(8, 10) + '/' + d.slice(5, 7) : '';
+  const r = resumoPainel(p.linhas, ini, fim, p.compras, p.custo_base), dia = d => d ? d.slice(8, 10) + '/' + d.slice(5, 7) : '';
   const bt = (id, txt) => h('button', { class: qual === id ? 'on' : 'sec', onclick: () => { filtroDados = [id, de, ate]; telaDados(); } }, txt);
   const data = (i, v) => h('input', { type: 'date', value: v, min: p.desde, 'aria-label': i === 1 ? 'De' : 'Até', onchange: e => { filtroDados[i] = e.target.value; telaDados(); } });
   const lista = ls => [...ls].sort((a, b) => String(b.data).localeCompare(String(a.data))).map(l => h('div', { class: 'aviso' },
@@ -430,6 +430,7 @@ function telaDados() {
     l.taxa || l.taxa_venda ? h('div', { class: 'sub' }, [l.valor ? `Produto ${reais(l.valor)}` : '',
       l.taxa ? `Prejuízo da devolução ${reais(l.taxa)}` + (l.frete ? `: frete ${reais(l.frete)} · taxas ${reais(Math.max(0, l.taxa - l.frete))}` : '') : '',
       l.taxa_venda ? `Taxas da venda ${reais(l.taxa_venda)}` : ''].filter(Boolean).join(' · ')) : null,
+    l.lucro != null && l.card === 'compensacao' ? h('div', { class: 'sub' }, `Lucro ${reais(l.lucro)} · Mercadoria ${reais(l.mercadoria)}${l.frete ? ` · Frete ${reais(l.frete)}` : ''}${l.voltou ? ' · a mercadoria voltou ao estoque' : ''}`) : null,
     l.link ? h('a', { href: l.link, target: '_blank', rel: 'noopener', class: 'sub' }, 'Ver o pedido na loja ↗') : null));
   const bloco = (titulo, valor, linhas, sub, cor = '') => h('details', { class: 'card dado ' + cor }, h('summary', {}, h('span', {}, titulo, sub ? h('div', { class: 'sub' }, sub) : null), h('b', {}, reais(valor))),
     linhas.length ? lista(linhas) : h('p', { class: 'sub' }, 'Nada aqui.'));
@@ -442,7 +443,7 @@ function telaDados() {
       + (p.taxa_a_conferir ? ` · Incompleto: falta conferir a taxa de ${p.taxa_a_conferir} devoluções` : ''), 'ruim'),
     h('div', { class: 'card' }, h('div', { class: 'sub' }, 'Prejuízo por plataforma'),
       ...['shopee', 'tiktok', 'mercadolivre'].map(k => h('div', { class: 'linha' }, h('span', {}, NOMES[k] || k), h('b', {}, reais(r.prejuizo.porLoja[k] || 0))))),
-    bloco('Compensação confirmada', r.compensacao.confirmada, r.compensacao.linhas, `Falta confirmar: ${reais(r.compensacao.aConfirmar)}`, 'bom'),
+    bloco('Compensação confirmada', r.compensacao.confirmada, r.compensacao.linhas, `Lucro ${reais(r.compensacao.lucro)} · Mercadoria ${reais(r.compensacao.mercadoria)} · Frete ${reais(r.compensacao.frete)} · Falta confirmar ${reais(r.compensacao.aConfirmar)}`, 'bom'),
     h('div', { class: 'card dado ' + (r.balanco < 0 ? 'ruim' : 'bom') }, h('div', { class: 'linha' },
       h('span', {}, 'Balanço do período', h('div', { class: 'sub' }, 'Compensação confirmada (loja, disputas e motoboys) menos os prejuízos')), h('b', {}, reais(r.balanco)))),
     bloco('Devoluções sem custo', 0, r.semCusto.linhas, `${r.semCusto.linhas.length} devoluções em que a loja não cobrou nada`),
