@@ -260,7 +260,8 @@ export function resumoPainel(linhas, ini = '', fim = '') {
   p.porLoja = {};  // operador 11/12: custo de cada plataforma, explícito
   for (const l of p.linhas) { const k = l.loja || 'outra'; p.porLoja[k] = Math.round(((p.porLoja[k] || 0) + (Number(l.valor) || 0) + (Number(l.taxa) || 0) + (Number(l.taxa_venda) || 0)) * 100) / 100; }
   Object.assign(c, { confirmada: soma(c.linhas.filter(l => l.confirmado)), aConfirmar: soma(c.linhas.filter(l => !l.confirmado)) });
-  return { prejuizo: p, compensacao: c, estoque: card('estoque', true), troca: card('troca'), motoboy: card('motoboy'), plataforma: card('plataforma'), cliente: card('cliente') };
+  const balanco = Math.round((c.confirmada - p.total) * 100) / 100;  // o que entrou de volta (loja, disputa, motoboys) − o que perdemos
+  return { prejuizo: p, compensacao: c, semCusto: card('sem_custo', true), balanco, estoque: card('estoque', true), troca: card('troca'), motoboy: card('motoboy'), plataforma: card('plataforma'), cliente: card('cliente') };
 }
 // Onde está a mercadoria de uma devolução respondida (aba Respondidas).
 // De qual pedido é este código? Número do pedido, da devolução ou rastreio (o Mac manda em `codigos`; operador 09/12).
