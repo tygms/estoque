@@ -335,7 +335,7 @@
     const detalhe = el("div", {});
     const qtd = () => el("input", { type: "number", min: "1", value: "1", class: "campo-qtd", "aria-label": "Quantidade", style: "width:5em" });
     const itemDiferente = () => {
-      const lista = (extras.itens_sku || []);
+      const lista = ((extras.chaves || {}).itens_sku || []);
       const sel = el("select", { "aria-label": "Produto que foi enviado" }, el("option", { value: "" }, "Escolha o produto que foi"),
         ...lista.map(i => el("option", { value: i.id }, `${i.sku} — ${i.nome}`)));
       const q = qtd(), aviso2 = el("p", { class: "ref" }, "");
