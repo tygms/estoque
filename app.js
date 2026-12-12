@@ -110,7 +110,7 @@ function telaControles() {
       await enviar('rodar', k); st.textContent = 'pedido: começa em até 15 min'; })), st, horas(k)]; };
   const robo = (titulo, ligada, aoTrocar, ...dentro) => h('details', { class: 'robo' },
     h('summary', {}, h('span', {}, '▸ ' + titulo), aoTrocar ? chave(ligada, aoTrocar) : null), ...dentro);
-  const autoPos = ult('auto_posvenda') ? ult('auto_posvenda') === 'ligar' : rb.auto_posvenda !== false;
+  const autoPos = ult('auto_posvenda') ? ult('auto_posvenda') === 'ligar' : rb.auto_posvenda === true;  // sem saber o estado, mostra desligada
   const pesq = ult('pesquisa') ? ult('pesquisa') === 'ativar' : rb.pesquisa_pausada === false;
   const vic = (ult('coleta_victor') || rb.coleta_victor) === 'sim';
   montar(h('h2', {}, '⚙️ Controles'),
