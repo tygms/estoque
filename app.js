@@ -1,5 +1,5 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
-import { pesquisaNovas, itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas, pendentesEntrada, idPendente } from './regras.js?v=202612120000';
+import { pesquisaNovas, itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas, pendentesEntrada, idPendente } from './regras.js?v=202612041951';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbx7lL3V6Q-HZq0x0SKEjXfhGTDTtnn78f8CTotzV72eD95AcAV9WBo2lKE6rrjoS-PbUw/exec';
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: backend/teste/servidor.mjs (Code.gs no simulador)
@@ -74,7 +74,7 @@ function telaEntrar(msg = '') {
     } catch (e) { telaEntrar(MSG[e.message] || 'Sem conexão. Tente de novo.'); }
   } }, 'Entrar');
   inp.onkeydown = e => { if (e.key === 'Enter') bt.click(); };
-  montar(h('img', { src: 'logo.png?v=202612120000', alt: 'Logo', class: 'logo' }),
+  montar(h('img', { src: 'logo.png?v=202612041400', alt: 'Logo', class: 'logo' }),
     h('div', { class: 'card' }, h('h2', {}, 'Entrar'), h('p', { class: 'sub' }, 'Estoque e Devoluções: a sua senha abre a sua área.'), inp, msg && h('p', { class: 'erro' }, msg), bt));
 }
 
@@ -1252,7 +1252,7 @@ function telaFinanceiro(mes = mesAgora()) {
       h('div', { class: 'linha' }, h('b', {}, cat), h('b', {}, reais(ls.reduce((a, c) => a + Number(c.valor), 0)))),
       ls.map(c => h('div', { class: 'linha' }, h('span', {}, `${quando(c.em)} · ${c.motivo || ''} `, h('span', { class: 'sub' }, c.quem),
           Number(c.parcelas) > 1 ? h('span', { class: 'tag' }, `${c.parcelas}x`) : null, c.prazo === 'sim' ? h('span', { class: 'tag' }, c.pago_em ? 'a prazo · pago' : 'a prazo') : null),
-        h('span', {}, reais(c.valor), ' ', link(c), ' ', botaoExcluir('custos', c.id, () => telaFinanceiro(mes)))))))
+        h('span', { class: 'acoes-l' }, h('b', {}, reais(c.valor)), link(c), botaoExcluir('custos', c.id, () => telaFinanceiro(mes)))))))
       : h('p', { class: 'sub' }, 'Nenhum custo no mês.'),
     h('h2', {}, 'Compras por produto'),
     Object.keys(porProd).length ? h('div', { class: 'card' }, Object.entries(porProd).map(([p, v]) => h('div', { class: 'linha' }, h('span', {}, `${p} · ${v.qtd} un`), h('b', {}, reais(v.valor)))))
@@ -1270,7 +1270,7 @@ async function abrir() {
   catch (e) {
     if (MSG[e.message]) return telaEntrar(MSG[e.message]);
     status.textContent = '';
-    montar(h('img', { src: 'logo.png?v=202612120000', alt: 'Logo', class: 'logo' }),
+    montar(h('img', { src: 'logo.png?v=202612041400', alt: 'Logo', class: 'logo' }),
       h('div', { class: 'card' }, h('p', { class: 'erro' }, 'Sem conexão com o servidor.'), h('button', { class: 'enviar', onclick: abrir }, 'Tentar de novo')));
   }
 }

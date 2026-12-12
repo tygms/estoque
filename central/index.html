@@ -6,7 +6,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,500..800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap">
-<link rel="stylesheet" href="../tema.css?v=202612120040"><script src="../tema.js?v=202612120040"></script>
+<link rel="stylesheet" href="../tema.css?v=202612120056"><script src="../tema.js?v=202612120038"></script>
 <style>
 /* Uma coluna de cartões (um por caso); abas e textos vêm do perfil da plataforma (PERFIS). */
 :root {
@@ -21,7 +21,7 @@
 /* Modo noturno (12/12): paleta do Mac; o botão 🌙/☀️ (../tema.js) põe data-theme; sem script, segue o sistema */
 :root[data-theme="dark"] {
     --bg: #1e1e1e; --surface: #2b2b2b; --ink: #e5e5e7; --muted: #98989d; --line: #3a3a3c;
-    --accent: #0a84ff; --accent-ink: #ffffff; --ok: #30d158; --ok-bg: #173d25;
+    --accent: #0a84ff; --accent-bt: #2f5579; --accent-ink: #ffffff; --ok: #30d158; --ok-bg: #173d25;
     --warn: #ff9f0a; --warn-bg: #4a3510; --crit: #ff453a; --crit-bg: #4d1f1c; --quote: #262626;
     --info: #64b5ff; --info-bg: #0a3d70;
     color-scheme: dark;
@@ -29,7 +29,7 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #1e1e1e; --surface: #2b2b2b; --ink: #e5e5e7; --muted: #98989d; --line: #3a3a3c;
-    --accent: #0a84ff; --accent-ink: #ffffff; --ok: #30d158; --ok-bg: #173d25;
+    --accent: #0a84ff; --accent-bt: #2f5579; --accent-ink: #ffffff; --ok: #30d158; --ok-bg: #173d25;
     --warn: #ff9f0a; --warn-bg: #4a3510; --crit: #ff453a; --crit-bg: #4d1f1c; --quote: #262626;
     --info: #64b5ff; --info-bg: #0a3d70;
     color-scheme: dark;
@@ -48,7 +48,7 @@ h1 { font: 800 30px/1.05 var(--f-display); font-stretch: 80%; margin: 0; }
 button { font: inherit; cursor: pointer; }
 .plats { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 10px; padding: 3px; gap: 3px; background: var(--surface); width: fit-content; max-width: 100%; }
 .plat { border: 0; background: transparent; color: var(--muted); padding: 7px 14px; border-radius: 7px; font: 600 14px/1 var(--f-body); }
-.plat[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+.plat[aria-pressed="true"] { background: var(--accent-bt, var(--accent)); color: var(--accent-ink); }
 .tabs { display: flex; gap: 4px; flex-wrap: wrap; }
 .tab { border: 1px solid var(--line); background: var(--surface); color: var(--muted); padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 500; }
 .tab[aria-selected="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
@@ -98,7 +98,7 @@ textarea[readonly] { background: var(--quote); }
 .alerta:empty { display: none; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .btn { border: 1px solid var(--line); background: var(--surface); color: var(--ink); padding: 9px 14px; border-radius: 8px; font-weight: 600; font-size: 14px; }
-.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn.primary { background: var(--accent-bt, var(--accent)); border-color: var(--accent-bt, var(--accent)); color: var(--accent-ink); }
 .btn.danger { color: var(--crit); }
 .btn:disabled { opacity: .5; cursor: default; }
 .pergunta { background: var(--warn-bg); color: var(--ink); border-radius: 8px; padding: 10px 12px; display: grid; gap: 8px; }
@@ -196,7 +196,7 @@ details[open] > summary { margin-bottom: 8px; }
 </div>
 
 
-<script src="logica.js?v=202612120040"></script>
-<script src="perfis.js?v=202612120040"></script>
-<script src="app.js?v=202612120040"></script>
+<script src="logica.js?v=202612092040"></script>
+<script src="perfis.js?v=202612081900"></script>
+<script src="app.js?v=202612120056"></script>
 </body></html>

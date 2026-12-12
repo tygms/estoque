@@ -7,6 +7,7 @@
 :root[data-tema="escuro"]{
   --bg:#1e1e1e;--card:#2b2b2b;--txt:#e5e5e7;--sub:#98989d;--linha:#3a3a3c;
   --verm:#ff453a;--verde:#30d158;--amarelo:#ff9f0a;--azul:#0a84ff;--ouro:#ffd60a;
+  --botao:#2f5579;  /* botão no escuro: azul fechado, sem brilho (operador 12/12) */
   color-scheme:dark;
 }
 :root[data-tema="escuro"] body{background:var(--bg);color:var(--txt)}
