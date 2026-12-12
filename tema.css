@@ -1,0 +1,39 @@
+/* Modo noturno (operador 12/12): paleta do modo escuro do Mac (grafite, texto claro suave, cores de destaque do sistema).
+   Vale para o Estoque e as Devoluções; a Central tem as variáveis dela (central/index.html). Ligado por tema.js (data-tema). */
+.bt-tema{background:transparent!important;color:inherit!important;font-size:18px!important;padding:4px 8px!important;border:0;cursor:pointer;line-height:1}
+.wrap>header{position:relative}.wrap>header>.bt-tema{position:absolute;top:6px;right:0}
+.bt-tema.solto{position:fixed;top:10px;right:10px;z-index:60;background:var(--card,#fff)!important;border-radius:999px!important;box-shadow:0 1px 4px rgba(0,0,0,.25)}
+
+:root[data-tema="escuro"]{
+  --bg:#1e1e1e;--card:#2b2b2b;--txt:#e5e5e7;--sub:#98989d;--linha:#3a3a3c;
+  --verm:#ff453a;--verde:#30d158;--amarelo:#ff9f0a;--azul:#0a84ff;--ouro:#ffd60a;
+  color-scheme:dark;
+}
+:root[data-tema="escuro"] body{background:var(--bg);color:var(--txt)}
+:root[data-tema="escuro"] body>header{background:#323232!important;color:#e5e5e7;border-bottom:1px solid #3a3a3c}
+:root[data-tema="escuro"] .card{background:var(--card);border-color:var(--linha)}
+:root[data-tema="escuro"] button.sec,:root[data-tema="escuro"] .abrir-pasta{background:#3a3a3c;color:var(--txt)}
+:root[data-tema="escuro"] button.on{background:#e5e5e7;color:#1e1e1e}
+:root[data-tema="escuro"] input,:root[data-tema="escuro"] textarea,:root[data-tema="escuro"] select{background:#1e1e1e;color:var(--txt);border-color:#48484a}
+:root[data-tema="escuro"] input::placeholder,:root[data-tema="escuro"] textarea::placeholder{color:#6e6e73}
+:root[data-tema="escuro"] a{color:#409cff}
+/* etiquetas e faixas: fundo escuro com a cor de destaque do Mac */
+:root[data-tema="escuro"] .tag{background:#3a3a3c;color:var(--txt)}
+:root[data-tema="escuro"] .tag.canal,:root[data-tema="escuro"] .procurar,:root[data-tema="escuro"] .unificado,:root[data-tema="escuro"] .ida{background:#0a3d70;color:#64b5ff}
+:root[data-tema="escuro"] .tag.desconto,:root[data-tema="escuro"] .amanha,:root[data-tema="escuro"] .extravio{background:#4a3510;color:#ffb340}
+:root[data-tema="escuro"] .urgente,:root[data-tema="escuro"] .nao_localizada,:root[data-tema="escuro"] .vencida,:root[data-tema="escuro"] .nao-achou{background:#4d1f1c;color:#ff6961}
+:root[data-tema="escuro"] .feito,:root[data-tema="escuro"] .prev,:root[data-tema="escuro"] .dono,:root[data-tema="escuro"] .achou{background:#173d25;color:#4cd964}
+:root[data-tema="escuro"] .unidade{background:#1c2a3d}
+:root[data-tema="escuro"] .travada{background:#262626}
+:root[data-tema="escuro"] .thumbs span{background:#3a3a3c}
+:root[data-tema="escuro"] .pesq-conta{background:#1c2a3d}
+:root[data-tema="escuro"] .aviso{border-color:var(--linha)}
+/* quadros dos Dados */
+:root[data-tema="escuro"] .secao-q{color:#98989d}
+:root[data-tema="escuro"] .quadro .total{border-top-color:#48484a}
+:root[data-tema="escuro"] .quadro.ruim .total b{color:#ff453a}
+:root[data-tema="escuro"] .quadro.bom .total b{color:#30d158}
+:root[data-tema="escuro"] .quadro.verde .total b{color:#32d74b}
+:root[data-tema="escuro"] .grp.fora>summary{color:#8e8e93}
+/* fotos e logos: fundo claro fica, para a imagem não sumir */
+:root[data-tema="escuro"] .pesq-foto,:root[data-tema="escuro"] .pesq-foto-ml{background:#fff}

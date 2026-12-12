@@ -6,6 +6,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..100,500..800&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap">
+<link rel="stylesheet" href="../tema.css?v=202612120040"><script src="../tema.js?v=202612120040"></script>
 <style>
 /* Uma coluna de cartões (um por caso); abas e textos vêm do perfil da plataforma (PERFIS). */
 :root {
@@ -17,21 +18,22 @@
   --f-body: "IBM Plex Sans", -apple-system, "Segoe UI", sans-serif;
   --f-mono: "IBM Plex Mono", ui-monospace, Menlo, monospace;
 }
+/* Modo noturno (12/12): paleta do Mac; o botão 🌙/☀️ (../tema.js) põe data-theme; sem script, segue o sistema */
+:root[data-theme="dark"] {
+    --bg: #1e1e1e; --surface: #2b2b2b; --ink: #e5e5e7; --muted: #98989d; --line: #3a3a3c;
+    --accent: #0a84ff; --accent-ink: #ffffff; --ok: #30d158; --ok-bg: #173d25;
+    --warn: #ff9f0a; --warn-bg: #4a3510; --crit: #ff453a; --crit-bg: #4d1f1c; --quote: #262626;
+    --info: #64b5ff; --info-bg: #0a3d70;
+    color-scheme: dark;
+}
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #12141b; --surface: #1b1e28; --ink: #e8eaf2; --muted: #a0a6b8; --line: #2c3040;
-    --accent: #8d9cff; --accent-ink: #10132a; --ok: #7fd6a6; --ok-bg: #173327;
-    --warn: #f0be6a; --warn-bg: #3a2c12; --crit: #ff8f86; --crit-bg: #3f1d1b; --quote: #222634;
-    --info: #9cc2ff; --info-bg: #1b2a44;
+    --bg: #1e1e1e; --surface: #2b2b2b; --ink: #e5e5e7; --muted: #98989d; --line: #3a3a3c;
+    --accent: #0a84ff; --accent-ink: #ffffff; --ok: #30d158; --ok-bg: #173d25;
+    --warn: #ff9f0a; --warn-bg: #4a3510; --crit: #ff453a; --crit-bg: #4d1f1c; --quote: #262626;
+    --info: #64b5ff; --info-bg: #0a3d70;
     color-scheme: dark;
   }
-}
-:root[data-theme="dark"] {
-  --bg: #12141b; --surface: #1b1e28; --ink: #e8eaf2; --muted: #a0a6b8; --line: #2c3040;
-  --accent: #8d9cff; --accent-ink: #10132a; --ok: #7fd6a6; --ok-bg: #173327;
-  --warn: #f0be6a; --warn-bg: #3a2c12; --crit: #ff8f86; --crit-bg: #3f1d1b; --quote: #222634;
-  --info: #9cc2ff; --info-bg: #1b2a44;
-  color-scheme: dark;
 }
 body { background: var(--bg); color: var(--ink); font: 15px/1.5 var(--f-body); margin: 0; }
 .wrap { max-width: 720px; margin: 0 auto; padding-inline: 16px; padding-block: 20px 48px; display: grid; gap: 16px; }
@@ -194,7 +196,7 @@ details[open] > summary { margin-bottom: 8px; }
 </div>
 
 
-<script src="logica.js?v=202612120001"></script>
-<script src="perfis.js?v=202612120001"></script>
-<script src="app.js?v=202612120001"></script>
+<script src="logica.js?v=202612120040"></script>
+<script src="perfis.js?v=202612120040"></script>
+<script src="app.js?v=202612120040"></script>
 </body></html>
