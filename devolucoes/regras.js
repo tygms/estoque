@@ -257,6 +257,7 @@ export function custoMedio(compras, base, item, ini = '', fim = '') {
 }
 const r2 = v => Math.round(v * 100) / 100;
 function comCusto(l, cm) {  // refaz o valor da linha com o custo médio do período
+  if ((l.card === 'estoque' || l.card === 'troca') && l.custo && cm != null) return { ...l, valor: r2(l.unidades * cm) };
   if ((l.card === 'prejuizo' || l.card === 'antes_triagem') && l.custo && cm != null)  // reembolso sem devolução: custo das unidades − o que ficou na conta
     return { ...l, valor: r2(Math.max(0, l.unidades * cm - (l.recebido || 0))), mercadoriaCusto: r2(l.unidades * cm),
       resultado: r2((l.recebido || 0) - l.unidades * cm - (l.taxa || 0) - (l.taxa_venda || 0)) };
@@ -285,7 +286,7 @@ export function resumoPainel(linhas, ini = '', fim = '', compras = [], base = {}
   const ok = c.linhas.filter(l => l.confirmado);
   Object.assign(c, { confirmada: soma(ok), aConfirmar: soma(c.linhas.filter(l => !l.confirmado)),
     lucro: soma(ok, 'lucro'), frete: soma(ok, 'frete') });
-  const flex = c.linhas.filter(l => l.mercadoria > 0).map(l => ({ ...l, valor: l.mercadoria }));
+  const flex = c.linhas.filter(l => l.mercadoria > 0 && !l.voltou).map(l => ({ ...l, valor: l.mercadoria }));  // a que voltou já está no estoque
   const compensacaoFlex = { linhas: flex, total: soma(flex), confirmada: soma(flex.filter(l => l.confirmado)) };
   const balanco = Math.round((c.confirmada - p.total) * 100) / 100;  // o que entrou de volta (loja, disputa, motoboys) − o que perdemos
   const at = card('antes_triagem', true); at.total = Math.round(at.linhas.reduce((a, l) => a + (Number(l.taxa) || 0) + (Number(l.taxa_venda) || 0), 0) * 100) / 100;
