@@ -258,7 +258,8 @@ export function custoMedio(compras, base, item, ini = '', fim = '') {
 const r2 = v => Math.round(v * 100) / 100;
 function comCusto(l, cm) {  // refaz o valor da linha com o custo médio do período
   if ((l.card === 'prejuizo' || l.card === 'antes_triagem') && l.custo && cm != null)  // reembolso sem devolução: custo das unidades − o que ficou na conta
-    return { ...l, valor: r2(Math.max(0, l.unidades * cm - (l.recebido || 0))) };
+    return { ...l, valor: r2(Math.max(0, l.unidades * cm - (l.recebido || 0))), mercadoriaCusto: r2(l.unidades * cm),
+      resultado: r2((l.recebido || 0) - l.unidades * cm - (l.taxa || 0) - (l.taxa_venda || 0)) };
   if (l.card === 'compensacao' && l.venda != null) {
     // dinheiro = lucro (venda − mercadoria) + frete; a mercadoria paga vira estoque (Compensação do Flex)
     const mercadoria = l.venda > 0 && l.item && cm != null ? r2(l.unidades * cm) : 0;
