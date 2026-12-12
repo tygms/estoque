@@ -1,8 +1,8 @@
 // Tela do Renato (design 03/12). Dados: backend Apps Script (CONTRATO.md). Nada de dado do comprador aqui.
-import { abrirCamera } from './camera.js?v=202612120032';
-import { lerCodigo } from './leitor.js?v=202612120032';
-import { aba, ABAS, expandir, bonito, acharLido, acharPacote, candidatos, codigoNi, niDoCaso, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612120032';
-import { haQuanto, QUEM, saidasPorDia, saidasReais, saldos } from '../regras.js?v=202612120032';
+import { abrirCamera } from './camera.js?v=202612081800';
+import { lerCodigo } from './leitor.js?v=202612081800';
+import { aba, ABAS, expandir, bonito, acharLido, acharPacote, candidatos, codigoNi, niDoCaso, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612081800';
+import { haQuanto, QUEM, saidasPorDia, saidasReais, saldos } from '../regras.js?v=202612081800';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbxtEOzAMY1nbEFzHWWwwqafz8I38sEYDo7k69J7G4dbZhy1SGYMvHSwgcl8awXonbYz/exec';  // backend Apps Script
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: servidor falso (scripts de teste)
@@ -95,7 +95,7 @@ async function post(acao, corpo = {}) {
 function telaSenha(msg = '') {
   atual = null; topo(false); status.textContent = '';
   const inp = h('input', { type: 'tel', inputmode: 'numeric', maxlength: '6', placeholder: 'Senha do dia (6 números)' });
-  montar(h('img', { src: 'logo.png?v=202612120032', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
+  montar(h('img', { src: 'logo.png?v=202612081800', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
     h('p', { class: 'sub' }, 'A senha do dia está no PDF das 6h. Admin: a sua senha do estoque.'), inp, msg && h('p', { class: 'erro' }, msg),
     h('button', { class: 'enviar', onclick: async () => { senha = inp.value.trim(); try { await carregar(); reenviarPendentes(); }
       catch (e) { telaSenha(e.message === 'bloqueado' ? 'Este celular foi bloqueado por senha errada. Peça o desbloqueio.' : 'Senha errada.'); } } }, 'Entrar')));
@@ -485,30 +485,33 @@ function telaDados() {
   montar(voltar, h('h2', {}, '📊 Dados'),
     h('div', { class: 'filtros' }, bt('semana', 'Semana'), bt('mes', 'Mês'), bt('mes_passado', 'Mês passado'), bt('tudo', 'Tudo (desde ' + dia(p.desde) + ')'), bt('datas', 'Datas')),
     qual === 'datas' ? h('div', { class: 'campo' }, data(1, de), data(2, ate)) : null,
-    h('h2', {}, 'Dinheiro'),
+    h('h2', {}, 'Créditos e débitos'),
     quadro('Prejuízos absorvidos', ['shopee', 'tiktok', 'mercadolivre'].map(k => ({ nome: NOMES[k], linhas: [...((r.prejuizo.grupos[k] || {}).linhas || []).map(linhaPrej),
         ...(p.esperando_loja || []).filter(x => x.loja === k).map(linhaPendente)], valor: (r.prejuizo.grupos[k] || {}).total || 0 })),
       [r.prejuizo.semDevolucao.linhas.length ? ['Dos quais, reembolsos sem devolução', reais(r.prejuizo.semDevolucao.total)] : null,
        (p.esperando_loja || []).length ? ['Taxa de devolução pendente (a loja ainda não fechou)', `${p.esperando_loja.length} pedidos`] : null],
       'Prejuízo absorvido total', r.prejuizo.total, 'ruim'),
-    quadro('Compensações em dinheiro', [...comDados(r.compensacao.grupos).map(k => ({ nome: PAGOU[k] || k, linhas: r.compensacao.grupos[k].linhas.map(linhaComp), valor: r.compensacao.grupos[k].total })),
+    quadro('Compensações em crédito', [...comDados(r.compensacao.grupos).map(k => ({ nome: PAGOU[k] || k, linhas: r.compensacao.grupos[k].linhas.map(linhaComp), valor: r.compensacao.grupos[k].total })),
         r.compensacao.aReceber.length ? { nome: 'A receber (ainda não confirmado)', linhas: r.compensacao.aReceber.map(linhaComp), valor: r.compensacao.aConfirmar, fora: true } : null].filter(Boolean),
-      [], 'Compensação confirmada', r.compensacao.confirmada, 'bom'),
+      [], 'Compensação creditada', r.compensacao.confirmada, 'bom'),
     h('div', { class: 'card dado ' + (r.balanco < 0 ? 'ruim' : 'bom') }, h('div', { class: 'linha' },
-      h('span', {}, 'Resultado das devoluções no período', h('div', { class: 'sub' }, 'Compensação confirmada menos o prejuízo absorvido')), h('b', {}, reais(r.balanco)))),
+      h('span', {}, 'Resultado das devoluções no período', h('div', { class: 'sub' }, 'Compensação creditada menos o prejuízo absorvido no período')), h('b', {}, reais(r.balanco)))),
     bloco('Devoluções sem custo', 0, r.semCusto.linhas, `${r.semCusto.linhas.length} devoluções em que a loja não cobrou nada`),
-    h('h2', {}, 'Mercadoria (preço de custo, não é dinheiro)'),
-    quadro('Mercadoria que voltou para nós', [
+    h('h2', {}, 'Mercadoria (CMV: custo da mercadoria vendida)'),
+    quadro('CMV recuperado', [
         { secao: 'Voltou ao estoque' },
         ...comDados(r.estoque.grupos).map(k => ({ nome: ROTULO[k] || k, linhas: r.estoque.grupos[k].linhas.map(linhaEstoque), valor: r.estoque.grupos[k].total })),
         { secao: 'Compensação de mercadorias perdidas' },
         ...comDados(r.compensacaoFlex.grupos).map(k => ({ nome: PAGOU[k] || k, linhas: r.compensacaoFlex.grupos[k].linhas.map(linhaComp), valor: r.compensacaoFlex.grupos[k].total }))],
-      [], 'Total de mercadoria', r2c(r.estoque.total + r.compensacaoFlex.total), 'verde'),
-    h('h2', {}, 'Parado agora'),
-    bloco('Clientes devolvendo', r.cliente.total, r.cliente.linhas, pecas(r.cliente)),
-    bloco('Esperando troca do fornecedor', r.troca.total, r.troca.linhas, pecas(r.troca)),
-    bloco('Com os motoboys, a devolver', r.motoboy.total, r.motoboy.linhas, pecas(r.motoboy)),
-    bloco('Com as plataformas, a devolver', r.plataforma.total, r.plataforma.linhas, pecas(r.plataforma)),
+      [], 'Total de CMV recuperado', r2c(r.estoque.total + r.compensacaoFlex.total), 'verde'),
+    // Ativos em trânsito (operador 12/12): mercadoria parada fora de casa, pelo custo; tudo isso tem de ser cobrado para voltar a girar
+    h('h2', {}, 'Ativos em trânsito (a recuperar)'),
+    bloco('Clientes devolvendo', r.cliente.total, r.cliente.linhas, pecas(r.cliente), 'laranja'),
+    bloco('Esperando troca do fornecedor', r.troca.total, r.troca.linhas, pecas(r.troca), 'bom'),
+    bloco('Com os motoboys, a devolver', r.motoboy.total, r.motoboy.linhas, pecas(r.motoboy), 'bom'),
+    bloco('Com as plataformas, a devolver', r.plataforma.total, r.plataforma.linhas, pecas(r.plataforma), 'bom'),
+    h('div', { class: 'card dado bom' }, h('div', { class: 'linha' }, h('span', {}, h('b', {}, 'Total de ativos a recuperar'), h('div', { class: 'sub' }, 'Correr atrás para voltar ao estoque ou virar crédito')),
+      h('b', {}, reais(r2c(r.cliente.total + r.troca.total + r.motoboy.total + r.plataforma.total))))),
     bloco('Antes da triagem (não conferido)', r.antesTriagem.total, r.antesTriagem.linhas, 'Custo da loja antes de 04/12 em pedido que a gente não conferiu. Fora do resultado.'),
     h('p', { class: 'sub' }, `Atualizado em ${quando(p.em)}. Toque em um card para ver os pedidos.`));
 }

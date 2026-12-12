@@ -1244,15 +1244,15 @@ function telaFinanceiro(mes = mesAgora()) {
   montar(h('h2', {}, '📊 Financeiro'),
     h('select', { onchange: e => telaFinanceiro(e.target.value) }, meses.map(m => { const o = h('option', { value: m }, nomeMes(m)); if (m === mes) o.selected = true; return o; })),
     h('div', { class: 'card' }, h('div', { class: 'linha' }, h('b', {}, 'Compras de mercadoria'), h('b', {}, reais(totCompras))),
-      h('div', { class: 'linha' }, h('b', {}, 'Custos da operação'), h('b', {}, reais(totCustos))),
-      h('div', { class: 'linha' }, h('b', {}, 'Bonificação do mês'), h('b', {}, reais(b.total))),
+      h('div', { class: 'linha' }, h('b', {}, 'Custos da operação'), h('b', { class: 'v-custo' }, reais(totCustos))),
+      h('div', { class: 'linha' }, h('b', {}, 'Bonificação do mês'), h('b', { class: 'v-bonif' }, reais(b.total))),
       h('p', { class: 'sub' }, 'Compras e custos parcelados entram 1/n em cada mês.')),
     h('h2', {}, 'Custos por categoria'),
     Object.keys(porCat).length ? Object.entries(porCat).map(([cat, ls]) => h('div', { class: 'card' },
-      h('div', { class: 'linha' }, h('b', {}, cat), h('b', {}, reais(ls.reduce((a, c) => a + Number(c.valor), 0)))),
+      h('div', { class: 'linha' }, h('b', {}, cat), h('b', { class: 'v-custo' }, reais(ls.reduce((a, c) => a + Number(c.valor), 0)))),
       ls.map(c => h('div', { class: 'linha' }, h('span', {}, `${quando(c.em)} · ${c.motivo || ''} `, h('span', { class: 'sub' }, c.quem),
           Number(c.parcelas) > 1 ? h('span', { class: 'tag' }, `${c.parcelas}x`) : null, c.prazo === 'sim' ? h('span', { class: 'tag' }, c.pago_em ? 'a prazo · pago' : 'a prazo') : null),
-        h('span', { class: 'acoes-l' }, h('b', {}, reais(c.valor)), link(c), botaoExcluir('custos', c.id, () => telaFinanceiro(mes)))))))
+        h('span', { class: 'acoes-l' }, h('b', { class: 'v-custo' }, reais(c.valor)), link(c), botaoExcluir('custos', c.id, () => telaFinanceiro(mes)))))))
       : h('p', { class: 'sub' }, 'Nenhum custo no mês.'),
     h('h2', {}, 'Compras por produto'),
     Object.keys(porProd).length ? h('div', { class: 'card' }, Object.entries(porProd).map(([p, v]) => h('div', { class: 'linha' }, h('span', {}, `${p} · ${v.qtd} un`), h('b', {}, reais(v.valor)))))

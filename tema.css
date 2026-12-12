@@ -7,7 +7,6 @@
 :root[data-tema="escuro"]{
   --bg:#1e1e1e;--card:#2b2b2b;--txt:#e5e5e7;--sub:#98989d;--linha:#3a3a3c;
   --verm:#ff453a;--verde:#30d158;--amarelo:#ff9f0a;--azul:#0a84ff;--ouro:#ffd60a;
-  --botao:#2f5579;  /* botão no escuro: azul fechado, sem brilho (operador 12/12) */
   color-scheme:dark;
 }
 :root[data-tema="escuro"] body{background:var(--bg);color:var(--txt)}
@@ -18,6 +17,11 @@
 :root[data-tema="escuro"] input,:root[data-tema="escuro"] textarea,:root[data-tema="escuro"] select{background:#1e1e1e;color:var(--txt);border-color:#48484a}
 :root[data-tema="escuro"] input::placeholder,:root[data-tema="escuro"] textarea::placeholder{color:#6e6e73}
 :root[data-tema="escuro"] a{color:#409cff}
+/* botões no escuro: azul de vidro, estilo liquid glass do iPhone (operador 12/12) */
+:root[data-tema="escuro"] button:not(.sec):not(.on):not(.voltar):not(.bt-tema):not(.topo-bt button):not(.cam-fechar):not([data-m]){
+  background:linear-gradient(180deg,rgba(64,156,255,.92),rgba(10,110,235,.88));color:#fff;
+  border:1px solid rgba(255,255,255,.22);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 6px 18px rgba(10,132,255,.28);
+  -webkit-backdrop-filter:blur(18px) saturate(170%);backdrop-filter:blur(18px) saturate(170%)}
 /* etiquetas e faixas: fundo escuro com a cor de destaque do Mac */
 :root[data-tema="escuro"] .tag{background:#3a3a3c;color:var(--txt)}
 :root[data-tema="escuro"] .tag.canal,:root[data-tema="escuro"] .procurar,:root[data-tema="escuro"] .unificado,:root[data-tema="escuro"] .ida{background:#0a3d70;color:#64b5ff}
@@ -38,3 +42,4 @@
 :root[data-tema="escuro"] .grp.fora>summary{color:#8e8e93}
 /* fotos e logos: fundo claro fica, para a imagem não sumir */
 :root[data-tema="escuro"] .pesq-foto,:root[data-tema="escuro"] .pesq-foto-ml{background:#fff}
+:root[data-tema="escuro"] .btn.primary,:root[data-tema="escuro"] .plat[aria-pressed="true"]{background:linear-gradient(180deg,rgba(64,156,255,.92),rgba(10,110,235,.88));border-color:rgba(255,255,255,.22);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 6px 18px rgba(10,132,255,.28)}
