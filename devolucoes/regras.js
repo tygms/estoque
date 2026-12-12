@@ -297,12 +297,16 @@ export function resumoPainel(linhas, ini = '', fim = '', compras = [], base = {}
   // grupos para a página (operador 11/12): por loja; o que os motoboys pagaram fica num grupo só
   const grupos = (ls, so, chave = l => l.canal || l.loja || 'outra') => { const g = {}; for (const l of ls.filter(so || (() => true))) { const k = chave(l);
     (g[k] = g[k] || { linhas: [], total: 0 }).linhas.push(l); g[k].total = r2(g[k].total + (Number(l.valor) || 0) + (Number(l.taxa) || 0) + (Number(l.taxa_venda) || 0)); } return g; };
+  const at = card('antes_triagem', true); at.total = Math.round(at.linhas.reduce((a, l) => a + (Number(l.taxa) || 0) + (Number(l.taxa_venda) || 0), 0) * 100) / 100;
   const semDev = l => l.custo && l.recebido != null;  // reembolso sem devolução: tópico à parte (operador 11/12)
   p.grupos = grupos(p.linhas, l => !semDev(l), l => l.loja || 'outra');
-  const sd = p.linhas.filter(semDev); p.semDevolucao = { linhas: sd, total: r2(sd.reduce((a, l) => a + (Number(l.valor) || 0) + (Number(l.taxa) || 0) + (Number(l.taxa_venda) || 0), 0)) }; c.grupos = grupos(c.linhas, l => l.confirmado); compensacaoFlex.grupos = grupos(flex);
+  const tot = ls => r2(ls.reduce((a, l) => a + (Number(l.valor) || 0) + (Number(l.taxa) || 0) + (Number(l.taxa_venda) || 0), 0));
+  const sd = p.linhas.filter(semDev), sdAntes = at.linhas.filter(semDev).map(l => ({ ...l, antesDaTriagem: true }));
+  p.semDevolucao = { linhas: [...sd, ...sdAntes], total: tot(sd), antes: tot(sdAntes) };  // antes da triagem: listado com etiqueta, fora do total
+  c.grupos = grupos(c.linhas, l => l.confirmado); compensacaoFlex.grupos = grupos(flex);
   const balanco = Math.round((c.confirmada - p.total) * 100) / 100;  // o que entrou de volta (loja, disputa, motoboys) − o que perdemos
-  const at = card('antes_triagem', true); at.total = Math.round(at.linhas.reduce((a, l) => a + (Number(l.taxa) || 0) + (Number(l.taxa_venda) || 0), 0) * 100) / 100;
   const estoque = card('estoque', true); estoque.grupos = grupos(estoque.linhas);
+  at.linhas = at.linhas.filter(l => !semDev(l)); at.total = r2(at.linhas.reduce((a, l) => a + (Number(l.taxa) || 0) + (Number(l.taxa_venda) || 0), 0));
   return { prejuizo: p, compensacao: c, compensacaoFlex, semCusto: card('sem_custo', true), antesTriagem: at, balanco, estoque, troca: card('troca'), motoboy: card('motoboy'), plataforma: card('plataforma'), cliente: card('cliente') };
 }
 // Onde está a mercadoria de uma devolução respondida (aba Respondidas).

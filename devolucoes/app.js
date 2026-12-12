@@ -1,8 +1,8 @@
 // Tela do Renato (design 03/12). Dados: backend Apps Script (CONTRATO.md). Nada de dado do comprador aqui.
-import { abrirCamera } from './camera.js?v=202612120000';
-import { lerCodigo } from './leitor.js?v=202612120000';
-import { aba, ABAS, expandir, bonito, acharLido, acharPacote, candidatos, codigoNi, niDoCaso, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612120000';
-import { haQuanto, QUEM, saidasPorDia, saidasReais, saldos } from '../regras.js?v=202612120000';
+import { abrirCamera } from './camera.js?v=202612120013';
+import { lerCodigo } from './leitor.js?v=202612120013';
+import { aba, ABAS, expandir, bonito, acharLido, acharPacote, candidatos, codigoNi, niDoCaso, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612120013';
+import { haQuanto, QUEM, saidasPorDia, saidasReais, saldos } from '../regras.js?v=202612120013';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbxtEOzAMY1nbEFzHWWwwqafz8I38sEYDo7k69J7G4dbZhy1SGYMvHSwgcl8awXonbYz/exec';  // backend Apps Script
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: servidor falso (scripts de teste)
@@ -95,7 +95,7 @@ async function post(acao, corpo = {}) {
 function telaSenha(msg = '') {
   atual = null; topo(false); status.textContent = '';
   const inp = h('input', { type: 'tel', inputmode: 'numeric', maxlength: '6', placeholder: 'Senha do dia (6 números)' });
-  montar(h('img', { src: 'logo.png?v=202612120000', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
+  montar(h('img', { src: 'logo.png?v=202612120013', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
     h('p', { class: 'sub' }, 'A senha do dia está no PDF das 6h. Admin: a sua senha do estoque.'), inp, msg && h('p', { class: 'erro' }, msg),
     h('button', { class: 'enviar', onclick: async () => { senha = inp.value.trim(); try { await carregar(); reenviarPendentes(); }
       catch (e) { telaSenha(e.message === 'bloqueado' ? 'Este celular foi bloqueado por senha errada. Peça o desbloqueio.' : 'Senha errada.'); } } }, 'Entrar')));
@@ -424,7 +424,8 @@ function telaDados() {
   const bt = (id, txt) => h('button', { class: qual === id ? 'on' : 'sec', onclick: () => { filtroDados = [id, de, ate]; telaDados(); } }, txt);
   const data = (i, v) => h('input', { type: 'date', value: v, min: p.desde, 'aria-label': i === 1 ? 'De' : 'Até', onchange: e => { filtroDados[i] = e.target.value; telaDados(); } });
   const lista = ls => [...ls].sort((a, b) => String(b.data).localeCompare(String(a.data))).map(l => h('div', { class: 'aviso' },
-    h('div', { class: 'linha' }, h('b', {}, l.pedido), h('b', {}, l.valor == null ? 'sem valor' : reais((l.valor || 0) + (l.taxa || 0) + (l.taxa_venda || 0)))),
+    h('div', { class: 'linha' }, h('span', {}, h('b', {}, l.pedido), l.antesDaTriagem ? h('span', { class: 'tag desconto' }, 'antes da triagem') : null),
+      h('b', {}, l.valor == null ? 'sem valor' : reais((l.valor || 0) + (l.taxa || 0) + (l.taxa_venda || 0)))),
     h('div', { class: 'sub' }, [dia(l.data), NOMES[l.loja], (l.qtd > 1 ? l.qtd + '× ' : '') + (l.produto || 'produto não identificado')].filter(Boolean).join(' · ')),
     l.detalhe ? h('div', { class: 'sub' }, l.detalhe + (l.confirmado === false ? ' · ' + porQueFalta(l) : l.confirmado ? ' · confirmado' : '')) : null,
     l.taxa || l.taxa_venda ? h('div', { class: 'sub' }, [l.valor ? `Produto ${reais(l.valor)}` : '',
@@ -454,11 +455,12 @@ function telaDados() {
     qual === 'datas' ? h('div', { class: 'campo' }, data(1, de), data(2, ate)) : null,
     h('h2', {}, 'Dinheiro'),
     porGrupo('Prejuízo por plataforma (frete e taxas)', r.prejuizo.grupos, ['shopee', 'tiktok', 'mercadolivre'], 'ruim'),
-    bloco('Reembolso sem devolução', r.prejuizo.semDevolucao.total, r.prejuizo.semDevolucao.linhas, `${r.prejuizo.semDevolucao.linhas.length} pedidos: a loja reembolsou e a mercadoria não voltou. Confira cada um.`, 'ruim'),
+    bloco('Reembolso sem devolução', r.prejuizo.semDevolucao.total, r.prejuizo.semDevolucao.linhas, `${r.prejuizo.semDevolucao.linhas.length} pedidos: a loja reembolsou e a mercadoria não voltou. Confira cada um.`
+      + (r.prejuizo.semDevolucao.antes ? ` Os marcados "antes da triagem" (${reais(r.prejuizo.semDevolucao.antes)}) ficam fora do resultado.` : ''), 'ruim'),
     bloco('Prejuízos absorvidos (total)', r.prejuizo.total, r.prejuizo.linhas, `Produto ${reais(r.prejuizo.produto)} · Frete ${reais(r.prejuizo.frete)} · Taxas ${reais(r.prejuizo.taxas)}`, 'ruim'),
-    (p.esperando_loja || []).length ? h('details', { class: 'card dado grp' }, h('summary', {}, h('span', {}, `Esperando a decisão da loja (${p.esperando_loja.length})`,
-        h('div', { class: 'sub' }, 'O Renato já conferiu; a loja ainda não fechou (disputa ou validação). O custo entra sozinho quando ela fechar.')), h('b', {}, '')),
-      ...p.esperando_loja.map(x => h('div', { class: 'aviso' }, h('b', {}, x.pedido), h('div', { class: 'sub' }, [NOMES[x.loja], x.situacao].filter(Boolean).join(' · '))))) : null,
+    (p.esperando_loja || []).length ? h('details', { class: 'card dado grp' }, h('summary', {}, h('span', {}, `Taxa de devolução pendente (${p.esperando_loja.length})`,
+        h('div', { class: 'sub' }, 'O Renato já conferiu e a peça já está em "Voltou ao estoque". Falta só a loja fechar (disputa ou validação): a taxa entra sozinha quando ela fechar.')), h('b', {}, 'pendente')),
+      ...p.esperando_loja.map(x => h('div', { class: 'aviso' }, h('div', { class: 'linha' }, h('b', {}, x.pedido), h('b', {}, 'pendente')), h('div', { class: 'sub' }, [NOMES[x.loja], x.situacao].filter(Boolean).join(' · '))))) : null,
     porGrupo('Compensação confirmada (quem pagou)', r.compensacao.grupos, comDados(r.compensacao.grupos), 'bom', null, null, PAGOU),
     bloco('Compensação confirmada (total)', r.compensacao.confirmada, r.compensacao.confirmadas, `Venda compensada ${reais(r.compensacao.lucro)} · Frete ${reais(r.compensacao.frete)}`, 'bom'),
     bloco('A receber (ainda não confirmado)', r.compensacao.aConfirmar, r.compensacao.aReceber, 'Desconto dos motoboys que ainda não saiu na fatura, frete a creditar e disputa ganha sem o crédito da plataforma'),
