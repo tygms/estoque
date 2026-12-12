@@ -245,6 +245,7 @@ export function periodo(qual, hoje = new Date()) {
   const d = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
   if (qual === 'semana') { d.setDate(d.getDate() - (d.getDay() + 6) % 7); return [iso(d), iso(hoje)]; }  // segunda
   if (qual === 'mes') { d.setDate(1); return [iso(d), iso(hoje)]; }
+  if (qual === 'mes_passado') { const fim = new Date(d.getFullYear(), d.getMonth(), 0); return [iso(new Date(fim.getFullYear(), fim.getMonth(), 1)), iso(fim)]; }
   return ['', ''];
 }
 export function resumoPainel(linhas, ini = '', fim = '') {

@@ -1,8 +1,8 @@
 // Tela do Renato (design 03/12). Dados: backend Apps Script (CONTRATO.md). Nada de dado do comprador aqui.
-import { abrirCamera } from './camera.js?v=202612112107';
-import { lerCodigo } from './leitor.js?v=202612112107';
-import { aba, ABAS, expandir, bonito, acharLido, acharPacote, candidatos, codigoNi, niDoCaso, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612112107';
-import { haQuanto, QUEM, saidasPorDia, saidasReais, saldos } from '../regras.js?v=202612112107';
+import { abrirCamera } from './camera.js?v=202612112113';
+import { lerCodigo } from './leitor.js?v=202612112113';
+import { aba, ABAS, expandir, bonito, acharLido, acharPacote, candidatos, codigoNi, niDoCaso, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612112113';
+import { haQuanto, QUEM, saidasPorDia, saidasReais, saldos } from '../regras.js?v=202612112113';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbxtEOzAMY1nbEFzHWWwwqafz8I38sEYDo7k69J7G4dbZhy1SGYMvHSwgcl8awXonbYz/exec';  // backend Apps Script
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: servidor falso (scripts de teste)
@@ -95,7 +95,7 @@ async function post(acao, corpo = {}) {
 function telaSenha(msg = '') {
   atual = null; topo(false); status.textContent = '';
   const inp = h('input', { type: 'tel', inputmode: 'numeric', maxlength: '6', placeholder: 'Senha do dia (6 números)' });
-  montar(h('img', { src: 'logo.png?v=202612112107', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
+  montar(h('img', { src: 'logo.png?v=202612112113', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
     h('p', { class: 'sub' }, 'A senha do dia está no PDF das 6h. Admin: a sua senha do estoque.'), inp, msg && h('p', { class: 'erro' }, msg),
     h('button', { class: 'enviar', onclick: async () => { senha = inp.value.trim(); try { await carregar(); reenviarPendentes(); }
       catch (e) { telaSenha(e.message === 'bloqueado' ? 'Este celular foi bloqueado por senha errada. Peça o desbloqueio.' : 'Senha errada.'); } } }, 'Entrar')));
@@ -435,7 +435,7 @@ function telaDados() {
     linhas.length ? lista(linhas) : h('p', { class: 'sub' }, 'Nada aqui.'));
   const pecas = c => `${c.pecas} ${c.pecas === 1 ? 'peça' : 'peças'}${c.semValor ? ` · ${c.semValor} sem valor (produto a identificar)` : ''}`;
   montar(voltar, h('h2', {}, '📊 Dados'),
-    h('div', { class: 'filtros' }, bt('semana', 'Semana'), bt('mes', 'Mês'), bt('tudo', 'Desde ' + dia(p.desde)), bt('datas', 'Datas')),
+    h('div', { class: 'filtros' }, bt('semana', 'Semana'), bt('mes', 'Mês'), bt('mes_passado', 'Mês passado'), bt('tudo', 'Tudo (desde ' + dia(p.desde) + ')'), bt('datas', 'Datas')),
     qual === 'datas' ? h('div', { class: 'campo' }, data(1, de), data(2, ate)) : null,
     h('h2', {}, 'Resultado do período'),
     bloco('Prejuízos absorvidos', r.prejuizo.total, r.prejuizo.linhas, `Produto ${reais(r.prejuizo.produto)} · Frete ${reais(r.prejuizo.frete)} · Taxas ${reais(r.prejuizo.taxas)}`
