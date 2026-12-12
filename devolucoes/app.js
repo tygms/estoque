@@ -1,8 +1,8 @@
 // Tela do Renato (design 03/12). Dados: backend Apps Script (CONTRATO.md). Nada de dado do comprador aqui.
-import { abrirCamera } from './camera.js?v=202612120013';
-import { lerCodigo } from './leitor.js?v=202612120013';
-import { aba, ABAS, expandir, bonito, acharLido, acharPacote, candidatos, codigoNi, niDoCaso, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612120013';
-import { haQuanto, QUEM, saidasPorDia, saidasReais, saldos } from '../regras.js?v=202612120013';
+import { abrirCamera } from './camera.js?v=202612120032';
+import { lerCodigo } from './leitor.js?v=202612120032';
+import { aba, ABAS, expandir, bonito, acharLido, acharPacote, candidatos, codigoNi, niDoCaso, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612120032';
+import { haQuanto, QUEM, saidasPorDia, saidasReais, saldos } from '../regras.js?v=202612120032';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbxtEOzAMY1nbEFzHWWwwqafz8I38sEYDo7k69J7G4dbZhy1SGYMvHSwgcl8awXonbYz/exec';  // backend Apps Script
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: servidor falso (scripts de teste)
@@ -95,7 +95,7 @@ async function post(acao, corpo = {}) {
 function telaSenha(msg = '') {
   atual = null; topo(false); status.textContent = '';
   const inp = h('input', { type: 'tel', inputmode: 'numeric', maxlength: '6', placeholder: 'Senha do dia (6 números)' });
-  montar(h('img', { src: 'logo.png?v=202612120013', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
+  montar(h('img', { src: 'logo.png?v=202612120032', alt: 'Logo', class: 'logo' }), h('div', { class: 'card' }, h('h2', {}, 'Entrar'),
     h('p', { class: 'sub' }, 'A senha do dia está no PDF das 6h. Admin: a sua senha do estoque.'), inp, msg && h('p', { class: 'erro' }, msg),
     h('button', { class: 'enviar', onclick: async () => { senha = inp.value.trim(); try { await carregar(); reenviarPendentes(); }
       catch (e) { telaSenha(e.message === 'bloqueado' ? 'Este celular foi bloqueado por senha errada. Peça o desbloqueio.' : 'Senha errada.'); } } }, 'Entrar')));
@@ -449,28 +449,61 @@ function telaDados() {
     nota ? h('div', { class: 'sub' }, nota) : null,
     ...ordem.map(k => h('details', { class: 'grp' }, h('summary', {}, h('span', {}, `${nomes[k] || ROTULO[k] || k} (${(g[k] || { linhas: [] }).linhas.length})`), h('b', {}, reais((g[k] || {}).total || 0))),
       (g[k] || { linhas: [] }).linhas.length ? lista(g[k].linhas) : h('p', { class: 'sub' }, 'Nada aqui.'))));
+  const r2c = v => Math.round(v * 100) / 100;
+  const tagsDe = (...t) => t.filter(Boolean).map(x => h('span', { class: 'tag desconto' }, x));
+  const cab = (l, valor, ...tags) => h('div', { class: 'linha' }, h('span', {}, h('b', {}, l.pedido), ...tagsDe(...tags)), h('b', {}, valor));
+  const desc = l => h('div', { class: 'sub' }, [dia(l.data), ROTULO[l.canal] || NOMES[l.loja], (l.qtd > 1 ? l.qtd + '× ' : '') + (l.produto || 'produto não identificado')].filter(Boolean).join(' · '));
+  const item = (rot, v) => h('div', { class: 'linha sub' }, h('span', {}, rot), h('span', {}, v));
+  const link = l => l.link ? h('a', { href: l.link, target: '_blank', rel: 'noopener', class: 'sub' }, 'Ver o pedido na loja ↗') : null;
+  // Um pedido de prejuízo (operador 11/12): mercadoria voltou? · mercadoria · frete · taxas · total, um embaixo do outro
+  const linhaPrej = l => {
+    const semDev = l.custo && l.recebido != null, voltou = !l.custo, taxas = r2c((l.taxa || 0) + (l.taxa_venda || 0) - (l.frete || 0));
+    const total = (l.valor || 0) + (l.taxa || 0) + (l.taxa_venda || 0);
+    return h('div', { class: 'aviso' }, cab(l, '', semDev && 'reembolso sem devolução', l.antesDaTriagem && 'antes da triagem'), desc(l),
+      item('Mercadoria voltou?', voltou ? 'Sim' : 'Não'),
+      !voltou ? item('Prejuízo da mercadoria (custo)', l.valor == null ? 'falta o custo' : reais(l.valor)) : null,
+      l.recebido ? item('Ficou na conta (já descontado)', reais(l.recebido)) : null,
+      item('Prejuízo do frete', reais(l.frete || 0)), item('Prejuízo das taxas', reais(Math.max(0, taxas))),
+      h('div', { class: 'linha' }, h('b', {}, 'Prejuízo total do pedido'), h('b', {}, l.valor == null ? 'falta o custo' : reais(total))),
+      l.erro_despacho && l.erro_despacho !== 'não marcado' ? item('Erro de despacho', l.erro_despacho) : null,
+      !semDev && !voltou && l.detalhe ? h('div', { class: 'sub' }, l.detalhe) : null, link(l));
+  };
+  const linhaPendente = x => h('div', { class: 'aviso' }, h('div', { class: 'linha' }, h('span', {}, h('b', {}, x.pedido), ...tagsDe('devolução pendente')), h('b', {}, 'pendente')),
+    h('div', { class: 'sub' }, 'O Renato conferiu e a peça já está no estoque; falta a loja fechar' + (x.situacao ? ': ' + x.situacao : '')));
+  const linhaComp = l => h('div', { class: 'aviso' }, cab(l, reais(l.valor || 0), l.confirmado === false && 'a receber'), desc(l),
+    l.lucro != null ? item('Venda compensada', reais(l.lucro)) : null, l.frete ? item('Frete', reais(l.frete)) : null,
+    l.mercadoria ? item('Mercadoria perdida (vai para o estoque, pelo custo)', reais(l.mercadoria)) : null,
+    h('div', { class: 'sub' }, (l.detalhe || '').split(' — ')[0] + (l.confirmado === false ? ' · ' + porQueFalta(l) : '')), link(l));
+  const linhaEstoque = l => h('div', { class: 'aviso' }, cab(l, l.valor == null ? 'sem valor' : reais(l.valor)), desc(l));
+  // Quadro (operador 11/12): linhas que abrem os pedidos, informações e o total embaixo
+  const quadro = (titulo, grupos, infos, rotTotal, total, cor) => h('div', { class: 'card quadro ' + (cor || '') }, h('b', {}, titulo),
+    ...grupos.map(g => g.secao ? h('div', { class: 'secao-q' }, g.secao) : h('details', { class: 'grp' + (g.fora ? ' fora' : '') }, h('summary', {}, h('span', {}, `${g.nome} (${g.linhas.length})`), h('b', {}, reais(g.valor || 0))),
+      g.linhas.length ? g.linhas : h('p', { class: 'sub' }, 'Nada aqui.'))),
+    ...infos.filter(Boolean).map(([a, b]) => h('div', { class: 'linha sub' }, h('span', {}, a), h('span', {}, b))),
+    h('div', { class: 'linha total' }, h('b', {}, rotTotal), h('b', {}, reais(total))));
   const pecas = c => `${c.pecas} ${c.pecas === 1 ? 'peça' : 'peças'}${c.semValor ? ` · ${c.semValor} sem valor (produto a identificar)` : ''}`;
   montar(voltar, h('h2', {}, '📊 Dados'),
     h('div', { class: 'filtros' }, bt('semana', 'Semana'), bt('mes', 'Mês'), bt('mes_passado', 'Mês passado'), bt('tudo', 'Tudo (desde ' + dia(p.desde) + ')'), bt('datas', 'Datas')),
     qual === 'datas' ? h('div', { class: 'campo' }, data(1, de), data(2, ate)) : null,
     h('h2', {}, 'Dinheiro'),
-    porGrupo('Prejuízo por plataforma (frete e taxas)', r.prejuizo.grupos, ['shopee', 'tiktok', 'mercadolivre'], 'ruim'),
-    bloco('Reembolso sem devolução', r.prejuizo.semDevolucao.total, r.prejuizo.semDevolucao.linhas, `${r.prejuizo.semDevolucao.linhas.length} pedidos: a loja reembolsou e a mercadoria não voltou. Confira cada um.`
-      + (r.prejuizo.semDevolucao.antes ? ` Os marcados "antes da triagem" (${reais(r.prejuizo.semDevolucao.antes)}) ficam fora do resultado.` : ''), 'ruim'),
-    bloco('Prejuízos absorvidos (total)', r.prejuizo.total, r.prejuizo.linhas, `Produto ${reais(r.prejuizo.produto)} · Frete ${reais(r.prejuizo.frete)} · Taxas ${reais(r.prejuizo.taxas)}`, 'ruim'),
-    (p.esperando_loja || []).length ? h('details', { class: 'card dado grp' }, h('summary', {}, h('span', {}, `Taxa de devolução pendente (${p.esperando_loja.length})`,
-        h('div', { class: 'sub' }, 'O Renato já conferiu e a peça já está em "Voltou ao estoque". Falta só a loja fechar (disputa ou validação): a taxa entra sozinha quando ela fechar.')), h('b', {}, 'pendente')),
-      ...p.esperando_loja.map(x => h('div', { class: 'aviso' }, h('div', { class: 'linha' }, h('b', {}, x.pedido), h('b', {}, 'pendente')), h('div', { class: 'sub' }, [NOMES[x.loja], x.situacao].filter(Boolean).join(' · '))))) : null,
-    porGrupo('Compensação confirmada (quem pagou)', r.compensacao.grupos, comDados(r.compensacao.grupos), 'bom', null, null, PAGOU),
-    bloco('Compensação confirmada (total)', r.compensacao.confirmada, r.compensacao.confirmadas, `Venda compensada ${reais(r.compensacao.lucro)} · Frete ${reais(r.compensacao.frete)}`, 'bom'),
-    bloco('A receber (ainda não confirmado)', r.compensacao.aConfirmar, r.compensacao.aReceber, 'Desconto dos motoboys que ainda não saiu na fatura, frete a creditar e disputa ganha sem o crédito da plataforma'),
+    quadro('Prejuízos absorvidos', ['shopee', 'tiktok', 'mercadolivre'].map(k => ({ nome: NOMES[k], linhas: [...((r.prejuizo.grupos[k] || {}).linhas || []).map(linhaPrej),
+        ...(p.esperando_loja || []).filter(x => x.loja === k).map(linhaPendente)], valor: (r.prejuizo.grupos[k] || {}).total || 0 })),
+      [r.prejuizo.semDevolucao.linhas.length ? ['Dos quais, reembolsos sem devolução', reais(r.prejuizo.semDevolucao.total)] : null,
+       (p.esperando_loja || []).length ? ['Taxa de devolução pendente (a loja ainda não fechou)', `${p.esperando_loja.length} pedidos`] : null],
+      'Prejuízo absorvido total', r.prejuizo.total, 'ruim'),
+    quadro('Compensações em dinheiro', [...comDados(r.compensacao.grupos).map(k => ({ nome: PAGOU[k] || k, linhas: r.compensacao.grupos[k].linhas.map(linhaComp), valor: r.compensacao.grupos[k].total })),
+        r.compensacao.aReceber.length ? { nome: 'A receber (ainda não confirmado)', linhas: r.compensacao.aReceber.map(linhaComp), valor: r.compensacao.aConfirmar, fora: true } : null].filter(Boolean),
+      [], 'Compensação confirmada', r.compensacao.confirmada, 'bom'),
     h('div', { class: 'card dado ' + (r.balanco < 0 ? 'ruim' : 'bom') }, h('div', { class: 'linha' },
-      h('span', {}, 'Resultado das devoluções no período', h('div', { class: 'sub' }, 'Compensação confirmada menos os prejuízos absorvidos')), h('b', {}, reais(r.balanco)))),
+      h('span', {}, 'Resultado das devoluções no período', h('div', { class: 'sub' }, 'Compensação confirmada menos o prejuízo absorvido')), h('b', {}, reais(r.balanco)))),
     bloco('Devoluções sem custo', 0, r.semCusto.linhas, `${r.semCusto.linhas.length} devoluções em que a loja não cobrou nada`),
     h('h2', {}, 'Mercadoria (preço de custo, não é dinheiro)'),
-    porGrupo('Voltou ao estoque', r.estoque.grupos, comDados(r.estoque.grupos), 'bom', r.estoque.total),
-    porGrupo('Compensação de mercadoria (quem pagou)', r.compensacaoFlex.grupos, comDados(r.compensacaoFlex.grupos), 'bom', r.compensacaoFlex.total,
-      'A peça perdida que a plataforma (coleta) ou os motoboys (Flex) pagaram, pelo custo, para recomprar. Pacote que voltou depois do desconto conta aqui e no estoque até o estorno.', PAGOU),
+    quadro('Mercadoria que voltou para nós', [
+        { secao: 'Voltou ao estoque' },
+        ...comDados(r.estoque.grupos).map(k => ({ nome: ROTULO[k] || k, linhas: r.estoque.grupos[k].linhas.map(linhaEstoque), valor: r.estoque.grupos[k].total })),
+        { secao: 'Compensação de mercadorias perdidas' },
+        ...comDados(r.compensacaoFlex.grupos).map(k => ({ nome: PAGOU[k] || k, linhas: r.compensacaoFlex.grupos[k].linhas.map(linhaComp), valor: r.compensacaoFlex.grupos[k].total }))],
+      [], 'Total de mercadoria', r2c(r.estoque.total + r.compensacaoFlex.total), 'verde'),
     h('h2', {}, 'Parado agora'),
     bloco('Clientes devolvendo', r.cliente.total, r.cliente.linhas, pecas(r.cliente)),
     bloco('Esperando troca do fornecedor', r.troca.total, r.troca.linhas, pecas(r.troca)),

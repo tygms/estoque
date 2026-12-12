@@ -62,12 +62,14 @@ label.chk{display:flex;gap:8px;padding:6px 0}input[type=text],textarea,select,in
 .barra{display:flex;gap:10px;align-items:center;margin-top:12px}.barra input{flex:1;min-width:0}.ler{flex-shrink:0;font-size:26px;line-height:1;padding:10px 14px;animation:salta 1.1s ease-in-out infinite}
 @keyframes salta{0%,55%,100%{transform:translateY(0)}20%{transform:translateY(-10px) scale(1.06)}38%{transform:translateY(0) scale(1)}46%{transform:translateY(-4px)}}
 .leitor-mira{position:absolute;left:8%;right:8%;top:32%;height:30%;border:3px solid #fff;border-radius:14px}.leitor-msg{position:absolute;left:16px;right:16px;bottom:40px;text-align:center;color:#fff;font-size:18px;font-weight:600;background:rgba(0,0,0,.65);padding:12px;border-radius:10px}
+.quadro{display:grid;gap:4px}.secao-q{margin-top:8px;font-size:.85em;font-weight:700;color:#555;text-transform:uppercase;letter-spacing:.03em}.quadro .total{border-top:1px solid #ccc;margin-top:6px;padding-top:8px}.quadro.ruim .total b{color:#b3261e}.quadro.bom .total b{color:#1c7a45}
+.quadro.verde .total b{color:#0b5d33}.grp.fora>summary{color:#777}.aviso .linha.sub{margin:0}
 .grp>summary{list-style:none;display:flex;justify-content:space-between;align-items:baseline;gap:8px;cursor:pointer;padding:6px 0}
 .grp>summary::-webkit-details-marker{display:none}
 .grp>summary>span:first-child::before{content:'▸ ';color:var(--sub,#666)}
 .grp[open]>summary>span:first-child::before{content:'▾ '}
 </style></head>
-<body><header><span class="marca"><img src="logo.png?v=202612120013" alt=""><b>Devoluções</b></span><span id="status" class="sub" style="color:#ccc"></span><span class="topo-bt"><button id="casa" aria-label="Estoque" hidden>🏠</button><button id="dados" aria-label="Dados" hidden>📊</button><button id="estoque" aria-label="Estoque" hidden>📦</button><button id="lupa" aria-label="Buscar" hidden>🔍</button><button id="sino" aria-label="Avisos" hidden>🔔<span class="badge" hidden></span></button></span></header>
+<body><header><span class="marca"><img src="logo.png?v=202612120032" alt=""><b>Devoluções</b></span><span id="status" class="sub" style="color:#ccc"></span><span class="topo-bt"><button id="casa" aria-label="Estoque" hidden>🏠</button><button id="dados" aria-label="Dados" hidden>📊</button><button id="estoque" aria-label="Estoque" hidden>📦</button><button id="lupa" aria-label="Buscar" hidden>🔍</button><button id="sino" aria-label="Avisos" hidden>🔔<span class="badge" hidden></span></button></span></header>
 <main id="app"></main>
-<script type="module" src="app.js?v=202612120013"></script>
+<script type="module" src="app.js?v=202612120032"></script>
 </body></html>
