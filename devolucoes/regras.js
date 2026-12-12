@@ -289,9 +289,11 @@ export function resumoPainel(linhas, ini = '', fim = '', compras = [], base = {}
   const flex = c.linhas.filter(l => l.mercadoria > 0).map(l => ({ ...l, valor: l.mercadoria }));  // voltou depois do desconto: conta nos dois lugares até o estorno
   const compensacaoFlex = { linhas: flex, total: soma(flex), confirmada: soma(flex.filter(l => l.confirmado)) };
   // grupos para a página (operador 11/12): por loja; o que os motoboys pagaram fica num grupo só
-  const grupos = (ls, so) => { const g = {}; for (const l of ls.filter(so || (() => true))) { const k = l.origem === 'motoboys' ? 'motoboys' : (l.loja || 'outra');
+  const grupos = (ls, so, chave = l => l.canal || l.loja || 'outra') => { const g = {}; for (const l of ls.filter(so || (() => true))) { const k = chave(l);
     (g[k] = g[k] || { linhas: [], total: 0 }).linhas.push(l); g[k].total = r2(g[k].total + (Number(l.valor) || 0) + (Number(l.taxa) || 0) + (Number(l.taxa_venda) || 0)); } return g; };
-  p.grupos = grupos(p.linhas); c.grupos = grupos(c.linhas, l => l.confirmado); compensacaoFlex.grupos = grupos(flex);
+  const semDev = l => l.custo && l.recebido != null;  // reembolso sem devolução: tópico à parte (operador 11/12)
+  p.grupos = grupos(p.linhas, l => !semDev(l), l => l.loja || 'outra');
+  const sd = p.linhas.filter(semDev); p.semDevolucao = { linhas: sd, total: r2(sd.reduce((a, l) => a + (Number(l.valor) || 0) + (Number(l.taxa) || 0) + (Number(l.taxa_venda) || 0), 0)) }; c.grupos = grupos(c.linhas, l => l.confirmado); compensacaoFlex.grupos = grupos(flex);
   const balanco = Math.round((c.confirmada - p.total) * 100) / 100;  // o que entrou de volta (loja, disputa, motoboys) − o que perdemos
   const at = card('antes_triagem', true); at.total = Math.round(at.linhas.reduce((a, l) => a + (Number(l.taxa) || 0) + (Number(l.taxa_venda) || 0), 0) * 100) / 100;
   const estoque = card('estoque', true); estoque.grupos = grupos(estoque.linhas);
