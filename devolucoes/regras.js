@@ -286,11 +286,16 @@ export function resumoPainel(linhas, ini = '', fim = '', compras = [], base = {}
   const ok = c.linhas.filter(l => l.confirmado);
   Object.assign(c, { confirmada: soma(ok), aConfirmar: soma(c.linhas.filter(l => !l.confirmado)),
     lucro: soma(ok, 'lucro'), frete: soma(ok, 'frete') });
-  const flex = c.linhas.filter(l => l.mercadoria > 0 && !l.voltou).map(l => ({ ...l, valor: l.mercadoria }));  // a que voltou já está no estoque
+  const flex = c.linhas.filter(l => l.mercadoria > 0).map(l => ({ ...l, valor: l.mercadoria }));  // voltou depois do desconto: conta nos dois lugares até o estorno
   const compensacaoFlex = { linhas: flex, total: soma(flex), confirmada: soma(flex.filter(l => l.confirmado)) };
+  // grupos para a página (operador 11/12): por loja; o que os motoboys pagaram fica num grupo só
+  const grupos = (ls, so) => { const g = {}; for (const l of ls.filter(so || (() => true))) { const k = l.origem === 'motoboys' ? 'motoboys' : (l.loja || 'outra');
+    (g[k] = g[k] || { linhas: [], total: 0 }).linhas.push(l); g[k].total = r2(g[k].total + (Number(l.valor) || 0) + (Number(l.taxa) || 0) + (Number(l.taxa_venda) || 0)); } return g; };
+  p.grupos = grupos(p.linhas); c.grupos = grupos(c.linhas, l => l.confirmado); compensacaoFlex.grupos = grupos(flex);
   const balanco = Math.round((c.confirmada - p.total) * 100) / 100;  // o que entrou de volta (loja, disputa, motoboys) − o que perdemos
   const at = card('antes_triagem', true); at.total = Math.round(at.linhas.reduce((a, l) => a + (Number(l.taxa) || 0) + (Number(l.taxa_venda) || 0), 0) * 100) / 100;
-  return { prejuizo: p, compensacao: c, compensacaoFlex, semCusto: card('sem_custo', true), antesTriagem: at, balanco, estoque: card('estoque', true), troca: card('troca'), motoboy: card('motoboy'), plataforma: card('plataforma'), cliente: card('cliente') };
+  const estoque = card('estoque', true); estoque.grupos = grupos(estoque.linhas);
+  return { prejuizo: p, compensacao: c, compensacaoFlex, semCusto: card('sem_custo', true), antesTriagem: at, balanco, estoque, troca: card('troca'), motoboy: card('motoboy'), plataforma: card('plataforma'), cliente: card('cliente') };
 }
 // Onde está a mercadoria de uma devolução respondida (aba Respondidas).
 // De qual pedido é este código? Número do pedido, da devolução ou rastreio (o Mac manda em `codigos`; operador 09/12).
