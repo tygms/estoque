@@ -250,20 +250,22 @@ export function periodo(qual, hoje = new Date()) {
 }
 // operador 11/12: custo da mercadoria = preço médio das compras do período (ponderado pela quantidade); sem compra no período, o custo da base
 export function custoMedio(compras, base, item, ini = '', fim = '') {
-  const cs = (compras || []).filter(([i, d]) => i === item && (!ini || d >= ini) && (!fim || d <= fim));
-  const q = cs.reduce((a, c) => a + Number(c[2] || 0), 0);
-  if (q > 0) return cs.reduce((a, c) => a + Number(c[2] || 0) * Number(c[3] || 0), 0) / q;  // sem arredondar: só o valor final
-  return (base || {})[item] ?? null;
+  const media = cs => { const q = cs.reduce((a, c) => a + Number(c[2] || 0), 0); return q > 0 ? cs.reduce((a, c) => a + Number(c[2] || 0) * Number(c[3] || 0), 0) / q : null; };
+  const todas = (compras || []).filter(c => c[0] === item);
+  // sem compra no período: a média de todas (as compras seguem o mesmo padrão; operador 11/12); sem compra nenhuma, a base. Sem arredondar: só o valor final
+  return media(todas.filter(([, d]) => (!ini || d >= ini) && (!fim || d <= fim))) ?? media(todas) ?? (base || {})[item] ?? null;
 }
 const r2 = v => Math.round(v * 100) / 100;
 function comCusto(l, cm) {  // refaz o valor da linha com o custo médio do período
-  if (l.card === 'prejuizo' && l.custo && cm != null) return { ...l, valor: r2(l.unidades * cm) };
-  if (l.card === 'compensacao' && l.venda != null && l.item) {
-    const merc = cm != null ? r2(l.unidades * cm) : 0;
-    const lucro = r2(l.venda - merc), mercadoria = l.voltou ? 0 : merc;  // voltou ao estoque: a mercadoria fica no estoque, sobra o lucro
-    return { ...l, lucro, mercadoria, valor: r2(lucro + mercadoria + (l.frete || 0)) };
+  if ((l.card === 'prejuizo' || l.card === 'antes_triagem') && l.custo && cm != null)  // reembolso sem devolução: custo das unidades − o que ficou na conta
+    return { ...l, valor: r2(Math.max(0, l.unidades * cm - (l.recebido || 0))) };
+  if (l.card === 'compensacao' && l.venda != null) {
+    // dinheiro = lucro (venda − mercadoria) + frete; a mercadoria paga vira estoque (Compensação do Flex)
+    const mercadoria = l.venda > 0 && l.item && cm != null ? r2(l.unidades * cm) : 0;
+    const lucro = r2(l.venda - mercadoria);
+    return { ...l, lucro, mercadoria, valor: r2(lucro + (l.frete || 0)) };
   }
-  if (l.card === 'compensacao') return { ...l, lucro: r2((l.venda ?? l.valor ?? 0)), mercadoria: 0 };
+  if (l.card === 'compensacao') return { ...l, lucro: r2(l.valor || 0), mercadoria: 0 };
   return l;
 }
 export function resumoPainel(linhas, ini = '', fim = '', compras = [], base = {}) {
@@ -281,10 +283,12 @@ export function resumoPainel(linhas, ini = '', fim = '', compras = [], base = {}
   for (const l of p.linhas) { const k = l.loja || 'outra'; p.porLoja[k] = Math.round(((p.porLoja[k] || 0) + (Number(l.valor) || 0) + (Number(l.taxa) || 0) + (Number(l.taxa_venda) || 0)) * 100) / 100; }
   const ok = c.linhas.filter(l => l.confirmado);
   Object.assign(c, { confirmada: soma(ok), aConfirmar: soma(c.linhas.filter(l => !l.confirmado)),
-    lucro: soma(ok, 'lucro'), mercadoria: soma(ok, 'mercadoria'), frete: soma(ok, 'frete') });
+    lucro: soma(ok, 'lucro'), frete: soma(ok, 'frete') });
+  const flex = c.linhas.filter(l => l.mercadoria > 0).map(l => ({ ...l, valor: l.mercadoria }));
+  const compensacaoFlex = { linhas: flex, total: soma(flex), confirmada: soma(flex.filter(l => l.confirmado)) };
   const balanco = Math.round((c.confirmada - p.total) * 100) / 100;  // o que entrou de volta (loja, disputa, motoboys) − o que perdemos
   const at = card('antes_triagem', true); at.total = Math.round(at.linhas.reduce((a, l) => a + (Number(l.taxa) || 0) + (Number(l.taxa_venda) || 0), 0) * 100) / 100;
-  return { prejuizo: p, compensacao: c, semCusto: card('sem_custo', true), antesTriagem: at, balanco, estoque: card('estoque', true), troca: card('troca'), motoboy: card('motoboy'), plataforma: card('plataforma'), cliente: card('cliente') };
+  return { prejuizo: p, compensacao: c, compensacaoFlex, semCusto: card('sem_custo', true), antesTriagem: at, balanco, estoque: card('estoque', true), troca: card('troca'), motoboy: card('motoboy'), plataforma: card('plataforma'), cliente: card('cliente') };
 }
 // Onde está a mercadoria de uma devolução respondida (aba Respondidas).
 // De qual pedido é este código? Número do pedido, da devolução ou rastreio (o Mac manda em `codigos`; operador 09/12).
