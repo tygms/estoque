@@ -56,11 +56,78 @@ document.getElementById('sair').onclick = () => { sair(); telaEntrar(); };
 // Devoluções também no topo, ao lado de Sair (operador 05/12); o botão da lista continua.
 const irDevolucoes = (pacote = '') => { guardar('senha_em', String(Date.now())); location.href = 'devolucoes/' + (pacote && `?pacote=${encodeURIComponent(pacote)}`); };
 document.getElementById('devol').onclick = () => irDevolucoes();
+document.getElementById('sino').onclick = () => abrirSino();
+
+// ---------- Sininho (operador 12/12): avisos dos robôs e da Central; a bolinha verde ✓ confirma e o aviso some ----------
+const confirmados = new Set();
+const avisosSino = () => ((dados && dados.sino) || []).filter(a => !confirmados.has(a.chave));
+function lidosSino() { try { return new Set(JSON.parse(guardado('sino_lidos') || '[]')); } catch (e) { return new Set(); } }
+function pintarSino() {
+  const b = document.getElementById('sino');
+  b.hidden = !dados || !admin(); if (b.hidden) return;
+  const av = avisosSino(); b.querySelector('.n').textContent = av.length ? String(av.length) : '';
+  const lidos = lidosSino(), novos = av.filter(a => a.importante && !lidos.has(a.chave));
+  if (!novos.length) return;
+  guardar('sino_lidos', JSON.stringify([...lidos, ...novos.map(a => a.chave)].slice(-300)));
+  b.classList.remove('balanca'); void b.offsetWidth; b.classList.add('balanca');  // o sino balança e desce a faixa
+  const f = h('div', { class: 'faixa', onclick: () => { f.remove(); abrirSino(); } }, h('b', {}, '🔔 '), novos[0].texto,
+    novos.length > 1 ? h('div', { class: 'sub' }, `e mais ${novos.length - 1} aviso(s)`) : null);
+  document.body.append(f); requestAnimationFrame(() => requestAnimationFrame(() => f.classList.add('desce')));
+  setTimeout(() => { f.classList.remove('desce'); setTimeout(() => f.remove(), 600); }, 7000);
+}
+function abrirSino() {
+  const lista = h('div', {});
+  const pintar = () => { const av = avisosSino();
+    lista.replaceChildren(...(av.length ? av.map(a => h('div', { class: 'aviso-sino' + (a.importante ? ' imp' : '') },
+      h('button', { class: 'ok-verde', 'aria-label': 'Confirmar', onclick: async e => { e.currentTarget.disabled = true;
+        try { await post('pv_controle', { chave: 'aviso_ok', valor: a.chave }); confirmados.add(a.chave); pintar(); pintarSino(); }
+        catch (err) { e.currentTarget.disabled = false; } } }, '✓'),
+      h('span', {}, a.importante ? '⚠️ ' : '', a.texto))) : [h('p', { class: 'sub' }, 'Nenhum aviso. Tudo em dia.')])); };
+  pintar();
+  abrirModal(h('b', {}, '🔔 Avisos'), h('p', { class: 'sub' }, 'Toque na bolinha verde quando resolver: o aviso some.'), lista);
+}
+
+// ---------- ⚙️ Controles (operador 12/12): um botão por robô; chave azul ligada, como no iPhone. O Mac aplica em até 15 min ----------
+function telaControles() {
+  const ult = k => ((dados.controles || []).find(c => c.chave === k) || {}).valor;
+  const rb = dados.robos || {}, rodando = k => ((rb.robos || {})[k] || {});
+  const chave = (ligada, aoTrocar) => { const b = h('button', { class: 'chave-ios' + (ligada ? ' on' : ''), role: 'switch', 'aria-checked': String(!!ligada),
+    onclick: async () => { const nova = !b.classList.contains('on'); b.disabled = true;
+      try { await aoTrocar(nova); b.classList.toggle('on', nova); b.setAttribute('aria-checked', String(nova)); }
+      catch (e) { abrirModal(h('p', { class: 'erro' }, 'Não gravou: ' + e.message)); } b.disabled = false; } }); return b; };
+  const enviar = (k, v) => post('pv_controle', { chave: k, valor: v }).then(r => { dados.controles = (dados.controles || []).filter(c => c.chave !== k).concat([{ chave: k, valor: v, em: r.em }]); });
+  const situacao = k => { const r = rodando(k), pedido = ult('rodar') === k && !r.estado;
+    return r.estado === 'rodando' ? `rodando desde ${String(r.desde).slice(11, 16)}` : r.estado ? `${r.estado === 'erro' ? '⚠️ ' : '✓ '}${String(r.fim || '').slice(8, 10)}/${String(r.fim || '').slice(5, 7)} ${String(r.fim || '').slice(11, 16)} · ${r.resumo || ''}` : pedido ? 'pedido: começa em até 15 min' : ''; };
+  const horas = k => { const caixa = h('div', { class: 'horas' }); let hs = (ult('horarios_' + k) ?? ((rb.horarios || {})[k] || []).join(',')).split(',').filter(Boolean);
+    const salvar = () => enviar('horarios_' + k, hs.join(','));
+    const pintar = () => { const nova = h('input', { type: 'time' });
+      caixa.replaceChildren(h('span', { class: 'sub' }, 'Horários:'), ...hs.map(x => h('button', { class: 'sec', title: 'tirar', onclick: async () => { hs = hs.filter(y => y !== x); await salvar(); pintar(); } }, x + ' ✕')),
+        nova, h('button', { class: 'sec', onclick: async () => { if (!nova.value || hs.includes(nova.value)) return; hs = [...hs, nova.value].sort(); await salvar(); pintar(); } }, '+')); };
+    pintar(); return caixa; };
+  const rodarAgora = (k, rot) => { const st = h('div', { class: 'sub', style: 'padding-left:12px' }, situacao(k));
+    const r = rodando(k).estado === 'rodando';
+    return [h('div', { class: 'opcao-robo' }, h('span', {}, rot), chave(r, async liga => { if (!liga) { if (r) throw new Error('já está rodando; termina sozinha'); return; }
+      await enviar('rodar', k); st.textContent = 'pedido: começa em até 15 min'; })), st, horas(k)]; };
+  const robo = (titulo, ligada, aoTrocar, ...dentro) => h('details', { class: 'robo' },
+    h('summary', {}, h('span', {}, '▸ ' + titulo), aoTrocar ? chave(ligada, aoTrocar) : null), ...dentro);
+  const autoPos = ult('auto_posvenda') ? ult('auto_posvenda') === 'ligar' : rb.auto_posvenda !== false;
+  const pesq = ult('pesquisa') ? ult('pesquisa') === 'ativar' : rb.pesquisa_pausada === false;
+  const vic = (ult('coleta_victor') || rb.coleta_victor) === 'sim';
+  montar(h('h2', {}, '⚙️ Controles'),
+    h('p', { class: 'sub' }, 'Chave no topo: rodadas automáticas nos horários de sempre (desligada economiza token). Dentro: rodar uma vez agora ou em horários extras. O Mac aplica em até 15 min.'),
+    h('div', { class: 'card' },
+      robo('🧠 Pós-venda', autoPos, v => enviar('auto_posvenda', v ? 'ligar' : 'desligar'), ...rodarAgora('posvenda', 'Rodar agora (coleta, respostas automáticas e Central)')),
+      robo('🔎 Pesquisa de mercado', pesq, v => enviar('pesquisa', v ? 'ativar' : 'pausar'), h('p', { class: 'sub', style: 'padding-left:12px' }, 'Ligada: segue produto a produto, como sempre, até desligar.')),
+      robo('🏷️ Etiquetas', false, null, ...rodarAgora('coleta', 'Coleta completa'),
+        h('div', { class: 'opcao-robo' }, h('span', { class: 'sub' }, 'No fim da coleta, mandar o PDF do Victor'), chave(vic, v => enviar('coleta_victor', v ? 'sim' : 'nao'))),
+        ...rodarAgora('fechamento', 'Fechamento do dia'), ...rodarAgora('victor', 'Só o PDF do Victor'))),
+    h('button', { class: 'sec enviar', onclick: voltarInicio }, 'Voltar'));
+}
 
 const MSG = { senha: 'Senha errada.', bloqueado: 'Este celular foi bloqueado por senha errada. Peça o desbloqueio.',
   senha_vencida: 'A senha venceu. Peça uma nova.' };
 function telaEntrar(msg = '') {
-  dados = null; document.getElementById('sair').hidden = document.getElementById('devol').hidden = true; status.textContent = '';
+  dados = null; document.getElementById('sair').hidden = document.getElementById('devol').hidden = document.getElementById('sino').hidden = true; status.textContent = '';
   const inp = h('input', { type: 'tel', inputmode: 'numeric', maxlength: '6', placeholder: 'Senha (6 números)' });
   const bt = h('button', { class: 'enviar', onclick: async () => {
     senha = inp.value.trim(); bt.disabled = true;
@@ -85,6 +152,7 @@ async function carregar() {
   status.textContent = '';
   document.getElementById('sair').hidden = false;
   document.getElementById('devol').hidden = !admin();
+  pintarSino();
 }
 const mesAgora = () => mesDe(agoraSP());
 const itensAtivos = () => dados.itens.filter(i => i.ativo);
@@ -178,7 +246,7 @@ function telaInicio() {
       b('🔎 Pesquisa de produto', ir(telaPesquisa)), b('🛒 Compras', ir(telaComprei)), b('💸 Paguei um custo', ir(telaCusto)),
       b('📦 Estoque', ir(telaEstoque)), b('🔄 Enviado outra cor', ir(telaCorTrocada)), b('↩️ Devoluções', () => irDevolucoes()),
       b('📋 Contar estoque', ir(telaContar)), b('🧾 Compras lançadas', ir(telaCompras)), b('➕➖ Ajuste de estoque', ir(telaAjuste)),
-      b('⚙️ Base', ir(telaBase)), b('📊 Financeiro', ir(telaFinanceiro)),
+      b('⚙️ Controles', ir(telaControles)), b('🗂️ Base', ir(telaBase)), b('📊 Financeiro', ir(telaFinanceiro)),
     ] : [
       b('🔎 Pesquisa de produto', ir(telaPesquisa)), b('🛒 Compras', ir(telaComprei)), b('💸 Paguei um custo', ir(telaCusto)),
       b('🔄 Enviado outra cor', ir(telaCorTrocada)), b('📦 Estoque', ir(telaEstoque)), b('🧾 Histórico de compras', ir(telaCompras)),

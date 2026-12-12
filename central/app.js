@@ -568,34 +568,8 @@
       v.append(...lista.slice().sort((a, b) => lim(a).localeCompare(lim(b))).map(cartao));
     } else v.append(...Logica.ordenar(lista, agora).map(cartao));
   }
-  // Botões de controle (operador 08/12): o pedido vai ao servidor e o Mac aplica em até 15 min.
-  function painelControles(ch) {
-    const pedido = k => (controles.find(c => c.chave === k) || {});
-    const enviar = (chave, valor, txt) => post("pv_controle", { chave, valor })
-      .then(r => { controles = controles.filter(c => c.chave !== chave).concat([{ chave, valor, em: r.em }]); toast(txt + " — vale em até 15 min", "ok"); desenharAvisos(); })
-      .catch(e => toast("Não gravou: " + e.message, "no"));
-    const amanha = new Date(Date.now() + 86400e3), d2 = n => String(n).padStart(2, "0");
-    const data = el("input", { type: "date", class: "campo", value: `${amanha.getFullYear()}-${d2(amanha.getMonth() + 1)}-${d2(amanha.getDate())}`, style: "width:auto" });
-    const pr = pedido("pausa_rodadas"), pp = pedido("pesquisa");
-    const rodadas = ch.pausa_ate ? `pausadas até ${ch.pausa_ate}` : "ativas";
-    const pesquisa = ch.pesquisa_pausada === true ? "pausada" : ch.pesquisa_pausada === false ? "ativa" : "?";
-    return el("details", { class: "notice-d" }, el("summary", {}, `⚙️ Controles · rodadas ${rodadas} · pesquisa ${pesquisa}`),
-      el("div", { class: "actions" }, el("b", {}, "Rodadas automáticas do pós-venda:"), data,
-        el("button", { class: "btn", type: "button", onclick: () => enviar("pausa_rodadas", data.value, "Pausa das rodadas pedida") }, "Pausar até a data"),
-        el("button", { class: "btn", type: "button", onclick: () => enviar("pausa_rodadas", "", "Rodadas reativadas") }, "Reativar")),
-      pr.em ? el("p", { class: "ref" }, `Último pedido: ${pr.valor ? "pausar até " + pr.valor : "reativar"} (${quando(pr.em)})`) : null,
-      el("div", { class: "actions" }, el("b", {}, "Pesquisa de mercado:"),
-        el("button", { class: "btn", type: "button", onclick: () => enviar("pesquisa", "pausar", "Pesquisa pausada") }, "Pausar"),
-        el("button", { class: "btn", type: "button", onclick: () => enviar("pesquisa", "ativar", "Pesquisa ativada") }, "Ativar")),
-      pp.em ? el("p", { class: "ref" }, `Último pedido: ${pp.valor} (${quando(pp.em)})`) : null,
-      el("p", { class: "ref" }, "As rodadas manuais pedidas no chat rodam mesmo com a pausa."));
-  }
-  function desenharAvisos() {
-    const box = $("#avisos"), al = (extras.alertas || []), ch = extras.chaves || {};
-    box.replaceChildren(...[ painelControles(ch),
-      ch.pausa_ate ? el("p", { class: "ref" }, `Rodadas automáticas pausadas até ${ch.pausa_ate}. Modo: ${ch.modo || "?"}.`) : null,
-      al.length ? el("details", { class: "notice-d" }, el("summary", {}, `⚠️ Avisos (${al.length})`), el("ul", { class: "hist" }, al.slice(0, 40).map(a => el("li", {}, a.texto)))) : null].filter(Boolean));
-  }
+  // Controles e avisos saíram daqui (operador 12/12): ⚙️ Controles e o sininho 🔔 na tela inicial do estoque.
+  function desenharAvisos() { $("#avisos").replaceChildren(); }
   function renderPlanilhas(v) {
     const NOMES = [["planilha_pendencias", "Pendências da Entrega Direta"], ["planilha_erros", "Erros de expedição"], ["planilha_creditos", "Créditos"], ["planilha_validacoes", "Validações do Renato"]];
     for (const [k, n] of NOMES) {
