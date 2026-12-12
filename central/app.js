@@ -330,13 +330,35 @@
 
   function secaoErroDespacho(doc) {
     const e = doc.erro_expedicao || {};
-    const responder = r => gravar(doc, { erro_expedicao_resposta: r }, null, r === "sim" ? "Registrado como erro nosso" : "Registrado: não foi erro nosso");
+    const responder = r => gravar(doc, { erro_expedicao_resposta: r }, null, r === "nao" ? "Registrado: não foi erro nosso" : "Registrado como erro nosso");
+    // operador 11/12: "Sim" pergunta o que houve — item diferente (produto + quantidade) ou não foi enviado (quantidade)
+    const detalhe = el("div", {});
+    const qtd = () => el("input", { type: "number", min: "1", value: "1", class: "campo-qtd", "aria-label": "Quantidade", style: "width:5em" });
+    const itemDiferente = () => {
+      const lista = (extras.itens_sku || []);
+      const sel = el("select", { "aria-label": "Produto que foi enviado" }, el("option", { value: "" }, "Escolha o produto que foi"),
+        ...lista.map(i => el("option", { value: i.id }, `${i.sku} — ${i.nome}`)));
+      const q = qtd(), aviso2 = el("p", { class: "ref" }, "");
+      detalhe.replaceChildren(el("p", {}, "Qual produto foi enviado no lugar, e quantos?"), sel, " Quantidade: ", q,
+        el("div", { class: "actions" }, el("button", { class: "btn primary", type: "button", onclick: () => {
+          if (!sel.value) { aviso2.textContent = "Escolha o produto."; return; }
+          responder({ resposta: "sim", como: "diferente", item: sel.value, qtd: Number(q.value) || 1 }); } }, "Salvar")), aviso2);
+    };
+    const naoEnviado = () => {
+      const q = qtd();
+      detalhe.replaceChildren(el("p", {}, "Quantas unidades não foram enviadas?"), q,
+        el("div", { class: "actions" }, el("button", { class: "btn primary", type: "button", onclick: () => responder({ resposta: "sim", como: "nao_enviado", qtd: Number(q.value) || 1 }) }, "Salvar")));
+    };
+    const sim = () => detalhe.replaceChildren(el("p", {}, "O que aconteceu?"), el("div", { class: "actions" },
+      el("button", { class: "btn", type: "button", onclick: itemDiferente }, "Item diferente"),
+      el("button", { class: "btn", type: "button", onclick: naoEnviado }, "Não foi enviado")));
     return el("div", { class: "pergunta" },
       el("div", {}, el("b", {}, "Erro nosso de despacho?"), e.tipo ? " " + String(e.tipo).replace(/_/g, " ") : ""),
       e.leitura && el("p", { class: "ref" }, "Leitura atual: " + e.leitura),
       el("div", { class: "actions" },
-        el("button", { class: "btn", type: "button", onclick: () => responder("sim") }, "Sim"),
+        el("button", { class: "btn", type: "button", onclick: sim }, "Sim"),
         el("button", { class: "btn", type: "button", onclick: () => responder("nao") }, "Não")),
+      detalhe,
       el("p", { class: "ref" }, "Não trava as mensagens: pode aprovar o pós-venda antes de responder."));
   }
 

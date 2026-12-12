@@ -263,9 +263,10 @@ function comCusto(l, cm) {  // refaz o valor da linha com o custo médio do per�
       resultado: r2((l.recebido || 0) - l.unidades * cm - (l.taxa || 0) - (l.taxa_venda || 0)) };
   if (l.card === 'compensacao' && l.venda != null) {
     // dinheiro = lucro (venda − mercadoria) + frete; a mercadoria paga vira estoque (Compensação do Flex)
-    const mercadoria = l.venda > 0 && l.item && cm != null ? r2(l.unidades * cm) : 0;
+    const custo = l.venda > 0 && l.item && cm != null ? r2(l.unidades * cm) : 0;
+    const mercadoria = Math.min(custo, l.venda > 0 ? l.venda : 0);  // pagou menos que o custo: a diferença é prejuízo, nunca compensação negativa
     const lucro = r2(l.venda - mercadoria);
-    return { ...l, lucro, mercadoria, valor: r2(lucro + (l.frete || 0)) };
+    return { ...l, lucro, mercadoria, abaixo: r2(custo - mercadoria), valor: r2(lucro + (l.frete || 0)) };
   }
   if (l.card === 'compensacao') return { ...l, lucro: r2(l.valor || 0), mercadoria: 0 };
   return l;
@@ -276,7 +277,11 @@ export function resumoPainel(linhas, ini = '', fim = '', compras = [], base = {}
   const soma = (ls, k = 'valor') => Math.round(ls.reduce((a, l) => a + (Number(l[k]) || 0), 0) * 100) / 100;
   const card = (nome, filtra) => { const ls = linhas.filter(l => l.card === nome && (!filtra || noPeriodo(l)));
     return { linhas: ls, total: soma(ls), pecas: ls.reduce((a, l) => a + (l.qtd || 1), 0), semValor: ls.filter(l => l.valor == null).length }; };
+  const abaixo = linhas.filter(l => l.card === 'compensacao' && l.abaixo > 0 && noPeriodo(l))
+    .map(l => ({ ...l, card: 'prejuizo', valor: l.abaixo, taxa: 0, taxa_venda: 0, custo: false, recebido: undefined, abaixoDoCusto: true,
+      detalhe: (l.detalhe || '').split(' (')[0] + ' abaixo do custo da mercadoria' }));
   const p = card('prejuizo', true), c = card('compensacao', true);
+  p.linhas = [...p.linhas, ...abaixo]; p.total = soma(p.linhas);
   Object.assign(p, { produto: p.total, taxa: soma(p.linhas, 'taxa'), taxaVenda: soma(p.linhas, 'taxa_venda') });
   p.total = Math.round((p.produto + p.taxa + p.taxaVenda) * 100) / 100;
   p.frete = soma(p.linhas, 'frete');  // operador 11/12: o prejuízo da devolução mostra o frete e as taxas separados
@@ -284,6 +289,7 @@ export function resumoPainel(linhas, ini = '', fim = '', compras = [], base = {}
   p.porLoja = {};  // operador 11/12: custo de cada plataforma, explícito
   for (const l of p.linhas) { const k = l.loja || 'outra'; p.porLoja[k] = Math.round(((p.porLoja[k] || 0) + (Number(l.valor) || 0) + (Number(l.taxa) || 0) + (Number(l.taxa_venda) || 0)) * 100) / 100; }
   const ok = c.linhas.filter(l => l.confirmado);
+  c.confirmadas = ok; c.aReceber = c.linhas.filter(l => !l.confirmado);
   Object.assign(c, { confirmada: soma(ok), aConfirmar: soma(c.linhas.filter(l => !l.confirmado)),
     lucro: soma(ok, 'lucro'), frete: soma(ok, 'frete') });
   const flex = c.linhas.filter(l => l.mercadoria > 0).map(l => ({ ...l, valor: l.mercadoria }));  // voltou depois do desconto: conta nos dois lugares até o estorno
