@@ -3,7 +3,7 @@
 (() => {
   "use strict";
   // Central no app (fase 1b, 08/12): a tela da Central antiga com os dados no backend do estoque (pv_*), loja "Todas"
-  // por padrão, avisos, planilhas e desfecho a decidir. Lógica de abas = logica.js (a mesma da antiga).
+  // por padrão, avisos e planilhas. Lógica de abas = logica.js (a mesma da antiga).
   const LOJAS = Object.keys(PERFIS), PLATS = ["todas", ...LOJAS];
   const TODAS = { ...PERFIS.shopee, plataforma: "todas", loja: "Todas as lojas" };
   const ABAS = { decidir: "Decidir agora", andamento: "Em andamento", validacao: "Validação · Renato",
@@ -401,16 +401,6 @@
       el("div", { class: "actions" }, salvar));
   }
 
-  // Desfecho (08/12): a plataforma fechou e o Renato não tratou no prazo → o operador diz se foi custo ou sem custo.
-  function secaoDesfecho(doc) {
-    const valor = campoTexto(doc.id + "|valor", doc.valor || "", { linha: true, html: { placeholder: "Valor (R$, opcional)", "aria-label": "Valor do desfecho" } });
-    const escolher = k => gravar(doc, { desfecho_escolha: { desfecho: k, valor: valor.value.trim() || null, escolhido_em: agoraIso() } }, doc.id + "|valor", "Desfecho gravado");
-    return el("div", { class: "pergunta" }, el("div", {}, el("b", {}, "Desfecho a decidir"), " — a plataforma fechou e o Renato não conferiu no prazo."),
-      valor, el("div", { class: "actions" }, el("button", { class: "btn", type: "button", onclick: () => escolher("custo") }, "Custo nosso"),
-        el("button", { class: "btn", type: "button", onclick: () => escolher("sem_custo") }, "Sem custo (voltou bom)"),
-        el("button", { class: "btn", type: "button", onclick: () => escolher("perdida") }, "Disputa perdida")));
-  }
-
   function barraEtapas(doc) {
     const ordem = Object.keys(perfilDe(doc).etapas || {}), ini = ordem.indexOf("solicitacao");
     if (doc.etapa === "mensagem" || ini < 0) return null;
@@ -513,8 +503,7 @@
         card.append(el("p", { class: "decidido" }, `${parte.id}: ${desc(atual)} · o Claude executa na próxima rodada` + (atual.nota ? ` · "${atual.nota}"` : "")));
       }
     }
-    if (desfechoPendente(doc)) card.append(secaoDesfecho(doc));
-    else if (doc.desfecho_escolha) card.append(el("p", { class: "decidido" }, `Desfecho: ${DESFECHOS[doc.desfecho_escolha.desfecho] || doc.desfecho_escolha.desfecho} · o Mac registra em até 15 min`));
+    if (doc.desfecho_escolha) card.append(el("p", { class: "decidido" }, `Desfecho: ${DESFECHOS[doc.desfecho_escolha.desfecho] || doc.desfecho_escolha.desfecho} · o Mac registra em até 15 min`));
     card.append(secaoValidacao(doc) || "", detalhes(doc));
     return card;
   }
@@ -533,13 +522,11 @@
     foco = ehCampo(document.activeElement);  // o campo focado pode ter sido trocado sem focusout
   }
   // Aba nova = a da Central antiga + desfecho a decidir (em Decidir) + Entrega Direta pela planilha/chamados (backtest 08/12).
-  const DIA_ZERO = "2026-12-04";
-  const desfechoPendente = d => { const v = d.validacao || {};
-    return d.etapa === "aguardando_desfecho" && v.acao_renato === "nao_tratado" && (v.limite || "") >= DIA_ZERO && !d.desfecho && !d.desfecho_escolha; };
+  // Desfecho a decidir saiu (operador 12/12): o robô fecha com o saldo lido na loja; sem leitura em 24 h vira aviso.
   const ehED = d => !!(d.entrega_direta || d.registro_entrega || (d.partes || []).some(x => ["ticket_whatsapp", "anexar_evidencia", "reanexar_evidencia"].includes(x.acao_extra)));
   function abaNova(d) {
     const a = Logica.abaDoCaso(d, perfilDe(d));
-    if (a === "decidir" || desfechoPendente(d)) return "decidir";
+    if (a === "decidir") return "decidir";
     if ((a === "andamento" || a === "entrega_direta") && ehED(d)) return "entrega_direta";
     return a;
   }
