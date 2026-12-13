@@ -1,5 +1,5 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
-import { pesquisaNovas, pesquisaNovidade, pesquisaPerguntas, abaPesquisa, lembretePesquisa, gruposMargem, gruposPrioridade, LEMBRETE_PESQ, itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas, pendentesEntrada, idPendente } from './regras.js?v=202612130305';
+import { pesquisaNovas, pesquisaNovidade, pesquisaPerguntas, abaPesquisa, lembretePesquisa, gruposMargem, gruposPrioridade, LEMBRETE_PESQ, itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas, pendentesEntrada, idPendente } from './regras.js?v=202612130312';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbx7lL3V6Q-HZq0x0SKEjXfhGTDTtnn78f8CTotzV72eD95AcAV9WBo2lKE6rrjoS-PbUw/exec';
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: backend/teste/servidor.mjs (Code.gs no simulador)
@@ -141,7 +141,7 @@ function telaEntrar(msg = '') {
     } catch (e) { telaEntrar(MSG[e.message] || 'Sem conexão. Tente de novo.'); }
   } }, 'Entrar');
   inp.onkeydown = e => { if (e.key === 'Enter') bt.click(); };
-  montar(h('img', { src: 'logo.png?v=202612130305', alt: 'Logo', class: 'logo' }),
+  montar(h('img', { src: 'logo.png?v=202612130312', alt: 'Logo', class: 'logo' }),
     h('div', { class: 'card' }, h('h2', {}, 'Entrar'), h('p', { class: 'sub' }, 'Estoque e Devoluções: a sua senha abre a sua área.'), inp, msg && h('p', { class: 'erro' }, msg), bt));
 }
 
@@ -918,7 +918,7 @@ function telaPesquisa(filtro = 'abertos') {
   const paraLigar = por.abertos.filter(c => !perguntaVictor(c) && (!lem.get(c.id) || lem.get(c.id).estado === 'cobrar'));
   const esperando = por.abertos.filter(c => lem.get(c.id) && lem.get(c.id).estado === 'esperando');
   const conta = { ...Object.fromEntries(Object.entries(por).map(([k, v]) => [k, v.length])), abertos: paraLigar.length + perguntas.length };
-  const marcar = async (c, status, obs = '') => { await post('pesquisa_responder', { card_id: c.id, status, obs }); await carregar(); telaPesquisa(filtro); };
+  const marcar = async (c, status, obs = '', extra = {}) => { await post('pesquisa_responder', { card_id: c.id, status, obs, ...extra }); await carregar(); telaPesquisa(filtro); };
   const cartao = c => cartaoPesq(c, filtro, marcar, lem.get(c.id));
   const vazio = { abertos: 'Nenhum produto para contatar.', semcontato: 'Nenhum produto sem contato.', respondidos: 'Nenhuma resposta do Victor para conferir.', validados: 'Nenhum produto em análise.',
     aprovados: 'Nenhum produto aprovado.', semcorr: 'Nenhum produto sem correspondência.', indireta: 'Nenhuma correspondência indireta.' }[filtro];
@@ -1095,7 +1095,8 @@ function respostaPesquisa(c) {
   if (r.obs) linhas.push(h('div', { class: 'sub pesq-obs' }, r.obs));
   if (r.catalogo) linhas.push(h('div', {}, `📒 Catálogo: ${r.catalogo.fornecedor} · ${r.catalogo.codigo} · ${r.catalogo.esgotado ? 'esgotado' : 'compra ' + reais(r.catalogo.preco)}`));
   (r.similares || []).forEach((x, i) => linhas.push(h('div', {}, '🔗 ', h('a', { href: x.link, target: '_blank', rel: 'noopener' },
-    r.indireta === 'sim' && !r.catalogo && i === 0 ? 'Produto que mais corresponde' : 'Similar'), ` · vende por ${reais(x.preco)}`)));
+    r.status === 'sem_correspondencia' ? 'Similar do nosso catálogo no ML' : r.indireta === 'sim' && !r.catalogo && i === 0 ? 'Produto que mais corresponde' : 'Similar'),
+    x.preco ? ` · vende por ${reais(x.preco)}` : '')));
   if (admin()) (c.contas_victor || []).forEach(k => linhas.push(contaVictor(k, c)));
   return linhas;
 }
@@ -1272,13 +1273,26 @@ function voltarContato(c, marcar) {
 }
 
 // Botão "Sem correspondência" (operador 07/12): pede o motivo curto e manda o card para a aba de reanálise.
+// Micro pergunta (operador 13/12): "Encontrou algum produto similar do nosso catálogo no Mercado Livre?" → Sim abre o link.
 function semCorresp(c, marcar) {
-  const motivo = h('input', { type: 'text', maxlength: '300', placeholder: 'O que não bate? (opcional)', hidden: true });
+  const motivo = h('input', { type: 'text', maxlength: '300', placeholder: 'O que não bate? (opcional)' });
+  const link = h('input', { type: 'url', maxlength: '2000', placeholder: 'Link do anúncio no Mercado Livre', hidden: true });
+  let achou = '';
+  const opc = h('div', { class: 'opcoes' });
+  const escolher = v => { achou = v; link.hidden = v !== 'sim'; [...opc.children].forEach(b => { b.className = b.dataset.v === v ? 'on' : 'sec'; }); if (v === 'sim') link.focus(); };
+  ['sim', 'nao'].forEach(v => opc.append(h('button', { class: 'sec', 'data-v': v, onclick: () => escolher(v) }, v === 'sim' ? 'Sim' : 'Não')));
+  const caixa = h('div', { hidden: true }, motivo,
+    h('p', { class: 'sub' }, 'Encontrou algum produto similar do nosso catálogo no Mercado Livre?'), opc, link);
   const bt = h('button', { class: 'sec', onclick: async () => {
-    if (motivo.hidden) { motivo.hidden = false; bt.textContent = 'Confirmar: sem correspondência'; motivo.focus(); return; }
-    bt.disabled = true; try { await marcar(c, 'sem_correspondencia', motivo.value.trim()); } catch (e) { bt.disabled = false; bt.textContent = 'Erro: ' + e.message; }
+    if (caixa.hidden) { caixa.hidden = false; bt.textContent = 'Confirmar: sem correspondência'; motivo.focus(); return; }
+    const l = link.value.trim();
+    if (!achou) { bt.textContent = 'Responda: achou similar no Mercado Livre?'; return; }
+    if (achou === 'sim' && !/^https?:\/\/\S+$/.test(l)) { bt.textContent = 'Cole o link completo (começa com http)'; link.focus(); return; }
+    bt.disabled = true;
+    try { await marcar(c, 'sem_correspondencia', motivo.value.trim(), achou === 'sim' ? { similares: [{ link: l }] } : {}); }
+    catch (e) { bt.disabled = false; bt.textContent = 'Erro: ' + e.message; }
   } }, '❓ Sem correspondência');
-  return h('div', { class: 'pesq-semcorr' }, motivo, bt);
+  return h('div', { class: 'pesq-semcorr' }, caixa, bt);
 }
 
 // ---------- Compras lançadas (admin): a marca do preço alterado fica na própria compra ----------
@@ -1484,7 +1498,7 @@ async function abrir() {
   catch (e) {
     if (MSG[e.message]) return telaEntrar(MSG[e.message]);
     status.textContent = '';
-    montar(h('img', { src: 'logo.png?v=202612130305', alt: 'Logo', class: 'logo' }),
+    montar(h('img', { src: 'logo.png?v=202612130312', alt: 'Logo', class: 'logo' }),
       h('div', { class: 'card' }, h('p', { class: 'erro' }, 'Sem conexão com o servidor.'), h('button', { class: 'enviar', onclick: abrir }, 'Tentar de novo')));
   }
 }
