@@ -231,3 +231,65 @@ export function pendentesEntrada(ajustes, hoje = '') {
     return { id: a.id, compra_id: a.id.slice(3, -2), item_id: a.item_id, qtd: -Number(a.qtd), chega, em: a.em, atrasado: !!(hoje && chega && chega < hoje) };
   }).sort((a, b) => (a.chega < b.chega ? -1 : 1));
 }
+
+// ---------- Pesquisa de produto: fluxo das respostas do Victor (operador 12/12) ----------
+// Dias úteis = segunda a sexta (feriado não entra). Datas "AAAA-MM-DD" (a hora, se vier, é ignorada).
+const diaUTC = d => new Date(String(d).slice(0, 10) + 'T12:00:00Z');
+const util = dt => dt.getUTCDay() % 6 !== 0;
+export function somarDiasUteis(dia, n) {
+  const dt = diaUTC(dia);
+  for (let k = 0; k < n;) { dt.setUTCDate(dt.getUTCDate() + 1); if (util(dt)) k++; }
+  return dt.toISOString().slice(0, 10);
+}
+// Quantos dias úteis depois de `a` até `b` (inclui b, não inclui a).
+export function diasUteisEntre(a, b) {
+  const dt = diaUTC(a), fim = String(b).slice(0, 10); let n = 0;
+  while (dt.toISOString().slice(0, 10) < fim) { dt.setUTCDate(dt.getUTCDate() + 1); if (util(dt)) n++; }
+  return n;
+}
+// Lembrete ao Victor (regra num lugar só; operador 12/12: só "aguardando"): o card volta para ele cobrar o fornecedor a
+// cada `a_cada` dias úteis depois da 1ª resposta assim (`desde`), até `vezes` vezes. Cada resposta dele depois de um
+// lembrete conta como cobrada. Respondeu depois do último e o fornecedor não deu retorno → 'sem_retorno' (aba Sem contato).
+export const LEMBRETE_PESQ = { a_cada: 3, vezes: 3, contatos: ['aguardando'] };
+export function lembretePesquisa(desde, ultima, hoje) {
+  const { a_cada, vezes } = LEMBRETE_PESQ;
+  const marcos = Array.from({ length: vezes }, (_, k) => somarDiasUteis(desde, a_cada * (k + 1))), dHoje = String(hoje).slice(0, 10), dUlt = String(ultima).slice(0, 10);
+  const vencidos = marcos.filter(m => m <= dHoje).length, cobrados = marcos.filter(m => m <= dUlt).length;
+  if (cobrados >= vezes) return { estado: 'sem_retorno', vez: vezes, proximo: '' };
+  if (vencidos > cobrados) return { estado: 'cobrar', vez: vencidos, proximo: '' };
+  return { estado: 'esperando', vez: cobrados, proximo: marcos[cobrados] };
+}
+// Aba do card (12/12): Abertos (para ligar; inclui aguardando com lembrete) · Respondidos (tem preço do Victor, falta
+// validar) · Validados (análise minuciosa) · Aprovados (criação do anúncio) · Sem contato ("não consegui contato" ou
+// aguardando sem retorno depois das cobranças; "Tentar de novo" volta a Abertos) · Sem correspondência · Indireta.
+export function abaPesquisa(c, hoje = '') {
+  const r = c.resposta;
+  if (!r || r.status === 'reaberto') return 'abertos';
+  if (r.status === 'sem_correspondencia') return 'semcorr';
+  if (r.status === 'indireta') return 'indireta';
+  if (r.contato === 'nao') return 'semcontato';
+  if (r.contato !== 'sim') {
+    const lem = LEMBRETE_PESQ.contatos.includes(r.contato) && r.em ? lembretePesquisa(r.espera_desde || r.em, r.em, hoje || r.em) : null;
+    return lem && lem.estado === 'sem_retorno' ? 'semcontato' : 'abertos';
+  }
+  return c.etapa === 'aprovado' ? 'aprovados' : c.etapa === 'validado' ? 'validados' : 'respondidos';
+}
+// Blocos por faixa de margem (régua do operador 08/11), do maior para o menor em cada faixa. `campo`: margem_pct (a da
+// pesquisa, nos Abertos) ou margem_victor (com o preço do Victor, nos Respondidos).
+const FAIXAS_PESQ = [['20', '20% ou mais', 20], ['15', '15% a 20%', 15], ['10', '10% a 15%', 10], ['abaixo', 'Abaixo de 10%', -Infinity]];
+export function gruposMargem(cards, campo) {
+  const g = [...FAIXAS_PESQ.map(([chave, titulo]) => ({ chave, titulo, cards: [] })), { chave: 'sem', titulo: 'Sem conta (falta o preço de venda do card)', cards: [] }];
+  for (const c of cards || []) {
+    const m = c[campo] == null || c[campo] === '' ? null : Number(c[campo]);
+    g[m === null ? 4 : FAIXAS_PESQ.findIndex(f => m >= f[2] - 1e-9)].cards.push(c);
+  }
+  g.forEach(x => x.cards.sort((a, b) => Number(b[campo]) - Number(a[campo])));
+  return g.filter(x => x.cards.length);
+}
+// Abertos para o Victor: a mesma ordem, com "Prioridade N" no lugar da faixa (o servidor não manda o número da margem).
+export function gruposPrioridade(cards) {
+  const m = new Map();
+  for (const c of cards || []) { const k = c.prioridade || 99; if (!m.has(k)) m.set(k, []); m.get(k).push(c); }
+  return [...m.entries()].sort((a, b) => a[0] - b[0]).map(([k, cs]) => ({ chave: String(k), titulo: k === 99 ? 'Sem prioridade' : `Prioridade ${k}`,
+    cards: cs.sort((a, b) => (a.ordem || 1e9) - (b.ordem || 1e9)) }));
+}
