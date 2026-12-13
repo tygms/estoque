@@ -199,8 +199,15 @@ export function outrosSemItem(compras) { return compras.filter(c => !c.item_id &
 // Pedido cancelado antes de sair não conta como enviado.
 export const saidasReais = (saidas, ajustes) => { const c = new Set(ajustes.filter(a => String(a.id).startsWith('canc-')).map(a => a.id.slice(5))); return saidas.filter(s => !c.has(String(s.id).slice(4))); };
 // Respostas do Victor na pesquisa de produto que o administrador ainda não tratou (operador 10/12), da mais nova para a mais velha.
-export const pesquisaNovas = cards => (cards || []).filter(c => c.resposta && c.resposta.quem === 'victor' && c.resposta.status !== 'reaberto' && c.visto !== c.resposta.id)
-  .sort((a, b) => (a.resposta.em < b.resposta.em ? 1 : -1));
+// 13/12: a resposta do Victor só à pergunta do admin também é novidade; vale a mais nova das duas (um só "visto" por card).
+export const respostaPergunta = c => { const hs = ((c && c.perguntas_hist) || []).filter(x => x.resposta_id); return hs.length ? hs[hs.length - 1] : null; };
+export function pesquisaNovidade(c) {
+  const r = c.resposta, p = respostaPergunta(c);
+  if (p && (!r || p.resposta_em > r.em)) return c.visto !== p.resposta_id ? { id: p.resposta_id, em: p.resposta_em, pergunta: p.pergunta, resposta: p.resposta } : null;
+  return r && r.quem === 'victor' && r.status !== 'reaberto' && c.visto !== r.id ? { id: r.id, em: r.em } : null;
+}
+export const pesquisaNovas = cards => (cards || []).filter(c => pesquisaNovidade(c))
+  .sort((a, b) => (pesquisaNovidade(a).em < pesquisaNovidade(b).em ? 1 : -1));
 // Perguntas do admin ao Victor ainda sem resposta dele (13/12), da mais velha para a mais nova.
 export const pesquisaPerguntas = cards => (cards || []).filter(c => c.pergunta).sort((a, b) => (a.pergunta_desde < b.pergunta_desde ? -1 : 1));
 export const QUEM = { admin: 'Administrador', victor: 'Victor', renato: 'Renato', sistema: 'Sistema' };

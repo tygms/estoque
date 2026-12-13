@@ -1,5 +1,5 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
-import { pesquisaNovas, pesquisaPerguntas, abaPesquisa, lembretePesquisa, gruposMargem, gruposPrioridade, LEMBRETE_PESQ, itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas, pendentesEntrada, idPendente } from './regras.js?v=202612130245';
+import { pesquisaNovas, pesquisaNovidade, pesquisaPerguntas, abaPesquisa, lembretePesquisa, gruposMargem, gruposPrioridade, LEMBRETE_PESQ, itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas, pendentesEntrada, idPendente } from './regras.js?v=202612130305';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbx7lL3V6Q-HZq0x0SKEjXfhGTDTtnn78f8CTotzV72eD95AcAV9WBo2lKE6rrjoS-PbUw/exec';
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: backend/teste/servidor.mjs (Code.gs no simulador)
@@ -141,7 +141,7 @@ function telaEntrar(msg = '') {
     } catch (e) { telaEntrar(MSG[e.message] || 'Sem conexão. Tente de novo.'); }
   } }, 'Entrar');
   inp.onkeydown = e => { if (e.key === 'Enter') bt.click(); };
-  montar(h('img', { src: 'logo.png?v=202612130245', alt: 'Logo', class: 'logo' }),
+  montar(h('img', { src: 'logo.png?v=202612130305', alt: 'Logo', class: 'logo' }),
     h('div', { class: 'card' }, h('h2', {}, 'Entrar'), h('p', { class: 'sub' }, 'Estoque e Devoluções: a sua senha abre a sua área.'), inp, msg && h('p', { class: 'erro' }, msg), bt));
 }
 
@@ -792,9 +792,13 @@ const PASSO_PESQ = { respondidos: 'Conferir a conta com o preço do Victor: vali
 function cartaoPesquisa(c) {
   const est = abaPesquisa(c, hojeSP()), lem = lembretePesq(c);
   const passo = est === 'semcontato' ? (c.resposta.contato === 'nao' ? 'naoachou' : 'semretorno') : lem ? 'aguardando' : est;
-  const [bt, msg] = botaoSalvar('✅ Já resolvi', async () => { await post('pesquisa_visto', { card_id: c.id, resp_id: c.resposta.id }); await carregar(); telaPendencias(); });
-  return h('div', { class: 'card' }, h('b', {}, c.titulo), h('div', { class: 'pesq-resp' }, ...respostaPesquisa(c)),
-    h('div', { class: 'sub' }, `Próximo passo: ${PASSO_PESQ[passo] || ''}`),
+  const nv = pesquisaNovidade(c) || { id: c.resposta && c.resposta.id };  // 13/12: pode ser a resposta à pergunta
+  const [bt, msg] = botaoSalvar('✅ Já resolvi', async () => { await post('pesquisa_visto', { card_id: c.id, resp_id: nv.id }); await carregar(); telaPendencias(); });
+  return h('div', { class: 'card' }, h('b', {}, c.titulo),
+    nv.pergunta ? h('div', { class: 'pesq-resp' }, h('div', {}, h('span', { class: 'tag' }, `💬 O Victor respondeu à pergunta · ${quando(nv.em)}`)),
+      h('div', { class: 'sub pesq-obs' }, `❓ ${nv.pergunta}`), h('div', { class: 'pesq-obs' }, h('b', {}, nv.resposta)))
+      : h('div', { class: 'pesq-resp' }, ...respostaPesquisa(c)),
+    h('div', { class: 'sub' }, `Próximo passo: ${nv.pergunta ? 'Ler a resposta e seguir o card' : PASSO_PESQ[passo] || ''}`),
     h('button', { class: 'sec enviar', onclick: ir(() => telaPesquisa(est)) }, 'Abrir na pesquisa'), bt, msg);
 }
 function telaPendencias() {
@@ -949,7 +953,8 @@ function cartaoPesq(c, filtro, marcar, lem) {
       voltarContato(c, marcar), ...extra)]; };
   const print = admin() && c.resposta && c.resposta.file_id && h('button', { class: 'sec', onclick: () => verComprovante(c.resposta.file_id) }, '🖼️ Ver print');
   let fim;
-  if (perguntaVictor(c)) fim = c.resposta ? h('div', { class: 'pesq-resp' }, ...respostaPesquisa(c), responderPesquisa(c, filtro, c.resposta)) : h('div', {}, responderPesquisa(c, filtro));
+  // 13/12: card já respondido → só a resposta à pergunta (campo + "Responder"); nunca respondido → o formulário de sempre.
+  if (perguntaVictor(c)) fim = c.resposta ? responderPergunta(c, filtro) : h('div', {}, responderPesquisa(c, filtro));
   else if (est === 'semcorr') fim = h('div', { class: 'pesq-resp' },
     h('div', {}, `❓ Sem correspondência · ${quando(c.resposta.em)} ${QUEM[c.resposta.quem] || c.resposta.quem}`), c.resposta.obs && h('div', { class: 'sub pesq-obs' }, c.resposta.obs), print,
     h('button', { class: 'sec', onclick: () => marcar(c, 'reaberto') }, '↩️ Voltar para contato'), admin() && perguntarAdmin(c));
@@ -971,6 +976,7 @@ function cartaoPesq(c, filtro, marcar, lem) {
   return h('div', { class: 'card pesq' },
     c.pergunta && h('div', { class: 'pesq-pergunta' }, admin() ? `❓ aguardando o Victor: ` : '❓ Pergunta do admin: ', h('b', {}, c.pergunta),
       h('div', { class: 'sub' }, `desde ${quando(c.pergunta_desde)}`)),
+    historicoPerguntas(c),
     lem && lem.estado === 'cobrar' && h('div', {}, h('span', { class: 'tag' }, `🔔 Cobrar o fornecedor — ${lem.vez}ª vez`)),
     est === 'respondidos' && c.renegociar && h('div', {}, h('span', { class: 'tag' }, '💬 Buscar renegociação')),
     h('div', { class: 'pesq-topo' },
@@ -1042,6 +1048,20 @@ function perguntarAdmin(c) {
     b.disabled = true; try { await post('pesquisa_perguntar', { card_id: c.id, desfazer: true }); await carregar(); telaPesquisa(abaP(c)); }
     catch (x) { b.disabled = false; b.dataset.certo = ''; b.textContent = 'Erro: ' + x.message; } } }, '↩️ Retirar a pergunta');
   return h('div', {}, h('div', { class: 'opcoes' }, abrir, retirar), caixa);
+}
+
+// Resposta objetiva à pergunta do admin (operador 13/12), card já respondido: a resposta do card e a etapa ficam.
+function responderPergunta(c, filtro) {
+  const tx = h('textarea', { maxlength: '1000', rows: '3', placeholder: 'Resposta à pergunta do admin' });
+  const [bt, msg] = botaoSalvar('Responder', async () => { if (!tx.value.trim()) throw new Error('escreva a resposta');
+    await post('pesquisa_responder_pergunta', { card_id: c.id, texto: tx.value.trim() }); await carregar(); telaPesquisa(filtro); });
+  return h('div', { class: 'pesq-form' }, h('label', {}, 'Sua resposta'), tx, bt, msg);
+}
+// Perguntas já respondidas pelo Victor no card (13/12), da mais velha para a mais nova.
+function historicoPerguntas(c) {
+  const hs = (c.perguntas_hist || []).filter(x => x.resposta);
+  return hs.length > 0 && h('div', { class: 'pesq-resp' }, hs.map(x => h('div', { class: 'pesq-obs' },
+    h('div', { class: 'sub' }, `❓ ${x.pergunta}`), h('div', {}, '💬 Victor: ', h('b', {}, x.resposta), h('span', { class: 'sub' }, ` · ${quando(x.resposta_em)}`)))));
 }
 
 // Anotação da análise minuciosa (12/12): texto livre do admin ou do Mac; a última vale.
@@ -1464,7 +1484,7 @@ async function abrir() {
   catch (e) {
     if (MSG[e.message]) return telaEntrar(MSG[e.message]);
     status.textContent = '';
-    montar(h('img', { src: 'logo.png?v=202612130245', alt: 'Logo', class: 'logo' }),
+    montar(h('img', { src: 'logo.png?v=202612130305', alt: 'Logo', class: 'logo' }),
       h('div', { class: 'card' }, h('p', { class: 'erro' }, 'Sem conexão com o servidor.'), h('button', { class: 'enviar', onclick: abrir }, 'Tentar de novo')));
   }
 }
