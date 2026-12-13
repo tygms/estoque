@@ -268,16 +268,26 @@ export function lembretePesquisa(desde, ultima, hoje) {
   if (vencidos > cobrados) return { estado: 'cobrar', vez: vencidos, proximo: '' };
   return { estado: 'esperando', vez: cobrados, proximo: marcos[cobrados] };
 }
+// "❌ Não é o mesmo produto" (operador 13/12): o Victor não escolhe a aba; a mesma regra do servidor (pesquisa_responder
+// status nao_mesmo): catálogo do fornecedor ou outro anúncio do ML → indireta (aba "Correspondência corrigida"); só a
+// marca/código das fotos dos compradores → fornecedor_a_buscar; nada → sem_correspondencia.
+export function destinoNaoMesmo({ marca_vista, catalogo, similares } = {}) {
+  if (catalogo || (similares || []).length) return 'indireta';
+  return marca_vista ? 'fornecedor_a_buscar' : 'sem_correspondencia';
+}
+export const ABA_DO_STATUS = { indireta: 'indireta', fornecedor_a_buscar: 'fornbuscar', sem_correspondencia: 'semcorr' };
 // Aba do card (12/12): Abertos (para ligar; inclui aguardando com lembrete) · Respondidos (tem preço do Victor, falta
 // validar) · Validados (análise minuciosa) · Aprovados (criação do anúncio) · Sem contato ("não consegui contato" ou
 // aguardando sem retorno depois das cobranças; "Tentar de novo" volta a Abertos) · Sem correspondência · Indireta.
 // Pergunta do admin em aberto (13/12): para o Victor (`victor` = true) o card volta a Abertos; o admin o vê onde estiver.
+// Fornecedor a buscar (13/12): situação do card vinda do Mac (o servidor só manda enquanto o Victor não responde de novo)
+// ou resposta "não é o mesmo produto" só com a marca/código vistos nas fotos dos compradores.
 export function abaPesquisa(c, hoje = '', victor = false) {
   const r = c.resposta;
   if (victor && c.pergunta) return 'abertos';
+  if (c.situacao === 'fornecedor_a_buscar') return 'fornbuscar';
   if (!r || r.status === 'reaberto') return 'abertos';
-  if (r.status === 'sem_correspondencia') return 'semcorr';
-  if (r.status === 'indireta') return 'indireta';
+  if (ABA_DO_STATUS[r.status]) return ABA_DO_STATUS[r.status];
   if (r.contato === 'nao') return 'semcontato';
   if (r.contato !== 'sim') {
     const lem = LEMBRETE_PESQ.contatos.includes(r.contato) && r.em ? lembretePesquisa(r.espera_desde || r.em, r.em, hoje || r.em) : null;
