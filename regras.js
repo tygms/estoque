@@ -201,6 +201,8 @@ export const saidasReais = (saidas, ajustes) => { const c = new Set(ajustes.filt
 // Respostas do Victor na pesquisa de produto que o administrador ainda não tratou (operador 10/12), da mais nova para a mais velha.
 export const pesquisaNovas = cards => (cards || []).filter(c => c.resposta && c.resposta.quem === 'victor' && c.resposta.status !== 'reaberto' && c.visto !== c.resposta.id)
   .sort((a, b) => (a.resposta.em < b.resposta.em ? 1 : -1));
+// Perguntas do admin ao Victor ainda sem resposta dele (13/12), da mais velha para a mais nova.
+export const pesquisaPerguntas = cards => (cards || []).filter(c => c.pergunta).sort((a, b) => (a.pergunta_desde < b.pergunta_desde ? -1 : 1));
 export const QUEM = { admin: 'Administrador', victor: 'Victor', renato: 'Renato', sistema: 'Sistema' };
 // "há 18 min" (hora do servidor é a de São Paulo, sem fuso).
 export function haQuanto(em, agora = Date.now()) {
@@ -262,8 +264,10 @@ export function lembretePesquisa(desde, ultima, hoje) {
 // Aba do card (12/12): Abertos (para ligar; inclui aguardando com lembrete) · Respondidos (tem preço do Victor, falta
 // validar) · Validados (análise minuciosa) · Aprovados (criação do anúncio) · Sem contato ("não consegui contato" ou
 // aguardando sem retorno depois das cobranças; "Tentar de novo" volta a Abertos) · Sem correspondência · Indireta.
-export function abaPesquisa(c, hoje = '') {
+// Pergunta do admin em aberto (13/12): para o Victor (`victor` = true) o card volta a Abertos; o admin o vê onde estiver.
+export function abaPesquisa(c, hoje = '', victor = false) {
   const r = c.resposta;
+  if (victor && c.pergunta) return 'abertos';
   if (!r || r.status === 'reaberto') return 'abertos';
   if (r.status === 'sem_correspondencia') return 'semcorr';
   if (r.status === 'indireta') return 'indireta';

@@ -1,5 +1,5 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
-import { pesquisaNovas, abaPesquisa, lembretePesquisa, gruposMargem, gruposPrioridade, LEMBRETE_PESQ, itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas, pendentesEntrada, idPendente } from './regras.js?v=202612122324';
+import { pesquisaNovas, pesquisaPerguntas, abaPesquisa, lembretePesquisa, gruposMargem, gruposPrioridade, LEMBRETE_PESQ, itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas, pendentesEntrada, idPendente } from './regras.js?v=202612130245';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbx7lL3V6Q-HZq0x0SKEjXfhGTDTtnn78f8CTotzV72eD95AcAV9WBo2lKE6rrjoS-PbUw/exec';
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: backend/teste/servidor.mjs (Code.gs no simulador)
@@ -141,7 +141,7 @@ function telaEntrar(msg = '') {
     } catch (e) { telaEntrar(MSG[e.message] || 'Sem conexão. Tente de novo.'); }
   } }, 'Entrar');
   inp.onkeydown = e => { if (e.key === 'Enter') bt.click(); };
-  montar(h('img', { src: 'logo.png?v=202612122324', alt: 'Logo', class: 'logo' }),
+  montar(h('img', { src: 'logo.png?v=202612130245', alt: 'Logo', class: 'logo' }),
     h('div', { class: 'card' }, h('h2', {}, 'Entrar'), h('p', { class: 'sub' }, 'Estoque e Devoluções: a sua senha abre a sua área.'), inp, msg && h('p', { class: 'erro' }, msg), bt));
 }
 
@@ -232,13 +232,14 @@ function pendencias() {
   const trocas = (dados.trocas || []).filter(t => t.status !== 'resolvido');
   const semItem = movSemItem(dados.movimentos || []);
   const cores = negativas();  // cor negativa = saiu outra no lugar? (operador 09/12; Victor também resolve)
-  return admin() ? [...dados.compras.filter(c => !c.item_id), ...comprasAPagar(dados.compras), ...custosAPagar(), ...trocas, ...semItem, ...cores, ...pacotesAbertos(), ...pesquisaNovas(dados.pesquisa), ...atrasadosEntrada()] : [...trocas, ...cores];
+  return admin() ? [...dados.compras.filter(c => !c.item_id), ...comprasAPagar(dados.compras), ...custosAPagar(), ...trocas, ...semItem, ...cores, ...pacotesAbertos(), ...pesquisaNovas(dados.pesquisa), ...atrasadosEntrada()] : [...pesquisaPerguntas(dados.pesquisa), ...trocas, ...cores];
 }
 
 function telaInicio() {
   const b = (txt, fn) => h('button', { onclick: fn }, txt);
   const pend = pendencias().length;
   const bPend = b(`⚠️ Pendências${pend ? ` (${pend})` : ''}`, ir(telaPendencias));
+  const nPerg = admin() ? 0 : pesquisaPerguntas(dados.pesquisa).length;  // 13/12: pergunta do admin em aberto
   montar(cifrao(),
     // Victor (operador 09/12): ordem do dia a dia dele, Pendências por último. Admin: ordem do operador de 10/12.
     h('div', { class: 'grande' }, admin() ? [
@@ -248,7 +249,7 @@ function telaInicio() {
       b('📋 Contar estoque', ir(telaContar)), b('🧾 Compras lançadas', ir(telaCompras)), b('➕➖ Ajuste de estoque', ir(telaAjuste)),
       b('⚙️ Controles', ir(telaControles)), b('🗂️ Base', ir(telaBase)), b('📊 Financeiro', ir(telaFinanceiro)),
     ] : [
-      b('🔎 Pesquisa de produto', ir(telaPesquisa)), b('🛒 Compras', ir(telaComprei)), b('💸 Paguei um custo', ir(telaCusto)),
+      b(`🔎 Pesquisa de produto${nPerg ? ` (❓ ${nPerg})` : ''}`, ir(telaPesquisa)), b('🛒 Compras', ir(telaComprei)), b('💸 Paguei um custo', ir(telaCusto)),
       b('🔄 Enviado outra cor', ir(telaCorTrocada)), b('📦 Estoque', ir(telaEstoque)), b('🧾 Histórico de compras', ir(telaCompras)),
       b('📋 Contar estoque', ir(telaContar)), bPend,
     ]),
@@ -807,7 +808,11 @@ function telaPendencias() {
     const f = (await post('arquivo', await lerComprovante(comp.arquivo()))).file_id; await post('pagar', { grupo: corpo.grupo, custo_id: corpo.custo_id, file_id: f }); await carregar(); telaPendencias(); });
     return h('div', { class: 'card' }, h('span', { class: 'tag' }, corpo.parcial ? 'PARCIAL · falta pagar' : 'A PRAZO · a pagar'), rot, comp.el, bt, msg); };
   const novasPesq = admin() ? pesquisaNovas(dados.pesquisa) : [];
+  const pergPesq = admin() ? [] : pesquisaPerguntas(dados.pesquisa);  // 13/12: pergunta do admin conta como pendência do Victor
   montar(h('h2', {}, '⚠️ Pendências'),
+    !admin() && h('h2', {}, `❓ Pesquisa de produto: perguntas do admin (${pergPesq.length})`),
+    !admin() && (pergPesq.length ? pergPesq.map(c => h('div', { class: 'card' }, h('b', {}, c.titulo), h('div', { class: 'pesq-pergunta' }, '❓ ', h('b', {}, c.pergunta)),
+      h('button', { class: 'enviar', onclick: ir(() => telaPesquisa('abertos')) }, 'Responder na pesquisa'))) : h('p', { class: 'sub' }, 'Nenhuma.')),
     admin() && h('h2', {}, `🔎 Pesquisa de produto: o Victor atualizou (${novasPesq.length})`),
     admin() && (novasPesq.length ? novasPesq.map(cartaoPesquisa) : h('p', { class: 'sub' }, 'Nenhuma.')),
     h('h2', {}, `Trocas com fornecedor (${trocas.length})`),
@@ -891,8 +896,11 @@ function blocosDeCompra(ls) {
 // (o servidor nem manda ao Victor). Abas: Abertos (por prioridade) · Respondidos (só admin, por faixa da margem com o preço
 // do Victor) · Validados (análise minuciosa) · Aprovados (criação do anúncio) · Sem correspondência · Correspondência indireta.
 // Sem contato/aguardando: volta para o Victor cobrar o fornecedor a cada 3 dias úteis, até 3 vezes (lembretePesquisa).
+// Pergunta do admin em aberto (13/12): para o Victor o card volta a Abertos (bloco ❓ no topo); o admin o vê onde estiver.
+const abaP = c => abaPesquisa(c, hojeSP(), !admin());
+const perguntaVictor = c => !admin() && !!c.pergunta;
 const lembretePesq = c => { const r = c.resposta;
-  return abaPesquisa(c, hojeSP()) === 'abertos' && r && !r.status && LEMBRETE_PESQ.contatos.includes(r.contato) ? lembretePesquisa(r.espera_desde || r.em, r.em, hojeSP()) : null; };
+  return !perguntaVictor(c) && abaP(c) === 'abertos' && r && !r.status && LEMBRETE_PESQ.contatos.includes(r.contato) ? lembretePesquisa(r.espera_desde || r.em, r.em, hojeSP()) : null; };
 // O Victor vê todas as abas (12/12), sem margem, lucro, preço de venda nem taxas; contas e ações só do admin.
 const ABAS_PESQ = { abertos: 'Abertos', respondidos: '📨 Respondidos', validados: '✅ Validados', aprovados: '⭐ Aprovados', semcontato: '📵 Sem contato', semcorr: 'Sem correspondência', indireta: '🔀 Correspondência indireta' };
 function telaPesquisa(filtro = 'abertos') {
@@ -900,11 +908,12 @@ function telaPesquisa(filtro = 'abertos') {
   if (!ABAS_PESQ[filtro]) filtro = 'abertos';
   const cards = (dados.pesquisa || []).slice().sort((a, b) => (Number(b.un_mes) || 0) - (Number(a.un_mes) || 0));
   const por = { abertos: [], respondidos: [], validados: [], aprovados: [], semcontato: [], semcorr: [], indireta: [] };
-  cards.forEach(c => por[abaPesquisa(c, hojeSP())].push(c));
+  cards.forEach(c => por[abaP(c)].push(c));
   const lem = new Map(por.abertos.map(c => [c.id, lembretePesq(c)]));
-  const paraLigar = por.abertos.filter(c => !lem.get(c.id) || lem.get(c.id).estado === 'cobrar');
+  const perguntas = por.abertos.filter(perguntaVictor).sort((a, b) => (a.pergunta_desde < b.pergunta_desde ? -1 : 1));
+  const paraLigar = por.abertos.filter(c => !perguntaVictor(c) && (!lem.get(c.id) || lem.get(c.id).estado === 'cobrar'));
   const esperando = por.abertos.filter(c => lem.get(c.id) && lem.get(c.id).estado === 'esperando');
-  const conta = { ...Object.fromEntries(Object.entries(por).map(([k, v]) => [k, v.length])), abertos: paraLigar.length };
+  const conta = { ...Object.fromEntries(Object.entries(por).map(([k, v]) => [k, v.length])), abertos: paraLigar.length + perguntas.length };
   const marcar = async (c, status, obs = '') => { await post('pesquisa_responder', { card_id: c.id, status, obs }); await carregar(); telaPesquisa(filtro); };
   const cartao = c => cartaoPesq(c, filtro, marcar, lem.get(c.id));
   const vazio = { abertos: 'Nenhum produto para contatar.', semcontato: 'Nenhum produto sem contato.', respondidos: 'Nenhuma resposta do Victor para conferir.', validados: 'Nenhum produto em análise.',
@@ -912,7 +921,8 @@ function telaPesquisa(filtro = 'abertos') {
   const blocos = gs => gs.flatMap(g => [h('h3', {}, `${g.titulo} (${g.cards.length})`), ...g.cards.map(cartao)]);
   let corpo;
   // Abertos por prioridade (12/12): admin vê a faixa da margem da pesquisa; o Victor, "Prioridade N" na mesma ordem.
-  if (filtro === 'abertos') corpo = [paraLigar.length ? blocos(admin() ? gruposMargem(paraLigar, 'margem_pct') : gruposPrioridade(paraLigar)) : h('p', { class: 'sub' }, vazio),
+  if (filtro === 'abertos') corpo = [perguntas.length > 0 && [h('h3', {}, `❓ Perguntas do admin (${perguntas.length})`), ...perguntas.map(cartao)],
+    paraLigar.length ? blocos(admin() ? gruposMargem(paraLigar, 'margem_pct') : gruposPrioridade(paraLigar)) : h('p', { class: 'sub' }, vazio),
     esperando.length > 0 && h('details', { class: 'card' }, h('summary', {}, `⏳ Esperando o fornecedor (${esperando.length})`),
       h('p', { class: 'sub' }, `Voltam para cobrar o fornecedor a cada ${LEMBRETE_PESQ.a_cada} dias úteis.`), esperando.map(cartao)),
   ];
@@ -922,12 +932,12 @@ function telaPesquisa(filtro = 'abertos') {
   else corpo = por[filtro].length ? [filtro === 'semcontato' && h('p', { class: 'sub' }, 'Para tentar de novo mais tarde (fim de ano, fornecedor difícil).'), por[filtro].map(cartao)] : h('p', { class: 'sub' }, vazio);
   montar(h('h2', {}, '🔎 Pesquisa de produto'),
     h('div', { class: 'opcoes' }, Object.entries(ABAS_PESQ).map(([k, t]) =>
-      h('button', { class: filtro === k ? 'on' : 'sec', onclick: () => telaPesquisa(k) }, `${t} (${conta[k]})`))),
+      h('button', { class: filtro === k ? 'on' : 'sec', onclick: () => telaPesquisa(k) }, `${t} (${conta[k]})${k === 'abertos' && perguntas.length ? ` · ❓ ${perguntas.length}` : ''}`))),
     corpo, h('button', { class: 'sec enviar', onclick: voltarInicio }, 'Voltar'));
 }
 
 function cartaoPesq(c, filtro, marcar, lem) {
-  const est = abaPesquisa(c, hojeSP());
+  const est = abaP(c);
   const volume = c.caixas_mes != null && c.caixas_mes !== '' ? `${Math.max(1, Math.round(Number(c.caixas_mes)))} caixa${Math.round(Number(c.caixas_mes)) > 1 ? 's' : ''}/mês`
     : (c.un_mes ? `${Math.round(Number(c.un_mes))} un/mês` : '—');
   const tel = t => t ? h('a', { href: `https://wa.me/${String(t).replace(/\D/g, '')}`, target: '_blank' }, String(t)) : 'sem telefone';
@@ -939,15 +949,16 @@ function cartaoPesq(c, filtro, marcar, lem) {
       voltarContato(c, marcar), ...extra)]; };
   const print = admin() && c.resposta && c.resposta.file_id && h('button', { class: 'sec', onclick: () => verComprovante(c.resposta.file_id) }, '🖼️ Ver print');
   let fim;
-  if (est === 'semcorr') fim = h('div', { class: 'pesq-resp' },
+  if (perguntaVictor(c)) fim = c.resposta ? h('div', { class: 'pesq-resp' }, ...respostaPesquisa(c), responderPesquisa(c, filtro, c.resposta)) : h('div', {}, responderPesquisa(c, filtro));
+  else if (est === 'semcorr') fim = h('div', { class: 'pesq-resp' },
     h('div', {}, `❓ Sem correspondência · ${quando(c.resposta.em)} ${QUEM[c.resposta.quem] || c.resposta.quem}`), c.resposta.obs && h('div', { class: 'sub pesq-obs' }, c.resposta.obs), print,
-    h('button', { class: 'sec', onclick: () => marcar(c, 'reaberto') }, '↩️ Voltar para contato'));
-  else if (est === 'indireta') fim = h('div', { class: 'pesq-resp' }, ...respostaPesquisa(c), print, voltarContato(c, marcar));
+    h('button', { class: 'sec', onclick: () => marcar(c, 'reaberto') }, '↩️ Voltar para contato'), admin() && perguntarAdmin(c));
+  else if (est === 'indireta') fim = h('div', { class: 'pesq-resp' }, ...respostaPesquisa(c), print, voltarContato(c, marcar), admin() && perguntarAdmin(c));
   else if (est === 'aprovados') fim = h('div', { class: 'pesq-resp' }, ...respostaPesquisa(c), admin() && notaAnalise(c), admin() && botaoEtapa(c, 'pesquisa_aprovar', true));
   else if (est === 'validados') fim = h('div', { class: 'pesq-resp' }, ...respostaPesquisa(c), admin() && [notaAnalise(c),
-    h('div', { class: 'opcoes' }, botaoEtapa(c, 'pesquisa_aprovar', false), botaoEtapa(c, 'pesquisa_validar', true)), devolverAdmin(c)]);
+    h('div', { class: 'opcoes' }, botaoEtapa(c, 'pesquisa_aprovar', false), botaoEtapa(c, 'pesquisa_validar', true)), devolverAdmin(c), perguntarAdmin(c)]);
   else if (est === 'respondidos') fim = h('div', { class: 'pesq-resp' }, ...respostaPesquisa(c),
-    admin() && [h('div', { class: 'opcoes' }, botaoEtapa(c, 'pesquisa_validar', false)), devolverAdmin(c)], ...comAtualizar('Responder de novo'));
+    admin() && [h('div', { class: 'opcoes' }, botaoEtapa(c, 'pesquisa_validar', false)), devolverAdmin(c), perguntarAdmin(c)], ...comAtualizar('Responder de novo'));
   // Sem contato (12/12): "📞 Tentar de novo" volta a Abertos, na mesma prioridade (linha nova "reaberto", nada apagado).
   else if (est === 'semcontato') fim = h('div', { class: 'pesq-resp' }, ...respostaPesquisa(c),
     c.resposta.contato !== 'nao' && h('div', { class: 'sub' }, `Cobrado ${LEMBRETE_PESQ.vezes} vezes sem retorno do fornecedor.`),
@@ -958,6 +969,8 @@ function cartaoPesq(c, filtro, marcar, lem) {
     h('div', { class: 'sub' }, lem && lem.proximo ? `Volta para cobrar o fornecedor em ${dataBr(lem.proximo)}.` : ''),
     ...comAtualizar('Atualizar resposta'));
   return h('div', { class: 'card pesq' },
+    c.pergunta && h('div', { class: 'pesq-pergunta' }, admin() ? `❓ aguardando o Victor: ` : '❓ Pergunta do admin: ', h('b', {}, c.pergunta),
+      h('div', { class: 'sub' }, `desde ${quando(c.pergunta_desde)}`)),
     lem && lem.estado === 'cobrar' && h('div', {}, h('span', { class: 'tag' }, `🔔 Cobrar o fornecedor — ${lem.vez}ª vez`)),
     est === 'respondidos' && c.renegociar && h('div', {}, h('span', { class: 'tag' }, '💬 Buscar renegociação')),
     h('div', { class: 'pesq-topo' },
@@ -1016,12 +1029,27 @@ function devolverAdmin(c) {
   return h('div', {}, h('div', { class: 'opcoes' }, abrir('sem_correspondencia', '↩️ Sem correspondência'), abrir('indireta', '🔀 Correspondência indireta')), caixa);
 }
 
+// Pergunta objetiva ao Victor (admin, 13/12): o card volta para os Abertos dele (bloco ❓) até ele responder de novo.
+function perguntarAdmin(c) {
+  const tx = h('textarea', { maxlength: '500', rows: '3', placeholder: 'Ex.: A cor é aço inox prata escovada? Tem dispenser de sabão?' });
+  const [bt, msg] = botaoSalvar('Enviar pergunta ao Victor', async () => { if (!tx.value.trim()) throw new Error('escreva a pergunta');
+    await post('pesquisa_perguntar', { card_id: c.id, pergunta: tx.value.trim() }); await carregar(); telaPesquisa(abaP(c)); });
+  bt.classList.remove('enviar');
+  const caixa = h('div', { class: 'pesq-form', hidden: true }, h('label', {}, 'Pergunta ao Victor'), tx, bt, msg);
+  const abrir = h('button', { class: 'sec', onclick: () => { caixa.hidden = false; abrir.remove(); tx.focus(); } }, c.pergunta ? '❓ Trocar a pergunta' : '❓ Perguntar ao Victor');
+  const retirar = c.pergunta && h('button', { class: 'sec', onclick: async e => { const b = e.currentTarget;
+    if (b.dataset.certo !== 'sim') { b.dataset.certo = 'sim'; b.textContent = 'Toque de novo para retirar'; return; }
+    b.disabled = true; try { await post('pesquisa_perguntar', { card_id: c.id, desfazer: true }); await carregar(); telaPesquisa(abaP(c)); }
+    catch (x) { b.disabled = false; b.dataset.certo = ''; b.textContent = 'Erro: ' + x.message; } } }, '↩️ Retirar a pergunta');
+  return h('div', {}, h('div', { class: 'opcoes' }, abrir, retirar), caixa);
+}
+
 // Anotação da análise minuciosa (12/12): texto livre do admin ou do Mac; a última vale.
 function notaAnalise(c) {
   const tx = h('textarea', { maxlength: '2000', rows: '3', placeholder: 'Volume do anúncio e do similar, se é o mesmo produto, mercado…' });
   if (c.nota) tx.value = c.nota.texto;
   const [bt, msg] = botaoSalvar('Salvar anotação', async () => { if (!tx.value.trim()) throw new Error('escreva a anotação');
-    await post('pesquisa_nota', { card_id: c.id, texto: tx.value.trim() }); await carregar(); telaPesquisa(abaPesquisa(c, hojeSP())); });
+    await post('pesquisa_nota', { card_id: c.id, texto: tx.value.trim() }); await carregar(); telaPesquisa(abaP(c)); });
   bt.classList.remove('enviar');
   return h('div', { class: 'pesq-form' }, h('label', {}, 'Anotação da análise'),
     c.nota && h('div', { class: 'sub' }, `Última: ${quando(c.nota.em)} ${c.nota.quem === 'mac' ? 'Mac' : QUEM[c.nota.quem] || c.nota.quem}`), tx, bt, msg);
@@ -1121,6 +1149,7 @@ function responderPesquisa(c, filtro, antes = null) {
   const blocoObs = h('div', { hidden: true }, h('label', {}, 'Observação (opcional)'), obs);
   const abrirObs = h('button', { class: 'sec', onclick: () => { blocoObs.hidden = false; abrirObs.remove(); obs.focus(); } }, '📝 Observação (opcional)');
   if (antes && antes.obs) { obs.value = antes.obs; blocoObs.hidden = false; abrirObs.hidden = true; }
+  if (perguntaVictor(c)) { blocoObs.hidden = false; abrirObs.hidden = true; blocoObs.firstChild.textContent = 'Resposta à pergunta do admin (na observação)'; }
   if (antes && antes.contato) { contato = antes.contato; pintar(); }
   if (antes && antes.disponivel) { disponivel = antes.disponivel; if (antes.dias) dias.value = String(antes.dias); pintarDisp(); }
   const [bt, msg] = botaoSalvar('Salvar resposta', async () => {
@@ -1435,7 +1464,7 @@ async function abrir() {
   catch (e) {
     if (MSG[e.message]) return telaEntrar(MSG[e.message]);
     status.textContent = '';
-    montar(h('img', { src: 'logo.png?v=202612122324', alt: 'Logo', class: 'logo' }),
+    montar(h('img', { src: 'logo.png?v=202612130245', alt: 'Logo', class: 'logo' }),
       h('div', { class: 'card' }, h('p', { class: 'erro' }, 'Sem conexão com o servidor.'), h('button', { class: 'enviar', onclick: abrir }, 'Tentar de novo')));
   }
 }

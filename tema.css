@@ -43,3 +43,4 @@
 /* fotos e logos: fundo claro fica, para a imagem não sumir */
 :root[data-tema="escuro"] .pesq-foto,:root[data-tema="escuro"] .pesq-foto-ml{background:#fff}
 :root[data-tema="escuro"] .btn.primary,:root[data-tema="escuro"] .plat[aria-pressed="true"]{background:linear-gradient(180deg,rgba(64,156,255,.92),rgba(10,110,235,.88));border-color:rgba(255,255,255,.22);box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 6px 18px rgba(10,132,255,.28)}
+:root[data-tema="escuro"] .pesq-pergunta{background:#4a3510;color:#ffd58a}
