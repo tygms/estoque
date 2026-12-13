@@ -314,3 +314,6 @@ export function gruposPrioridade(cards) {
   return [...m.entries()].sort((a, b) => a[0] - b[0]).map(([k, cs]) => ({ chave: String(k), titulo: k === 99 ? 'Sem prioridade' : `Prioridade ${k}`,
     cards: cs.sort((a, b) => (a.ordem || 1e9) - (b.ordem || 1e9)) }));
 }
+
+// PDF da análise da pesquisa (13/12): botão só para o admin; o servidor nem manda o pdf_id ao Victor (margem e preço de venda).
+export const pdfAnalise = (c, perfil) => perfil === 'admin' && c && /^[A-Za-z0-9_-]{1,100}$/.test(String(c.pdf_id || '')) ? c.pdf_id : null;
