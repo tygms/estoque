@@ -281,6 +281,7 @@ export const ABA_DO_STATUS = { indireta: 'semcorr', fornecedor_a_buscar: 'fornbu
 // Fora de estoque no fornecedor (operador 14/12): o Victor respondeu "sem estoque" → Aguardando estoque; em 15 dias volta aos
 // Abertos dele para perguntar de novo ao fornecedor.
 export const ESGOTADO_DIAS = 15;
+export const ESTOQUE_DIAS = 30;  // aguardando estoque (14/12): lembrete ao Victor em 30 dias para perguntar se chegou
 export function somarDias(dia, n) { const d = new Date(String(dia).slice(0, 10) + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
 export const reperguntarEm = r => (r && r.contato === 'sim' && r.disponivel === 'esgotado' && r.em ? somarDias(r.em, ESGOTADO_DIAS) : null);
 // Similar que o Victor mandou é o mesmo anúncio do card (ou um anúncio dele sem a tag indireta)? → correspondência direta (14/12).

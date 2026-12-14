@@ -1,6 +1,6 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
-import { pesquisaNovas, pesquisaNovidade, pesquisaPerguntas, abaPesquisa, lembretePesquisa, gruposMargem, gruposPrioridade, LEMBRETE_PESQ, itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas, pendentesEntrada, idPendente, destinoNaoMesmo, ABA_DO_STATUS, ABA_DA_SITUACAO, tituloVinculado, similarDireto, reperguntarEm, pdfAnalise } from './regras.js?v=202612141855';
-import { categoriaPacote, CATS_PACOTE, TITULO_PACOTE, pesquisaTratada } from './pendencias.js?v=202612141855';
+import { pesquisaNovas, pesquisaNovidade, pesquisaPerguntas, abaPesquisa, lembretePesquisa, gruposMargem, gruposPrioridade, LEMBRETE_PESQ, itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas, pendentesEntrada, idPendente, destinoNaoMesmo, ABA_DO_STATUS, ABA_DA_SITUACAO, tituloVinculado, similarDireto, reperguntarEm, somarDias, ESTOQUE_DIAS, pdfAnalise } from './regras.js?v=202612141941';
+import { categoriaPacote, CATS_PACOTE, TITULO_PACOTE, pesquisaTratada } from './pendencias.js?v=202612141941';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbx7lL3V6Q-HZq0x0SKEjXfhGTDTtnn78f8CTotzV72eD95AcAV9WBo2lKE6rrjoS-PbUw/exec';
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: backend/teste/servidor.mjs (Code.gs no simulador)
@@ -84,6 +84,10 @@ function avisosVictor() {
   if (!dados || admin()) return [];
   const ok = okVictor(), its = porId(), ps = dados.pesquisa || [], out = [];
   pesquisaPerguntas(ps).forEach(c => out.push({ chave: `perg:${c.id}:${c.pergunta_desde}`, texto: `❓ Pergunta do admin · ${tituloVinculado(c).titulo}: ${c.pergunta}`, abrir: () => telaPesquisa('abertos') }));
+  // 14/12: aguardando estoque → 30 dias depois, perguntar ao fornecedor se chegou
+  const hoje = hojeSP();
+  ps.forEach(c => { if (c.situacao === 'aguardando_estoque' && c.situacao_desde && hoje >= somarDias(c.situacao_desde, ESTOQUE_DIAS))
+    out.push({ chave: `estoque:${c.id}:${c.situacao_desde}`, texto: `🔔 Perguntar ao fornecedor se chegou · ${tituloVinculado(c).titulo}`, abrir: () => telaPesquisa('estoque') }); });
   ps.forEach(c => { if (perguntaVictor(c) || abaP(c) !== 'abertos') return;
     const lem = lembretePesq(c);
     if (lem && lem.estado === 'cobrar') out.push({ chave: `cobrar:${c.id}:${lem.vez}`, texto: `🔔 Cobrar o fornecedor (${lem.vez}ª vez) · ${tituloVinculado(c).titulo}`, abrir: () => telaPesquisa('abertos') });
@@ -1004,6 +1008,8 @@ function cartaoPesq(c, filtro, marcar, lem) {
   // Resposta superada: o card ganhou situação nova (Mac ou admin) depois dela → vai para o histórico recolhido
   const superada = !!(c.resposta && c.situacao && c.situacao_desde && c.situacao_desde > c.resposta.em);
   const comResp = !!c.resposta && !superada && c.resposta.status !== 'reaberto';
+  // 14/12: o Mac atualizou o card (atualizado_em) depois da resposta → observação e similares antigos vão ao histórico; preço e contato ficam
+  const desatualizada = comResp && !!c.atualizado_em && c.atualizado_em > c.resposta.em;
   // "Atualizar resposta": abre o formulário com a resposta anterior preenchida
   const comAtualizar = (rotulo, ...extra) => { const caixa = h('div');
     return [caixa, h('div', { class: 'opcoes' },
@@ -1016,8 +1022,9 @@ function cartaoPesq(c, filtro, marcar, lem) {
   const tag = t => h('div', {}, h('span', { class: 'tag' }, t));
   const linha = (...x) => h('div', { class: 'sub' }, ...x);
   let estado = [];
-  if (est === 'estoque') estado = [tag('⏳ Aguardando disponibilidade de estoque do fornecedor'),
+  if (est === 'estoque') estado = [tag('⏳ Aguardando disponibilidade do fornecedor'),
     c.situacao && tv.vinculado && linha('✅ Correspondência direta — atualizada em ', dia(c.situacao_desde)),
+    c.situacao === 'aguardando_estoque' && c.situacao_desde && linha(`🔔 Lembrete ao Victor em ${dataBr(somarDias(c.situacao_desde, ESTOQUE_DIAS))}: perguntar ao fornecedor se chegou`),
     reperguntarEm(c.resposta) && linha(`🚫 Sem estoque no fornecedor desde ${dia(c.resposta.em)} · perguntar de novo em ${dataBr(reperguntarEm(c.resposta))}`)];
   else if (est === 'foracat') estado = [c.situacao && linha('❌ Não é o mesmo produto — correspondência indireta (parecido), já reavaliado'),
     tag(admin() ? '📕 Fora do catálogo do fornecedor — o fornecedor vende no ML e não põe no catálogo' : '📕 Fora do catálogo — o fornecedor vende no ML')];
@@ -1050,7 +1057,7 @@ function cartaoPesq(c, filtro, marcar, lem) {
   else if (lem && lem.estado === 'cobrar') acoes = responderPesquisa(c, filtro, c.resposta);
   else acoes = h('div', {}, lem && lem.proximo && linha(`Volta para cobrar o fornecedor em ${dataBr(lem.proximo)}.`), ...comAtualizar('Atualizar resposta'));
   const vincVisivel = admin() || (tv.vinculado && est !== 'foracat');
-  const historico = [superada && h('div', { class: 'pesq-resp' }, ...respostaPesquisa(c, true)), historicoPerguntas(c)].filter(Boolean);
+  const historico = [(superada || desatualizada) && h('div', { class: 'pesq-resp' }, ...respostaPesquisa(c, true)), historicoPerguntas(c)].filter(Boolean);
   return h('div', { class: 'card pesq' },
     // 1) anúncio e produto vinculado
     h('div', { class: 'pesq-topo' },
@@ -1065,7 +1072,8 @@ function cartaoPesq(c, filtro, marcar, lem) {
         vincVisivel && vinculadoPesq(c, tv.vinculado),
         // 2) situação
         ...estado,
-        c.pergunta && h('div', { class: 'pesq-pergunta' }, admin() ? '❓ aguardando o Victor: ' : '❓ Pergunta do admin: ', h('b', {}, c.pergunta),
+        desatualizada && linha(`🔄 Card atualizado pela pesquisa em ${dia(c.atualizado_em)}`),
+        c.pergunta && est !== 'estoque' && h('div', { class: 'pesq-pergunta' }, admin() ? '❓ aguardando o Victor: ' : '❓ Pergunta do admin: ', h('b', {}, c.pergunta),
           h('div', { class: 'sub' }, `desde ${quando(c.pergunta_desde)}`)),
         // 3) números
         c.custo > 0 && est !== 'foracat' && linha(`Preço de compra sugerido: ${reais(c.custo)}`),
@@ -1083,7 +1091,7 @@ function cartaoPesq(c, filtro, marcar, lem) {
       h('div', { class: 'pesq-lucro' }, h('b', {}, `Lucro líquido ${reais(c.lucro_rs)}`), h('b', {}, `${String(c.margem_pct).replace('.', ',')}%`)),
       (c.alternativas || []).length > 0 && h('div', { class: 'sub' }, 'Outros fornecedores: ' + c.alternativas.map(a => `${a.fornecedor} ${reais(a.custo)}`).join(' · '))),
     // 5) resposta atual
-    comResp && h('div', { class: 'pesq-resp' }, ...respostaPesquisa(c)),
+    comResp && h('div', { class: 'pesq-resp' }, ...respostaPesquisa(c, false, desatualizada)),
     // 6) histórico recolhido (respostas superadas e perguntas já respondidas)
     historico.length > 0 && h('details', { class: 'pesq-hist' }, h('summary', { class: 'sub' }, '🕘 Histórico'), ...historico),
     // 7) ações
@@ -1166,7 +1174,8 @@ function perguntarAdmin(c) {
     await post('pesquisa_perguntar', { card_id: c.id, pergunta: tx.value.trim() }); await carregar(); telaPesquisa(abaP(c)); });
   bt.classList.remove('enviar');
   const caixa = h('div', { class: 'pesq-form', hidden: true }, h('label', {}, 'Pergunta ao Victor'), tx, bt, msg);
-  const abrir = h('button', { class: 'sec', onclick: () => { caixa.hidden = false; abrir.remove(); tx.focus(); } }, c.pergunta ? '❓ Trocar a pergunta' : '❓ Perguntar ao Victor');
+  if (c.pergunta) { tx.value = c.pergunta; bt.textContent = 'Salvar a pergunta editada'; }  // 14/12: ✏️ Editar pergunta (vem preenchida)
+  const abrir = h('button', { class: 'sec', onclick: () => { caixa.hidden = false; abrir.remove(); tx.focus(); } }, c.pergunta ? '✏️ Editar pergunta' : '❓ Perguntar ao Victor');
   const retirar = c.pergunta && h('button', { class: 'sec', onclick: async e => { const b = e.currentTarget;
     if (b.dataset.certo !== 'sim') { b.dataset.certo = 'sim'; b.textContent = 'Toque de novo para retirar'; return; }
     b.disabled = true; try { await post('pesquisa_perguntar', { card_id: c.id, desfazer: true }); await carregar(); telaPesquisa(abaP(c)); }
@@ -1204,13 +1213,15 @@ const pct = m => `${Number(m).toFixed(1).replace('.', ',')}%`;
 function contaVictor(k, c) {
   const titulo = k.origem === 'similar' ? ['Similar ', h('a', { href: k.link, target: '_blank', rel: 'noopener' }, 'anúncio'), ` vendendo a ${reais(k.preco_venda)}, comprando a ${reais(k.custo)}`]
     : [`Com o preço do Victor: ${k.rotulo} a ${reais(k.custo)}, no anúncio do card (${reais(k.preco_venda)})`];
+  // 14/12: a conta inteira (preço de venda, custo, comissão, frete, imposto, lucro)
   return h('div', { class: 'pesq-conta' }, h('div', { class: 'sub' }, ...titulo),
-    h('div', { class: 'sub' }, `Comissão ${reais(k.comissao_rs)} · frete ${reais(k.frete)} · imposto ${reais(k.imposto_rs)}`),
+    h('div', {}, `Preço de venda ${reais(k.preco_venda)}`), h('div', {}, `− Custo ${reais(k.custo)}`),
+    h('div', {}, `− Comissão ${reais(k.comissao_rs)} · − Frete ${reais(k.frete)} · − Imposto ${reais(k.imposto_rs)}`),
     h('div', { class: 'pesq-lucro' }, h('b', {}, `Lucro líquido ${reais(k.lucro_rs)}`), h('b', {}, pct(k.margem_pct))));
 }
 
 // Resposta do Victor no card: contato, fornecedores e preços achados, disponibilidade; admin vê a conta com cada preço.
-function respostaPesquisa(c, historico = false) {  // historico (14/12): resposta superada — só cabeçalho e observação
+function respostaPesquisa(c, historico = false, semVelhos = false) {  // semVelhos (14/12): card atualizado depois — sem observação, similares e contas dos similares  // historico (14/12): resposta superada — só cabeçalho e observação
   const r = c.resposta, fs = r.fornecedores && r.fornecedores.length ? r.fornecedores : (r.preco_atual ? [{ fornecedor: c.fornecedor, preco: r.preco_atual }] : []);
   const ind = r.indireta === 'sim' && (!!r.catalogo || (r.similares || []).some(x => !similarDireto(c, x.link)));  // 14/12: link do próprio anúncio = direta
   const cab = { indireta: ind ? '❌ Não é o mesmo produto · 🔀 correspondência indireta' : '❌ Não é o mesmo produto', fora_catalogo: '📕 Fora do catálogo do fornecedor', fornecedor_a_buscar: '❌ Não é o mesmo produto · 🔍 fornecedor a buscar', sem_correspondencia: '❌ Não é o mesmo produto · sem correspondência' }[r.status];
@@ -1223,13 +1234,13 @@ function respostaPesquisa(c, historico = false) {  // historico (14/12): respost
   fs.forEach(f => linhas.push(h('div', {}, `• ${f.fornecedor}${f.codigo ? ` (cód. ${f.codigo})` : ''}: ${reais(f.preco)}${f.un_caixa ? ` · caixa com ${f.un_caixa} un` : ''}`)));
   if (r.disponivel) linhas.push(h('div', {}, r.disponivel === 'sim' ? '📦 Disponibilidade imediata' : r.disponivel === 'esgotado' ? '🚫 Sem estoque no fornecedor'
     : `⏳ Chega em ${r.dias} ${Number(r.dias) > 1 ? 'dias úteis' : 'dia útil'}`));
-  if (ind) linhas.push(h('div', {}, tagIndireta(), ' parecido, não o mesmo produto: revalidar quando chegar catálogo novo'));
-  if (r.obs) linhas.push(h('div', { class: 'sub pesq-obs' }, r.obs));
+  if (ind && !semVelhos) linhas.push(h('div', {}, tagIndireta(), ' parecido, não o mesmo produto: revalidar quando chegar catálogo novo'));
+  if (r.obs && !semVelhos) linhas.push(h('div', { class: 'sub pesq-obs' }, r.obs));
   if (r.catalogo) linhas.push(h('div', {}, `📒 Catálogo: ${r.catalogo.fornecedor} · ${r.catalogo.codigo} · ${r.catalogo.esgotado ? 'esgotado' : 'compra ' + reais(r.catalogo.preco)}`));
-  (r.similares || []).forEach((x, i) => linhas.push(h('div', {}, '🔗 ', h('a', { href: x.link, target: '_blank', rel: 'noopener' },
+  (semVelhos ? [] : r.similares || []).forEach((x, i) => linhas.push(h('div', {}, '🔗 ', h('a', { href: x.link, target: '_blank', rel: 'noopener' },
     r.status === 'sem_correspondencia' ? 'Similar do nosso catálogo no ML' : similarDireto(c, x.link) ? 'Mesmo anúncio (correspondência direta)' : r.indireta === 'sim' && !r.catalogo && i === 0 ? 'Produto que mais corresponde' : 'Similar'),
-    x.preco ? ` · vende por ${reais(x.preco)}` : '', r.indireta === 'sim' && !similarDireto(c, x.link) && [' ', tagIndireta()])));
-  if (admin()) (c.contas_victor || []).forEach(k => linhas.push(contaVictor(k, c)));
+    x.preco ? ` · vende por ${reais(x.preco)}` : '', admin() && x.preco_victor ? ` (o Victor escreveu ${reais(x.preco_victor)}; corrigido)` : '', r.indireta === 'sim' && !similarDireto(c, x.link) && [' ', tagIndireta()])));
+  if (admin()) (c.contas_victor || []).filter(k => !semVelhos || k.origem !== 'similar').forEach(k => linhas.push(contaVictor(k, c)));
   return linhas;
 }
 
@@ -1443,17 +1454,24 @@ function fotosCompradores(c) {
 // Card com vários anúncios (13/12, ticket unificado): o Victor vê título e link; o admin, a conta de cada anúncio com o
 // custo do card e, se houver, com o preço do Victor (o servidor faz a conta e só manda ao admin). ⭐ = anúncio principal.
 function anunciosPesq(c) {
+  // 14/12: aberto fica maior; cada anúncio com o preço de venda mapeado e a margem (hoje com o custo do card e com o preço do
+  // Victor; "antes" quando o anúncio tem preco_anterior). Os indiretos (parecidos) ficam recolhidos, para depois.
   const as = c.anuncios || [];
   if (!as.length) return null;
-  const conta = (k, rot) => k && h('div', { class: 'sub' }, `${rot} ${reais(k.custo)}: comissão ${reais(k.comissao_rs)} · frete ${reais(k.frete)} · imposto ${reais(k.imposto_rs)} → `,
-    h('b', {}, `lucro ${reais(k.lucro_rs)} · ${pct(k.margem_pct)}`));
+  const m = k => k ? pct(k.margem_pct) : '—';
+  const um = a => h('div', { class: 'pesq-anuncio', style: 'font-size:15px;padding:8px 0;border-top:1px solid var(--linha)' },
+    h('div', {}, a.referencia ? '⭐ ' : '• ', a.link_ml ? h('a', { href: a.link_ml, target: '_blank', rel: 'noopener' }, h('b', {}, a.titulo || 'anúncio')) : h('b', {}, a.titulo || 'anúncio'),
+      a.indireta === true && [' ', tagIndireta()]),
+    admin() && [
+      h('div', {}, a.preco_venda != null ? ['Vende por ', h('b', {}, reais(a.preco_venda))] : 'sem preço', a.un_mes != null ? ` · ${Math.round(Number(a.un_mes))} un/mês` : '', a.periodo ? ` (${a.periodo})` : ''),
+      h('div', {}, 'Margem: ', h('b', {}, m(a.conta)), ' com o custo do card', a.conta_victor ? [' · ', h('b', {}, m(a.conta_victor)), ' com o preço do Victor'] : '',
+        a.conta ? h('span', { class: 'sub' }, ` (lucro ${reais(a.conta.lucro_rs)})`) : ''),
+      a.preco_anterior && h('div', { class: 'sub' }, `Antes: ${reais(a.preco_anterior.preco)} em ${dataBr(a.preco_anterior.em)}${a.preco_anterior.margem_pct != null ? ` → ${String(a.preco_anterior.margem_pct).replace('.', ',')}%` : ''}`),
+      a.obs && h('div', { class: 'sub pesq-obs' }, a.obs)]);
+  const diretos = as.filter(a => a.indireta !== true), ind = as.filter(a => a.indireta === true);
   return h('details', { class: 'card pesq-anuncios' }, h('summary', {}, `📢 Anúncios deste produto (${as.length})`),
-    as.map(a => h('div', { class: 'pesq-anuncio' },
-      h('div', {}, a.referencia ? '⭐ ' : '• ', a.link_ml ? h('a', { href: a.link_ml, target: '_blank', rel: 'noopener' }, a.titulo || 'anúncio') : (a.titulo || 'anúncio'),
-        a.indireta === true && [' ', tagIndireta()]),
-      admin() && [h('div', { class: 'sub' }, [a.mlb, a.preco_venda != null && `vende por ${reais(a.preco_venda)}`, a.comissao_pct != null && `comissão ${Math.round(Number(a.comissao_pct) * 1000) / 10}%`,
-        a.un_mes != null && `${Math.round(Number(a.un_mes))} un/mês`].filter(Boolean).join(' · ')),
-        a.obs && h('div', { class: 'sub pesq-obs' }, a.obs), conta(a.conta, 'Custo do card'), conta(a.conta_victor, 'Preço do Victor')])));
+    diretos.map(um),
+    ind.length > 0 && h('details', {}, h('summary', { class: 'sub' }, `🔀 Indiretos, parecidos (${ind.length}) — para depois`), ind.map(um)));
 }
 
 // ---------- Compras lançadas (admin): a marca do preço alterado fica na própria compra ----------
