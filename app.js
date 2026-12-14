@@ -1,5 +1,5 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
-import { pesquisaNovas, pesquisaNovidade, pesquisaPerguntas, abaPesquisa, lembretePesquisa, gruposMargem, gruposPrioridade, LEMBRETE_PESQ, itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas, pendentesEntrada, idPendente, destinoNaoMesmo, ABA_DO_STATUS, ABA_DA_SITUACAO, tituloVinculado, pdfAnalise } from './regras.js?v=202612141630';
+import { pesquisaNovas, pesquisaNovidade, pesquisaPerguntas, abaPesquisa, lembretePesquisa, gruposMargem, gruposPrioridade, LEMBRETE_PESQ, itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas, pendentesEntrada, idPendente, destinoNaoMesmo, ABA_DO_STATUS, ABA_DA_SITUACAO, tituloVinculado, pdfAnalise } from './regras.js?v=202612141724';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbx7lL3V6Q-HZq0x0SKEjXfhGTDTtnn78f8CTotzV72eD95AcAV9WBo2lKE6rrjoS-PbUw/exec';
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: backend/teste/servidor.mjs (Code.gs no simulador)
@@ -1043,16 +1043,30 @@ function botaoEtapa(c, acao, desfazer) {
 // 🔀 Correspondência indireta (14/12): anúncio parecido, mas não o mesmo produto; revalidar quando chegar catálogo novo.
 const tagIndireta = () => h('span', { class: 'tag', title: 'Parecido, mas não é o mesmo produto: revalidar quando chegar catálogo novo' }, '🔀 Correspondência indireta');
 // Produto vinculado ao anúncio (14/12): o código identificado do card (era o "= …" do título); sem código, vazio. Só o admin edita.
+// Depois de salvar o código (operador 14/12): logo abaixo, botões para mandar o card a um filtro (situação do admin).
+let vinculoSalvo = '';
+const FILTROS_ADMIN = [['fora_catalogo', '📕 Fora do catálogo', 'foracat'], ['aguardando_estoque', '⏳ Aguardando estoque', 'estoque'],
+  ['fornecedor_a_buscar', '🔍 Fornecedor a buscar', 'fornbuscar'], ['sem_correspondencia', 'Sem correspondência', 'semcorr']];
+function mandarFiltro(c) {
+  const msg = h('div', { class: 'sub' });
+  const bts = FILTROS_ADMIN.map(([st, rot, aba]) => h('button', { class: abaP(c) === aba ? 'on' : 'sec', onclick: async e => {
+    const b = e.currentTarget;
+    if (b.dataset.certo !== 'sim') { b.dataset.certo = 'sim'; b.textContent = `Toque de novo: ${rot}`; return; }
+    bts.forEach(x => { x.disabled = true; });
+    try { await post('pesquisa_situacao', { card_id: c.id, situacao: st }); vinculoSalvo = ''; await carregar(); telaPesquisa(aba); }
+    catch (x) { bts.forEach(y => { y.disabled = false; }); b.dataset.certo = ''; b.textContent = rot; msg.textContent = 'Não mandou: ' + x.message; } } }, rot));
+  return h('div', { class: 'pesq-form' }, h('label', {}, 'Mandar o card para o filtro'), h('div', { class: 'opcoes' }, bts), msg);
+}
 function vinculadoPesq(c, vinc) {
   const linha = h('div', { class: 'sub' }, 'Produto vinculado: ', vinc ? h('b', {}, vinc) : h('i', {}, 'código não identificado'));
   if (!admin()) return linha;
   const tx = h('input', { type: 'text', maxlength: '120', placeholder: 'Fornecedor e código (ex.: Basike Ba-FON240)' }); tx.value = vinc;
   const [bt, msg] = botaoSalvar('Salvar código', async () => {
-    await post('pesquisa_vinculo', { card_id: c.id, texto: tx.value.trim() }); await carregar(); telaPesquisa(abaP(c)); });
+    await post('pesquisa_vinculo', { card_id: c.id, texto: tx.value.trim() }); vinculoSalvo = c.id; await carregar(); telaPesquisa(abaP(c)); });
   bt.classList.remove('enviar');
   const caixa = h('div', { class: 'pesq-form', hidden: true }, h('label', {}, 'Código do produto vinculado ao anúncio (vazio = não identificado)'), tx, bt, msg);
   const abrir = h('button', { class: 'sec', onclick: () => { caixa.hidden = false; abrir.remove(); tx.focus(); } }, '✏️ Editar código do produto vinculado ao anúncio');
-  return h('div', {}, linha, abrir, caixa);
+  return h('div', {}, linha, abrir, caixa, vinculoSalvo === c.id && [h('div', { class: 'sub' }, '✅ Código salvo.'), mandarFiltro(c)]);
 }
 
 // Admin devolve para reanálise (12/12; 14/12: um botão só, tudo vai para Sem correspondência), com observação e print opcional.
