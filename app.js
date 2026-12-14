@@ -1,5 +1,6 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
 import { pesquisaNovas, pesquisaNovidade, pesquisaPerguntas, abaPesquisa, lembretePesquisa, gruposMargem, gruposPrioridade, LEMBRETE_PESQ, itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas, pendentesEntrada, idPendente, destinoNaoMesmo, ABA_DO_STATUS, ABA_DA_SITUACAO, tituloVinculado, pdfAnalise } from './regras.js?v=202612141724';
+import { categoriaPacote, CATS_PACOTE, TITULO_PACOTE, pesquisaTratada } from './pendencias.js?v=202612141838';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbx7lL3V6Q-HZq0x0SKEjXfhGTDTtnn78f8CTotzV72eD95AcAV9WBo2lKE6rrjoS-PbUw/exec';
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: backend/teste/servidor.mjs (Code.gs no simulador)
@@ -228,17 +229,12 @@ function botaoChegou(p, depois) {
 const cartaoPendEntrada = (p, depois) => h('div', { class: 'card' }, h('div', { class: 'linha' }, h('b', {}, nomeItem(porId()[p.item_id])), h('b', {}, `${p.qtd} un`)),
   h('div', { class: p.atrasado ? 'erro' : 'sub' }, `🔒 Pendente de entrada · chega ${dataBr(p.chega)}${p.atrasado ? ' · passou da data' : ''} · marcado ${quando(p.em)}`), botaoChegou(p, depois));
 
-function pendencias() {
-  const trocas = (dados.trocas || []).filter(t => t.status !== 'resolvido');
-  const semItem = movSemItem(dados.movimentos || []);
-  const cores = negativas();  // cor negativa = saiu outra no lugar? (operador 09/12; Victor também resolve)
-  return admin() ? [...dados.compras.filter(c => !c.item_id), ...comprasAPagar(dados.compras), ...custosAPagar(), ...trocas, ...semItem, ...cores, ...pacotesAbertos(), ...pesquisaNovas(dados.pesquisa), ...atrasadosEntrada()] : [...pesquisaPerguntas(dados.pesquisa), ...trocas, ...cores];
-}
+const pendencias = () => categoriasPend().flatMap(c => c.itens);  // mesma conta da tela de Pendências (14/12)
 
 function telaInicio() {
   const b = (txt, fn) => h('button', { onclick: fn }, txt);
   const pend = pendencias().length;
-  const bPend = b(`⚠️ Pendências${pend ? ` (${pend})` : ''}`, ir(telaPendencias));
+  const bPend = b(`⚠️ Pendências${pend ? ` (${pend})` : ''}`, ir(() => { pendAberta = null; telaPendencias(); }));
   const nPerg = admin() ? 0 : pesquisaPerguntas(dados.pesquisa).length;  // 13/12: pergunta do admin em aberto
   montar(cifrao(),
     // Victor (operador 09/12): ordem do dia a dia dele, Pendências por último. Admin: ordem do operador de 10/12.
@@ -801,63 +797,77 @@ function cartaoPesquisa(c) {
       h('div', { class: 'sub pesq-obs' }, `❓ ${nv.pergunta}`), h('div', { class: 'pesq-obs' }, h('b', {}, nv.resposta)))
       : h('div', { class: 'pesq-resp' }, ...respostaPesquisa(c)),
     h('div', { class: 'sub' }, `Próximo passo: ${nv.pergunta ? 'Ler a resposta e seguir o card' : PASSO_PESQ[passo] || ''}`),
-    h('button', { class: 'sec enviar', onclick: ir(() => telaPesquisa(est)) }, 'Abrir na pesquisa'), bt, msg);
+    h('button', { class: 'sec enviar', onclick: ir(() => { pesqVistos.add(c.id); post('pesquisa_visto', { card_id: c.id, resp_id: nv.id }).catch(() => pesqVistos.delete(c.id)); telaPesquisa(est); }) }, 'Abrir na pesquisa (sai daqui)'), bt, msg);
 }
-function telaPendencias() {
+// Pendências por categoria (operador 14/12): uma linha por categoria com o número; toca → abre a lista; toca de novo → fecha.
+// Resolvido sai da lista na hora; a categoria aberta continua aberta.
+let pendAberta = null;
+const pesqVistos = new Set();  // "Abrir na pesquisa" conta como visto (some daqui antes de recarregar)
+const novasPesquisa = () => pesquisaNovas(dados.pesquisa).filter(c => !pesqVistos.has(c.id) && !pesquisaTratada(c, pesquisaNovidade(c)));
+function categoriasPend() {
   const its = porId();
   const sel = () => h('select', {}, h('option', { value: '' }, 'Escolha o item…'), fisicos().map(i => h('option', { value: i.id }, nomeItem(i))));
-  const outros = outrosSemItem(dados.compras), descontos = descontosEquipe(dados.compras);
   const trocas = (dados.trocas || []).filter(t => t.status !== 'resolvido');
-  const pagar = comprasAPagar(dados.compras), custPagar = custosAPagar();
   const anexarPag = (rot, corpo) => { const comp = campoComprovante(); const [bt, msg] = botaoSalvar('Anexar pagamento', async () => {
     if (!comp.arquivo()) throw new Error('cole ou escolha o comprovante do pagamento');
     const f = (await post('arquivo', await lerComprovante(comp.arquivo()))).file_id; await post('pagar', { grupo: corpo.grupo, custo_id: corpo.custo_id, file_id: f }); await carregar(); telaPendencias(); });
     return h('div', { class: 'card' }, h('span', { class: 'tag' }, corpo.parcial ? 'PARCIAL · falta pagar' : 'A PRAZO · a pagar'), rot, comp.el, bt, msg); };
-  const novasPesq = admin() ? pesquisaNovas(dados.pesquisa) : [];
-  const pergPesq = admin() ? [] : pesquisaPerguntas(dados.pesquisa);  // 13/12: pergunta do admin conta como pendência do Victor
-  montar(h('h2', {}, '⚠️ Pendências'),
-    !admin() && h('h2', {}, `❓ Pesquisa de produto: perguntas do admin (${pergPesq.length})`),
-    !admin() && (pergPesq.length ? pergPesq.map(c => h('div', { class: 'card' }, h('b', {}, c.titulo), h('div', { class: 'pesq-pergunta' }, '❓ ', h('b', {}, c.pergunta)),
-      h('button', { class: 'enviar', onclick: ir(() => telaPesquisa('abertos')) }, 'Responder na pesquisa'))) : h('p', { class: 'sub' }, 'Nenhuma.')),
-    admin() && h('h2', {}, `🔎 Pesquisa de produto: o Victor atualizou (${novasPesq.length})`),
-    admin() && (novasPesq.length ? novasPesq.map(cartaoPesquisa) : h('p', { class: 'sub' }, 'Nenhuma.')),
-    h('h2', {}, `Trocas com fornecedor (${trocas.length})`),
-    trocas.length ? trocas.map(t => h('div', { class: 'card' }, h('b', {}, `${t.codigo ? t.codigo + ' · ' : ''}${t.fornecedor || 'Fornecedor'}`), h('div', { class: 'sub' }, `Enviado pelo Renato em ${quando(t.em)}`),
-      h('div', {}, t.linhas.map(l => `${l.qtd}× ${nomeItem(its[l.item_id])}`).join(' · ')), h('button', { class: 'enviar', onclick: () => resolverTroca(t) }, 'Resolver')))
-      : h('p', { class: 'sub' }, 'Nenhuma.'),
-    // Descontos da equipe (operador 09/12): o Victor lança o item da equipe nas Compras, mas não vê esta pendência; só o admin.
-    admin() && h('h2', {}, `Descontos da equipe (${descontos.length})`),
-    !admin() ? null : descontos.length ? descontos.map(d => { let certo = false; const [bt, msg] = admin() ? botaoSalvar(`Descontado de ${d.pessoa}`, async () => {
+  const cartaoTroca = t => h('div', { class: 'card' }, h('b', {}, `${t.codigo ? t.codigo + ' · ' : ''}${t.fornecedor || 'Fornecedor'}`), h('div', { class: 'sub' }, `Enviado pelo Renato em ${quando(t.em)}`),
+    h('div', {}, t.linhas.map(l => `${l.qtd}× ${nomeItem(its[l.item_id])}`).join(' · ')), h('button', { class: 'enviar', onclick: () => resolverTroca(t) }, 'Resolver'));
+  const cartaoCor = i => h('div', { class: 'card' }, h('b', {}, `${nomeItem(i)} está em ${saldoAgora()[i.id]}`), h('div', { class: 'sub' }, 'Saiu outra cor no lugar?'),
+    h('button', { class: 'enviar', onclick: ir(() => telaCorTrocada(i)) }, 'Dizer qual cor foi'));
+  const cats = [];
+  const cat = (chave, titulo, itens, cartao, dica) => { if (itens.length) cats.push({ chave, titulo, itens, cartao, dica }); };
+  if (!admin()) {
+    cat('perguntas', '❓ Pesquisa de produto: perguntas do admin', pesquisaPerguntas(dados.pesquisa), c => h('div', { class: 'card' }, h('b', {}, c.titulo),
+      h('div', { class: 'pesq-pergunta' }, '❓ ', h('b', {}, c.pergunta)), h('button', { class: 'enviar', onclick: ir(() => telaPesquisa('abertos')) }, 'Responder na pesquisa')));
+    cat('trocas', '🔁 Trocas com fornecedor', trocas, cartaoTroca);
+    cat('cores', '🎨 Cor negativa no estoque', negativas(), cartaoCor);
+    return cats;
+  }
+  cat('pesquisa', '🔎 Pesquisa de mercado: o Victor atualizou', novasPesquisa(), cartaoPesquisa);
+  // Descontos da equipe (operador 09/12): o Victor lança o item da equipe nas Compras, mas não vê esta pendência; só o admin.
+  cat('descontos', '👥 Desconto da equipe', descontosEquipe(dados.compras), d => { let certo = false; const [bt, msg] = botaoSalvar(`Descontado de ${d.pessoa}`, async () => {
       if (!certo) { certo = true; msg.textContent = `Confirma ${reais(d.total)} descontado de ${d.pessoa}? Toque de novo para marcar.`; throw NAO; }  // toque duplo: não marca sem querer
-      await post('descontar', { pessoa: d.pessoa }); await carregar(); telaPendencias(); }) : [null, null];
-      return h('div', { class: 'card' }, h('div', { class: 'linha' }, h('b', {}, d.pessoa), h('b', {}, reais(d.total))),
-        d.linhas.map(c => h('div', { class: 'sub' }, `${quando(c.em)} · ${c.outro_nome} · ${c.qtd} un × ${reais(c.preco)} = ${reais(Number(c.qtd) * Number(c.preco))} · pedido #${String(c.grupo || c.id).slice(-6).toUpperCase()}`)),
-        bt, msg); }) : h('p', { class: 'sub' }, 'Nenhum.'),
-    negativas().length > 0 && h('h2', {}, `Cor negativa no estoque (${negativas().length})`),
-    negativas().map(i => h('div', { class: 'card' }, h('b', {}, `${nomeItem(i)} está em ${saldoAgora()[i.id]}`), h('div', { class: 'sub' }, 'Saiu outra cor no lugar?'),
-      h('button', { class: 'enviar', onclick: ir(() => telaCorTrocada(i)) }, 'Dizer qual cor foi'))),
-    admin() && atrasadosEntrada().length > 0 && h('h2', {}, `Compra que já devia ter chegado (${atrasadosEntrada().length})`),
-    admin() && atrasadosEntrada().map(p => cartaoPendEntrada(p, telaPendencias)),
-    admin() && h('h2', {}, `A pagar: compras e custos a prazo (${pagar.length + custPagar.length})`),
-    // Uma pendência por compra (operador 05/12): as cores lançadas juntas pagam com um comprovante só.
-    admin() && pagar.map(g => anexarPag([g.linhas.map(c => h('div', {}, h('b', {}, c.item_id ? nomeItem(its[c.item_id]) : `Outro: ${c.outro_nome}`),
-        h('span', { class: 'sub' }, ` · ${c.qtd} un × ${reais(c.preco)}`))), h('div', { class: 'sub' }, g.pago_parcial ? `${quando(g.em)} · compra de ${reais(g.total)} · já pago ${reais(g.pago_parcial)} · falta ${reais(g.valor)}`
-          : `${quando(g.em)} · total ${reais(g.valor)}`)], { grupo: g.grupo, parcial: g.pago_parcial > 0 })),
-    admin() && custPagar.map(c => anexarPag([h('div', {}, h('b', {}, `${c.categoria}: ${reais(c.valor)}`)), h('div', { class: 'sub' }, `${quando(c.em)} · ${c.motivo || ''}`)], { custo_id: c.id })),
-    admin() && pacotesAbertos().length > 0 && h('h2', {}, `Pacotes devolvidos a resolver (${pacotesAbertos().length})`),
-    admin() && pacotesAbertos().map(cartaoPacote),
-    admin() && movSemItem(dados.movimentos || []).length > 0 && h('h2', {}, `Devoluções do Renato para decidir (${movSemItem(dados.movimentos || []).length})`),
-    admin() && movSemItem(dados.movimentos || []).map(m => { const s = sel(); s.value = itemDoMotivo(m.motivo, fisicos(), nomeItem); const [bt, msg] = botaoSalvar('Entra no estoque como este item', async () => {
+      await post('descontar', { pessoa: d.pessoa }); await carregar(); telaPendencias(); });
+    return h('div', { class: 'card' }, h('div', { class: 'linha' }, h('b', {}, d.pessoa), h('b', {}, reais(d.total))),
+      d.linhas.map(c => h('div', { class: 'sub' }, `${quando(c.em)} · ${c.outro_nome} · ${c.qtd} un × ${reais(c.preco)} = ${reais(Number(c.qtd) * Number(c.preco))} · pedido #${String(c.grupo || c.id).slice(-6).toUpperCase()}`)),
+      bt, msg); });
+  // Uma pendência por compra (operador 05/12): as cores lançadas juntas pagam com um comprovante só.
+  cat('pagar', '💸 A pagar: compras e custos a prazo', [...comprasAPagar(dados.compras).map(g => ({ g })), ...custosAPagar().map(c => ({ c }))], ({ g, c }) => g
+    ? anexarPag([g.linhas.map(x => h('div', {}, h('b', {}, x.item_id ? nomeItem(its[x.item_id]) : `Outro: ${x.outro_nome}`),
+        h('span', { class: 'sub' }, ` · ${x.qtd} un × ${reais(x.preco)}`))), h('div', { class: 'sub' }, g.pago_parcial ? `${quando(g.em)} · compra de ${reais(g.total)} · já pago ${reais(g.pago_parcial)} · falta ${reais(g.valor)}`
+        : `${quando(g.em)} · total ${reais(g.valor)}`)], { grupo: g.grupo, parcial: g.pago_parcial > 0 })
+    : anexarPag([h('div', {}, h('b', {}, `${c.categoria}: ${reais(c.valor)}`)), h('div', { class: 'sub' }, `${quando(c.em)} · ${c.motivo || ''}`)], { custo_id: c.id }));
+  cat('atrasados', '🔒 Compra que já devia ter chegado', atrasadosEntrada(), p => cartaoPendEntrada(p, telaPendencias));
+  cat('trocas', '🔁 Trocas com fornecedor', trocas, cartaoTroca);
+  cat('cores', '🎨 Cor negativa no estoque', negativas(), cartaoCor);
+  cat('renato', '↩️ Devoluções do Renato para decidir', movSemItem(dados.movimentos || []), m => { const s = sel(); s.value = itemDoMotivo(m.motivo, fisicos(), nomeItem); const [bt, msg] = botaoSalvar('Entra no estoque como este item', async () => {
       if (!s.value) throw new Error('escolha o item'); await post('ligar_mov', { mov_id: m.id, item_id: s.value }); await carregar(); telaPendencias(); });
-      return h('div', { class: 'card' }, h('b', {}, `Pedido ${pedidoDaRef(m.ref) || '—'} · ainda fora do estoque`),
-        h('div', { class: 'sub' }, `O Renato marcou: ${m.saldo === 'retorno' ? '↩️ volta ao estoque' : '🔁 troca com fornecedor'}`),
-        h('div', { class: 'sub' }, `${m.motivo.replace(/^devolução conferida pelo Renato: /, '')} · ${m.qtd} un · ${quando(m.em)}`), s, bt, msg, foraDoEstoque(m)); }),
-    admin() && h('h2', {}, `Compras "Outro" sem item (${outros.length})`), admin() && outros.length > 0 && h('p', { class: 'sub' }, 'Produto que não está na Base: ligue a um item da Base, ou cadastre o item novo em Base e depois ligue.'),
-    admin() && (outros.length ? outros.map(c => { const s = sel(); const [bt, msg] = botaoSalvar('Ligar a este item', async () => {
+    return h('div', { class: 'card' }, h('b', {}, `Pedido ${pedidoDaRef(m.ref) || '—'} · ainda fora do estoque`),
+      h('div', { class: 'sub' }, `O Renato marcou: ${m.saldo === 'retorno' ? '↩️ volta ao estoque' : '🔁 troca com fornecedor'}`),
+      h('div', { class: 'sub' }, `${m.motivo.replace(/^devolução conferida pelo Renato: /, '')} · ${m.qtd} un · ${quando(m.em)}`), s, bt, msg, foraDoEstoque(m)); });
+  const pacs = pacotesAbertos(), porCat = {};
+  pacs.forEach(p => { (porCat[categoriaPacote(p)] ||= []).push(p); });
+  [...CATS_PACOTE.map(([k]) => k), 'outros'].forEach(k => cat('pac-' + k, TITULO_PACOTE[k], porCat[k] || [], cartaoPacote));
+  cat('outros', '🧾 Compras "Outro" sem item', outrosSemItem(dados.compras), c => { const s = sel(); const [bt, msg] = botaoSalvar('Ligar a este item', async () => {
       if (!s.value) throw new Error('escolha o item'); await post('ligar', { compra_id: c.id, item_id: s.value }); await carregar(); telaPendencias(); });
-      return h('div', { class: 'card' }, h('b', {}, c.outro_nome), h('div', { class: 'sub' }, `${quando(c.em)} · ${c.qtd} un · ${reais(c.preco)} · ${c.quem}`), s, bt, msg); })
-      : h('p', { class: 'sub' }, 'Nenhuma.')),
+    return h('div', { class: 'card' }, h('b', {}, c.outro_nome), h('div', { class: 'sub' }, `${quando(c.em)} · ${c.qtd} un · ${reais(c.preco)} · ${c.quem}`), s, bt, msg); },
+    h('p', { class: 'sub' }, 'Produto que não está na Base: ligue a um item da Base, ou cadastre o item novo em Base e depois ligue.'));
+  return cats;
+}
+function telaPendencias() {
+  const cats = categoriasPend(), total = cats.reduce((a, c) => a + c.itens.length, 0);
+  if (!cats.some(c => c.chave === pendAberta)) pendAberta = null;
+  const y = app.querySelector('.pend-cat') ? window.scrollY : 0;  // resolver/abrir dentro da tela: não volta ao topo
+  montar(h('h2', {}, `⚠️ Pendências (${total})`),
+    cats.length ? h('p', { class: 'sub' }, 'Toque numa categoria para abrir a lista; toque de novo para fechar.') : h('p', { class: 'sub' }, 'Nenhuma pendência.'),
+    cats.map(c => { const aberta = c.chave === pendAberta;
+      return [h('button', { class: `pend-cat ${aberta ? 'on' : 'sec'}`, 'aria-expanded': aberta ? 'true' : 'false', onclick: () => { pendAberta = aberta ? null : c.chave; telaPendencias(); } },
+        h('span', {}, `${aberta ? '▾' : '▸'} ${c.titulo}`), h('b', { class: 'pend-n' }, String(c.itens.length))),
+        aberta && h('div', { class: 'pend-lista' }, c.dica, c.itens.map(c.cartao))]; }),
     h('button', { class: 'sec enviar', onclick: voltarInicio }, 'Voltar'));
+  if (y) window.scrollTo(0, y);
 }
 
 // Excluir lançamento: só admin (operador 04/12).
