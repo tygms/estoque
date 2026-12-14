@@ -1,5 +1,5 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
-import { pesquisaNovas, pesquisaNovidade, pesquisaPerguntas, abaPesquisa, lembretePesquisa, gruposMargem, gruposPrioridade, LEMBRETE_PESQ, itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas, pendentesEntrada, idPendente, destinoNaoMesmo, ABA_DO_STATUS, pdfAnalise } from './regras.js?v=202612130540';
+import { pesquisaNovas, pesquisaNovidade, pesquisaPerguntas, abaPesquisa, lembretePesquisa, gruposMargem, gruposPrioridade, LEMBRETE_PESQ, itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas, pendentesEntrada, idPendente, destinoNaoMesmo, ABA_DO_STATUS, pdfAnalise } from './regras.js?v=202612132000';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbx7lL3V6Q-HZq0x0SKEjXfhGTDTtnn78f8CTotzV72eD95AcAV9WBo2lKE6rrjoS-PbUw/exec';
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: backend/teste/servidor.mjs (Code.gs no simulador)
@@ -70,7 +70,7 @@ function pintarSino() {
   if (!novos.length) return;
   guardar('sino_lidos', JSON.stringify([...lidos, ...novos.map(a => a.chave)].slice(-300)));
   b.classList.remove('balanca'); void b.offsetWidth; b.classList.add('balanca');  // o sino balança e desce a faixa
-  const f = h('div', { class: 'faixa', onclick: () => { f.remove(); abrirSino(); } }, h('b', {}, '🔔 '), novos[0].texto,
+  const f = h('div', { class: 'faixa', onclick: () => { f.remove(); abrirSino(); } }, h('b', {}, '🔔 '), novos[0].codigo ? `#${novos[0].codigo} ` : '', novos[0].texto,
     novos.length > 1 ? h('div', { class: 'sub' }, `e mais ${novos.length - 1} aviso(s)`) : null);
   document.body.append(f); requestAnimationFrame(() => requestAnimationFrame(() => f.classList.add('desce')));
   setTimeout(() => { f.classList.remove('desce'); setTimeout(() => f.remove(), 600); }, 7000);
@@ -82,9 +82,9 @@ function abrirSino() {
       h('button', { class: 'ok-verde', 'aria-label': 'Confirmar', onclick: async e => { e.currentTarget.disabled = true;
         try { await post('pv_controle', { chave: 'aviso_ok', valor: a.chave }); confirmados.add(a.chave); pintar(); pintarSino(); }
         catch (err) { e.currentTarget.disabled = false; } } }, '✓'),
-      h('span', {}, a.importante ? '⚠️ ' : '', a.texto))) : [h('p', { class: 'sub' }, 'Nenhum aviso. Tudo em dia.')])); };
+      h('span', {}, a.codigo ? h('b', { class: 'cod-aviso' }, `#${a.codigo} `) : null, a.importante ? '⚠️ ' : '', a.texto))) : [h('p', { class: 'sub' }, 'Nenhum aviso. Tudo em dia.')])); };
   pintar();
-  abrirModal(h('b', {}, '🔔 Avisos'), h('p', { class: 'sub' }, 'Toque na bolinha verde quando resolver: o aviso some.'), lista);
+  abrirModal(h('b', {}, '🔔 Avisos'), h('p', { class: 'sub' }, 'Toque na bolinha verde quando resolver: o aviso some. Para mandar uma anotação, cite o código (#A…).'), lista);
 }
 
 // ---------- ⚙️ Controles (operador 12/12): um botão por robô; chave azul ligada, como no iPhone. O Mac aplica em até 15 min ----------
@@ -141,7 +141,7 @@ function telaEntrar(msg = '') {
     } catch (e) { telaEntrar(MSG[e.message] || 'Sem conexão. Tente de novo.'); }
   } }, 'Entrar');
   inp.onkeydown = e => { if (e.key === 'Enter') bt.click(); };
-  montar(h('img', { src: 'logo.png?v=202612130540', alt: 'Logo', class: 'logo' }),
+  montar(h('img', { src: 'logo.png?v=202612041400', alt: 'Logo', class: 'logo' }),
     h('div', { class: 'card' }, h('h2', {}, 'Entrar'), h('p', { class: 'sub' }, 'Estoque e Devoluções: a sua senha abre a sua área.'), inp, msg && h('p', { class: 'erro' }, msg), bt));
 }
 
@@ -1536,7 +1536,7 @@ async function abrir() {
   catch (e) {
     if (MSG[e.message]) return telaEntrar(MSG[e.message]);
     status.textContent = '';
-    montar(h('img', { src: 'logo.png?v=202612130540', alt: 'Logo', class: 'logo' }),
+    montar(h('img', { src: 'logo.png?v=202612041400', alt: 'Logo', class: 'logo' }),
       h('div', { class: 'card' }, h('p', { class: 'erro' }, 'Sem conexão com o servidor.'), h('button', { class: 'enviar', onclick: abrir }, 'Tentar de novo')));
   }
 }
