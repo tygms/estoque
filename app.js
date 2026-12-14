@@ -1,6 +1,6 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
-import { pesquisaNovas, pesquisaNovidade, pesquisaPerguntas, abaPesquisa, lembretePesquisa, gruposMargem, gruposPrioridade, LEMBRETE_PESQ, itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas, pendentesEntrada, idPendente, destinoNaoMesmo, ABA_DO_STATUS, ABA_DA_SITUACAO, tituloVinculado, similarDireto, reperguntarEm, pdfAnalise } from './regras.js?v=202612141840';
-import { categoriaPacote, CATS_PACOTE, TITULO_PACOTE, pesquisaTratada } from './pendencias.js?v=202612141840';
+import { pesquisaNovas, pesquisaNovidade, pesquisaPerguntas, abaPesquisa, lembretePesquisa, gruposMargem, gruposPrioridade, LEMBRETE_PESQ, itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas, pendentesEntrada, idPendente, destinoNaoMesmo, ABA_DO_STATUS, ABA_DA_SITUACAO, tituloVinculado, similarDireto, reperguntarEm, pdfAnalise } from './regras.js?v=202612141855';
+import { categoriaPacote, CATS_PACOTE, TITULO_PACOTE, pesquisaTratada } from './pendencias.js?v=202612141855';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbx7lL3V6Q-HZq0x0SKEjXfhGTDTtnn78f8CTotzV72eD95AcAV9WBo2lKE6rrjoS-PbUw/exec';
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: backend/teste/servidor.mjs (Code.gs no simulador)
@@ -994,53 +994,65 @@ function telaPesquisa(filtro = 'abertos') {
 }
 
 function cartaoPesq(c, filtro, marcar, lem) {
+  // 14/12 (operador): o cartão mostra o ESTADO ATUAL, nesta ordem: anúncio e produto vinculado → situação (uma tag) →
+  // números → fotos/PDF/anúncios → resposta atual → histórico recolhido → botões de ação juntos no fim.
   const est = abaP(c);
   const volume = c.caixas_mes != null && c.caixas_mes !== '' ? `${Math.max(1, Math.round(Number(c.caixas_mes)))} caixa${Math.round(Number(c.caixas_mes)) > 1 ? 's' : ''}/mês`
     : (c.un_mes ? `${Math.round(Number(c.un_mes))} un/mês` : '—');
   const tel = t => t ? h('a', { href: `https://wa.me/${String(t).replace(/\D/g, '')}`, target: '_blank' }, String(t)) : 'sem telefone';
   const novo = !c.resposta || c.resposta.status === 'reaberto';
+  // Resposta superada: o card ganhou situação nova (Mac ou admin) depois dela → vai para o histórico recolhido
+  const superada = !!(c.resposta && c.situacao && c.situacao_desde && c.situacao_desde > c.resposta.em);
+  const comResp = !!c.resposta && !superada && c.resposta.status !== 'reaberto';
   // "Atualizar resposta": abre o formulário com a resposta anterior preenchida
   const comAtualizar = (rotulo, ...extra) => { const caixa = h('div');
     return [caixa, h('div', { class: 'opcoes' },
-      h('button', { class: 'sec', onclick: e => { e.currentTarget.parentNode.remove(); caixa.replaceChildren(responderPesquisa(c, filtro, c.resposta)); } }, rotulo),
+      h('button', { class: 'sec', onclick: e => { e.currentTarget.parentNode.remove(); caixa.replaceChildren(responderPesquisa(c, filtro, superada ? null : c.resposta)); } }, rotulo),
       voltarContato(c, marcar), ...extra)]; };
-  const print = admin() && c.resposta && c.resposta.file_id && h('button', { class: 'sec', onclick: () => verComprovante(c.resposta.file_id) }, '🖼️ Ver print');
-  let fim;
-  // 13/12: card já respondido → só a resposta à pergunta (campo + "Responder"); nunca respondido → o formulário de sempre.
-  if (perguntaVictor(c)) fim = c.resposta ? responderPergunta(c, filtro) : h('div', {}, responderPesquisa(c, filtro));
-  else if (est === 'semcorr') fim = h('div', { class: 'pesq-resp' }, ...respostaPesquisa(c), print,
-    h('button', { class: 'sec', onclick: () => marcar(c, 'reaberto') }, '↩️ Voltar para contato'), admin() && perguntarAdmin(c));
-  // Fornecedor a buscar (13/12): marca/código das fotos dos compradores, ou situação do card vinda do Mac (até o Victor
-  // responder de novo). Achou o fornecedor → "Responder" (formulário de sempre) ou "❌ Não é o mesmo produto" de novo.
-  // 14/12: o mesmo para as situações "Fora do catálogo" e "Aguardando disponibilidade / estoque".
-  else if (SIT_PESQ[est]) fim = h('div', { class: 'pesq-resp' },
-    (c.situacao || (c.resposta && c.resposta.status === 'fora_catalogo')) && h('div', {}, h('span', { class: 'tag' }, SIT_PESQ[est][0]), admin() && c.situacao_obs && h('div', { class: 'sub pesq-obs' }, c.situacao_obs)),
-    ...(c.resposta ? respostaPesquisa(c) : []), print, ...comAtualizar(SIT_PESQ[est][1], !novo && naoMesmo(c), admin() && perguntarAdmin(c)));
-  else if (est === 'aprovados') fim = h('div', { class: 'pesq-resp' }, ...respostaPesquisa(c), admin() && notaAnalise(c), admin() && botaoEtapa(c, 'pesquisa_aprovar', true));
-  else if (est === 'validados') fim = h('div', { class: 'pesq-resp' }, ...respostaPesquisa(c), admin() && [notaAnalise(c),
-    h('div', { class: 'opcoes' }, botaoEtapa(c, 'pesquisa_aprovar', false), botaoEtapa(c, 'pesquisa_validar', true)), devolverAdmin(c), perguntarAdmin(c)]);
-  else if (est === 'respondidos' || est === 'renegociar') fim = h('div', { class: 'pesq-resp' }, ...respostaPesquisa(c),
+  const print = admin() && comResp && c.resposta.file_id && h('button', { class: 'sec', onclick: () => verComprovante(c.resposta.file_id) }, '🖼️ Ver print');
+  const tv = tituloVinculado(c);
+  // ---- situação: uma tag + a linha útil ----
+  const dia = em => dataBr(String(em || '').slice(0, 10));
+  const tag = t => h('div', {}, h('span', { class: 'tag' }, t));
+  const linha = (...x) => h('div', { class: 'sub' }, ...x);
+  let estado = [];
+  if (est === 'estoque') estado = [tag('⏳ Aguardando disponibilidade de estoque do fornecedor'),
+    c.situacao && tv.vinculado && linha('✅ Correspondência direta — atualizada em ', dia(c.situacao_desde)),
+    reperguntarEm(c.resposta) && linha(`🚫 Sem estoque no fornecedor desde ${dia(c.resposta.em)} · perguntar de novo em ${dataBr(reperguntarEm(c.resposta))}`)];
+  else if (est === 'foracat') estado = [c.situacao && linha('❌ Não é o mesmo produto — correspondência indireta (parecido), já reavaliado'),
+    tag(admin() ? '📕 Fora do catálogo do fornecedor — o fornecedor vende no ML e não põe no catálogo' : '📕 Fora do catálogo — o fornecedor vende no ML')];
+  else if (est === 'fornbuscar') estado = [tag('🔍 Fornecedor a buscar')];
+  else if (est === 'renegociar') estado = [tag('💬 Buscar renegociação'),
+    c.custo_ideal && h('div', {}, 'Preço de compra ideal: ', h('b', {}, reais(c.custo_ideal)), c.custo_max ? [' · ou até ', h('b', {}, reais(c.custo_max))] : ''),
+    admin() && c.custo_ideal_preco && linha(`${reais(c.custo_ideal)} = 20% e ${reais(c.custo_max)} = 10% de margem vendendo a ${reais(c.custo_ideal_preco)} (${c.custo_ideal_origem}, o mais barato que vimos)`)];
+  else if (est === 'abertos') estado = [lem && lem.estado === 'cobrar' && tag(`🔔 Cobrar o fornecedor — ${lem.vez}ª vez`),
+    reperguntarEm(c.resposta) && tag(`🔔 Perguntar de novo ao fornecedor: sem estoque desde ${dia(c.resposta.em)}`)];
+  if (admin() && c.situacao_obs && SIT_PESQ[est]) estado.push(h('div', { class: 'sub pesq-obs' }, c.situacao_obs));
+  // ---- ações (no fim, juntas) ----
+  let acoes;
+  if (perguntaVictor(c)) acoes = c.resposta && !superada ? responderPergunta(c, filtro) : h('div', {}, responderPesquisa(c, filtro));
+  else if (est === 'semcorr') acoes = h('div', { class: 'opcoes' }, print, voltarContato(c, marcar), admin() && perguntarAdmin(c));
+  else if (est === 'foracat') acoes = h('div', {}, ...comAtualizar('Responder (achei com o fornecedor)', admin() && perguntarAdmin(c)));
+  else if (SIT_PESQ[est]) acoes = h('div', {}, print, ...comAtualizar(SIT_PESQ[est][1], est === 'fornbuscar' && naoMesmo(c), est === 'fornbuscar' && foraCatalogo(c), admin() && perguntarAdmin(c)));
+  else if (est === 'aprovados') acoes = h('div', {}, admin() && notaAnalise(c), admin() && botaoEtapa(c, 'pesquisa_aprovar', true));
+  else if (est === 'validados') acoes = admin() && h('div', {}, notaAnalise(c),
+    h('div', { class: 'opcoes' }, botaoEtapa(c, 'pesquisa_aprovar', false), botaoEtapa(c, 'pesquisa_validar', true)), devolverAdmin(c), perguntarAdmin(c));
+  else if (est === 'respondidos' || est === 'renegociar') acoes = h('div', {},
     admin() && [h('div', { class: 'opcoes' }, botaoEtapa(c, 'pesquisa_validar', false)), devolverAdmin(c), perguntarAdmin(c)], ...comAtualizar('Responder de novo'));
   // Sem contato (12/12): "📞 Tentar de novo" volta a Abertos, na mesma prioridade (linha nova "reaberto", nada apagado).
-  else if (est === 'semcontato') fim = h('div', { class: 'pesq-resp' }, ...respostaPesquisa(c),
-    c.resposta.contato !== 'nao' && h('div', { class: 'sub' }, `Cobrado ${LEMBRETE_PESQ.vezes} vezes sem retorno do fornecedor.`),
+  else if (est === 'semcontato') acoes = h('div', {},
+    c.resposta.contato !== 'nao' && linha(`Cobrado ${LEMBRETE_PESQ.vezes} vezes sem retorno do fornecedor.`),
     h('button', { class: 'on', onclick: async e => { const b = e.currentTarget; b.disabled = true; try { await marcar(c, 'reaberto'); } catch (x) { b.disabled = false; b.textContent = 'Erro: ' + x.message; } } }, '📞 Tentar de novo'));
-  else if (novo) fim = admin() ? h('div', {}, responderPesquisa(c, filtro)) : (() => { const caixa = h('div');  // 14/12: cartão do Victor curto
-    return h('div', {}, caixa, h('button', { class: 'on', onclick: e => { e.currentTarget.remove(); caixa.replaceChildren(responderPesquisa(c, filtro)); } }, '✍️ Responder')); })();
-  else if (lem && lem.estado === 'cobrar') fim = h('div', { class: 'pesq-resp' }, ...respostaPesquisa(c), responderPesquisa(c, filtro, c.resposta));
-  else fim = h('div', { class: 'pesq-resp' }, ...respostaPesquisa(c),
-    h('div', { class: 'sub' }, lem && lem.proximo ? `Volta para cobrar o fornecedor em ${dataBr(lem.proximo)}.` : ''),
-    ...comAtualizar('Atualizar resposta'));
-  const tv = tituloVinculado(c);
+  else if (novo) acoes = admin() ? h('div', {}, responderPesquisa(c, filtro), h('div', { class: 'opcoes' }, foraCatalogo(c)), naoMesmo(c))
+    : (() => { const caixa = h('div');  // 14/12: cartão do Victor curto
+      return h('div', {}, caixa, h('div', { class: 'opcoes' }, h('button', { class: 'on', onclick: e => { e.currentTarget.remove(); caixa.replaceChildren(responderPesquisa(c, filtro)); } }, '✍️ Responder'),
+        foraCatalogo(c)), naoMesmo(c)); })();
+  else if (lem && lem.estado === 'cobrar') acoes = responderPesquisa(c, filtro, c.resposta);
+  else acoes = h('div', {}, lem && lem.proximo && linha(`Volta para cobrar o fornecedor em ${dataBr(lem.proximo)}.`), ...comAtualizar('Atualizar resposta'));
+  const vincVisivel = admin() || (tv.vinculado && est !== 'foracat');
+  const historico = [superada && h('div', { class: 'pesq-resp' }, ...respostaPesquisa(c, true)), historicoPerguntas(c)].filter(Boolean);
   return h('div', { class: 'card pesq' },
-    c.pergunta && h('div', { class: 'pesq-pergunta' }, admin() ? `❓ aguardando o Victor: ` : '❓ Pergunta do admin: ', h('b', {}, c.pergunta),
-      h('div', { class: 'sub' }, `desde ${quando(c.pergunta_desde)}`)),
-    historicoPerguntas(c),
-    lem && lem.estado === 'cobrar' && h('div', {}, h('span', { class: 'tag' }, `🔔 Cobrar o fornecedor — ${lem.vez}ª vez`)),
-    c.renegociar && h('div', { class: 'pesq-obs' }, h('span', { class: 'tag' }, '💬 Buscar renegociação'),
-      c.custo_ideal ? [' preço de compra ideal ', h('b', {}, reais(c.custo_ideal)), admin() && c.custo_ideal_preco ? ` (20% vendendo a ${reais(c.custo_ideal_preco)}, ${c.custo_ideal_origem})` : ' (para 20% de margem no anúncio mais barato)'] : ''),
-    reperguntarEm(c.resposta) && h('div', {}, h('span', { class: 'tag' }, est === 'abertos' ? `🔔 Perguntar de novo ao fornecedor: sem estoque desde ${dataBr(String(c.resposta.em).slice(0, 10))}`
-      : `⏳ Sem estoque no fornecedor · perguntar de novo em ${dataBr(reperguntarEm(c.resposta))}`)),
+    // 1) anúncio e produto vinculado
     h('div', { class: 'pesq-topo' },
       // foto do catálogo do fornecedor como principal (07/12); a do Mercado Livre pequena, de referência
       h('div', { class: 'pesq-fotos' },
@@ -1050,24 +1062,32 @@ function cartaoPesq(c, filtro, marcar, lem) {
       h('div', {},
         h('b', {}, tv.titulo),
         c.link_ml && h('div', {}, h('a', { href: c.link_ml, target: '_blank' }, 'ver no Mercado Livre'), c.indireta === true && [' ', tagIndireta()]),
-        (admin() || tv.vinculado) && vinculadoPesq(c, tv.vinculado),
-        h('div', { class: 'sub' }, `Preço de compra sugerido: ${reais(c.custo)}`),
-        h('div', { class: 'sub' }, `Volume: ${volume}`),
-        h('div', { class: 'sub' }, 'Fornecedor: ', h('b', {}, c.fornecedor || '—'), c.codigo_fornecedor ? ` (cód. ${c.codigo_fornecedor})` : ''),
-        h('div', { class: 'sub' }, 'Telefone: ', tel(c.telefone), c.telefone_obs ? ` (${c.telefone_obs})` : ''),
-        fotosCompradores(c),
-        pdfAnalise(c, perfil) && h('div', {}, h('button', { class: 'sec', onclick: () => verComprovante(c.pdf_id) }, '📄 PDF da análise')),  // 13/12: só admin
-        (novo || est === 'fornbuscar') && h('div', { class: 'pesq-topo-bt' }, novo && naoMesmo(c), foraCatalogo(c)))),  // operador 13/12: um botão no topo do card (era Sem correspondência + Indireta)
+        vincVisivel && vinculadoPesq(c, tv.vinculado),
+        // 2) situação
+        ...estado,
+        c.pergunta && h('div', { class: 'pesq-pergunta' }, admin() ? '❓ aguardando o Victor: ' : '❓ Pergunta do admin: ', h('b', {}, c.pergunta),
+          h('div', { class: 'sub' }, `desde ${quando(c.pergunta_desde)}`)),
+        // 3) números
+        c.custo > 0 && est !== 'foracat' && linha(`Preço de compra sugerido: ${reais(c.custo)}`),
+        linha(`Volume: ${volume}`),
+        est !== 'foracat' && linha('Fornecedor: ', h('b', {}, c.fornecedor || '—'), c.codigo_fornecedor ? ` (cód. ${c.codigo_fornecedor})` : ''),
+        est !== 'foracat' && linha('Telefone: ', tel(c.telefone), c.telefone_obs ? ` (${c.telefone_obs})` : ''),
+        // 4) fotos dos compradores e PDF
+        h('div', { class: 'opcoes' }, fotosCompradores(c), pdfAnalise(c, perfil) && h('button', { class: 'sec', onclick: () => verComprovante(c.pdf_id) }, '📄 PDF da análise')))),  // PDF: só admin
     anunciosPesq(c),
-    admin() && c.lucro_rs != null && h('div', { class: 'pesq-conta' },
-      h('div', { class: 'sub' }, 'Conta da pesquisa'),
+    admin() && c.lucro_rs != null && est !== 'foracat' && h('details', { class: 'pesq-conta' }, h('summary', { class: 'sub' }, `Conta da pesquisa · ${String(c.margem_pct).replace('.', ',')}%`),
       h('div', {}, `Preço de venda ${reais(c.preco_venda)}`),
       h('div', {}, `− Custo do produto ${reais(c.custo)}`),
       h('div', {}, `− Imposto (${Math.round(Number(c.imposto_pct) * 100)}%) ${reais(c.imposto_rs)}`),
       h('div', {}, `− Taxas da plataforma (comissão ${Math.round(Number(c.comissao_pct) * 1000) / 10}% + frete) ${reais(Number(c.comissao_rs) + Number(c.frete || 0))}`),
       h('div', { class: 'pesq-lucro' }, h('b', {}, `Lucro líquido ${reais(c.lucro_rs)}`), h('b', {}, `${String(c.margem_pct).replace('.', ',')}%`)),
       (c.alternativas || []).length > 0 && h('div', { class: 'sub' }, 'Outros fornecedores: ' + c.alternativas.map(a => `${a.fornecedor} ${reais(a.custo)}`).join(' · '))),
-    fim);
+    // 5) resposta atual
+    comResp && h('div', { class: 'pesq-resp' }, ...respostaPesquisa(c)),
+    // 6) histórico recolhido (respostas superadas e perguntas já respondidas)
+    historico.length > 0 && h('details', { class: 'pesq-hist' }, h('summary', { class: 'sub' }, '🕘 Histórico'), ...historico),
+    // 7) ações
+    acoes);
 }
 
 // Etapas (admin, 12/12): ✅ Validar (Respondidos → Validados) e ⭐ Aprovar (Validados → Aprovados); desfazer volta uma etapa. Toque duplo.
@@ -1118,7 +1138,7 @@ function vinculadoPesq(c, vinc) {
     await post('pesquisa_vinculo', { card_id: c.id, texto: tx.value.trim() }); vinculoSalvo = c.id; await carregar(); telaPesquisa(abaP(c)); });
   bt.classList.remove('enviar');
   const caixa = h('div', { class: 'pesq-form', hidden: true }, h('label', {}, 'Código do produto vinculado ao anúncio (vazio = não identificado)'), tx, bt, msg);
-  const abrir = h('button', { class: 'sec', onclick: () => { caixa.hidden = false; abrir.remove(); tx.focus(); } }, '✏️ Editar código do produto vinculado ao anúncio');
+  const abrir = h('button', { class: 'sec', style: 'padding:4px 10px;font-size:12px;margin:2px 0', onclick: () => { caixa.hidden = false; abrir.remove(); tx.focus(); } }, '✏️ Editar código do produto vinculado ao anúncio');
   return h('div', {}, linha, abrir, caixa, vinculoSalvo === c.id && [h('div', { class: 'sub' }, '✅ Código salvo.'), mandarFiltro(c)]);
 }
 
@@ -1190,12 +1210,13 @@ function contaVictor(k, c) {
 }
 
 // Resposta do Victor no card: contato, fornecedores e preços achados, disponibilidade; admin vê a conta com cada preço.
-function respostaPesquisa(c) {
+function respostaPesquisa(c, historico = false) {  // historico (14/12): resposta superada — só cabeçalho e observação
   const r = c.resposta, fs = r.fornecedores && r.fornecedores.length ? r.fornecedores : (r.preco_atual ? [{ fornecedor: c.fornecedor, preco: r.preco_atual }] : []);
   const ind = r.indireta === 'sim' && (!!r.catalogo || (r.similares || []).some(x => !similarDireto(c, x.link)));  // 14/12: link do próprio anúncio = direta
   const cab = { indireta: ind ? '❌ Não é o mesmo produto · 🔀 correspondência indireta' : '❌ Não é o mesmo produto', fora_catalogo: '📕 Fora do catálogo do fornecedor', fornecedor_a_buscar: '❌ Não é o mesmo produto · 🔍 fornecedor a buscar', sem_correspondencia: '❌ Não é o mesmo produto · sem correspondência' }[r.status];
   const linhas = [h('div', {}, `${cab || (r.contato === 'sim' ? '✅ Conseguiu contato' : r.contato === 'aguardando' ? '⏳ Aguardando retorno do fornecedor' : '❌ Não conseguiu contato')} · ${quando(r.em)} ${QUEM[r.quem] || r.quem}`)];
   // 13/12: marca/código vistos nas fotos dos compradores (passo 1 do "Não é o mesmo produto"); a foto, se houver, só o admin abre
+  if (historico) { if (r.obs) linhas.push(h('div', { class: 'sub pesq-obs' }, r.obs)); return linhas; }
   const mv = r.marca_vista;
   if (mv) linhas.push(h('div', {}, `📷 Nas fotos dos compradores: ${[mv.marca, mv.codigo].filter(Boolean).join(' · ')}`,
     admin() && mv.file_id ? [' ', h('button', { class: 'sec', onclick: () => verComprovante(mv.file_id) }, 'Ver foto')] : ''));
@@ -1321,7 +1342,8 @@ function responderPesquisa(c, filtro, antes = null) {
 function campoCatalogo(c, antes = null) {
   const f = h('input', { type: 'text', maxlength: '80', placeholder: 'Fornecedor' }), cod = h('input', { type: 'text', maxlength: '60', placeholder: 'Código do produto (ex.: BM031C)' });
   const p = h('input', { type: 'text', inputmode: 'decimal', placeholder: 'Preço de compra (R$)' }), esg = h('input', { type: 'checkbox' });
-  f.value = (antes && antes.fornecedor) || c.fornecedor || ''; cod.value = (antes && antes.codigo) || '';
+  // 14/12: não preenche com o fornecedor do card (era a origem do "KapBom Home" nas respostas dos fones Basike)
+  f.value = (antes && antes.fornecedor) || ''; cod.value = (antes && antes.codigo) || '';
   if (antes && antes.preco) p.value = String(antes.preco).replace('.', ',');
   esg.checked = !!(antes && antes.esgotado); p.disabled = esg.checked;
   esg.onchange = () => { p.disabled = esg.checked; if (esg.checked) p.value = ''; };
