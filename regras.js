@@ -277,7 +277,19 @@ export function destinoNaoMesmo({ marca_vista, catalogo, similares } = {}) {
 }
 // 14/12 (operador): um botão só — correspondência indireta (catálogo ou outro anúncio parecido) vai para "Sem correspondência",
 // com a tag "🔀 Correspondência indireta" para revalidar quando chegar catálogo novo.
-export const ABA_DO_STATUS = { indireta: 'semcorr', fornecedor_a_buscar: 'fornbuscar', sem_correspondencia: 'semcorr' };
+export const ABA_DO_STATUS = { indireta: 'semcorr', fornecedor_a_buscar: 'fornbuscar', sem_correspondencia: 'semcorr', fora_catalogo: 'foracat' };
+// Fora de estoque no fornecedor (operador 14/12): o Victor respondeu "sem estoque" → Aguardando estoque; em 15 dias volta aos
+// Abertos dele para perguntar de novo ao fornecedor.
+export const ESGOTADO_DIAS = 15;
+export function somarDias(dia, n) { const d = new Date(String(dia).slice(0, 10) + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); }
+export const reperguntarEm = r => (r && r.contato === 'sim' && r.disponivel === 'esgotado' && r.em ? somarDias(r.em, ESGOTADO_DIAS) : null);
+// Similar que o Victor mandou é o mesmo anúncio do card (ou um anúncio dele sem a tag indireta)? → correspondência direta (14/12).
+const mlbsDe = t => (String(t || '').match(/MLBU?-?\d{6,}/gi) || []).map(x => x.replace('-', '').toUpperCase());
+export function similarDireto(c, link) {
+  const ids = new Set(mlbsDe(link)); if (!ids.size || !c) return false;
+  const diretos = [c.mlb, c.link_ml, ...(c.anuncios || []).filter(a => a.indireta !== true).flatMap(a => [a.mlb, a.link_ml])];
+  return diretos.some(x => mlbsDe(x).some(m => ids.has(m)));
+}
 // Situação do card vinda do Mac (13/12; 14/12): fornecedor a buscar · fora do catálogo (o fornecedor vende no ML e não põe no
 // catálogo: Inova/Basike) · aguardando disponibilidade/estoque (o par existe no catálogo, esgotado; ex. B-max BM031C-1).
 export const ABA_DA_SITUACAO = { fornecedor_a_buscar: 'fornbuscar', fora_catalogo: 'foracat', aguardando_estoque: 'estoque' };
@@ -296,6 +308,8 @@ export function tituloVinculado(c) {
 // ou resposta "não é o mesmo produto" só com a marca/código vistos nas fotos dos compradores.
 export function abaPesquisa(c, hoje = '', victor = false) {
   const r = c.resposta;
+  // 14/12: fora do catálogo e aguardando estoque valem antes da pergunta (o Victor só responde quando o fornecedor mandar catálogo)
+  if (c.situacao === 'fora_catalogo' || c.situacao === 'aguardando_estoque') return ABA_DA_SITUACAO[c.situacao];
   if (victor && c.pergunta) return 'abertos';
   if (ABA_DA_SITUACAO[c.situacao]) return ABA_DA_SITUACAO[c.situacao];
   if (!r || r.status === 'reaberto') return 'abertos';
@@ -305,7 +319,8 @@ export function abaPesquisa(c, hoje = '', victor = false) {
     const lem = LEMBRETE_PESQ.contatos.includes(r.contato) && r.em ? lembretePesquisa(r.espera_desde || r.em, r.em, hoje || r.em) : null;
     return lem && lem.estado === 'sem_retorno' ? 'semcontato' : 'abertos';
   }
-  return c.etapa === 'aprovado' ? 'aprovados' : c.etapa === 'validado' ? 'validados' : 'respondidos';
+  if (r.disponivel === 'esgotado' && !c.etapa) return victor && hoje && String(hoje).slice(0, 10) >= reperguntarEm(r) ? 'abertos' : 'estoque';
+  return c.etapa === 'aprovado' ? 'aprovados' : c.etapa === 'validado' ? 'validados' : c.renegociar ? 'renegociar' : 'respondidos';
 }
 // Blocos por faixa de margem (régua do operador 08/11), do maior para o menor em cada faixa. `campo`: margem_pct (a da
 // pesquisa, nos Abertos) ou margem_victor (com o preço do Victor, nos Respondidos).

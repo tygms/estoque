@@ -1,6 +1,6 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
-import { pesquisaNovas, pesquisaNovidade, pesquisaPerguntas, abaPesquisa, lembretePesquisa, gruposMargem, gruposPrioridade, LEMBRETE_PESQ, itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas, pendentesEntrada, idPendente, destinoNaoMesmo, ABA_DO_STATUS, ABA_DA_SITUACAO, tituloVinculado, pdfAnalise } from './regras.js?v=202612141724';
-import { categoriaPacote, CATS_PACOTE, TITULO_PACOTE, pesquisaTratada } from './pendencias.js?v=202612141838';
+import { pesquisaNovas, pesquisaNovidade, pesquisaPerguntas, abaPesquisa, lembretePesquisa, gruposMargem, gruposPrioridade, LEMBRETE_PESQ, itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas, pendentesEntrada, idPendente, destinoNaoMesmo, ABA_DO_STATUS, ABA_DA_SITUACAO, tituloVinculado, similarDireto, reperguntarEm, pdfAnalise } from './regras.js?v=202612141840';
+import { categoriaPacote, CATS_PACOTE, TITULO_PACOTE, pesquisaTratada } from './pendencias.js?v=202612141840';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbx7lL3V6Q-HZq0x0SKEjXfhGTDTtnn78f8CTotzV72eD95AcAV9WBo2lKE6rrjoS-PbUw/exec';
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: backend/teste/servidor.mjs (Code.gs no simulador)
@@ -65,7 +65,8 @@ const avisosSino = () => ((dados && dados.sino) || []).filter(a => !confirmados.
 function lidosSino() { try { return new Set(JSON.parse(guardado('sino_lidos') || '[]')); } catch (e) { return new Set(); } }
 function pintarSino() {
   const b = document.getElementById('sino');
-  b.hidden = !dados || !admin(); if (b.hidden) return;
+  b.hidden = !dados; if (b.hidden) return;
+  if (!admin()) { const n = avisosVictor().length; b.querySelector('.n').textContent = n ? String(n) : ''; return; }  // 14/12: sininho do Victor
   const av = avisosSino(); b.querySelector('.n').textContent = av.length ? String(av.length) : '';
   const lidos = lidosSino(), novos = av.filter(a => a.importante && !lidos.has(a.chave));
   if (!novos.length) return;
@@ -76,7 +77,35 @@ function pintarSino() {
   document.body.append(f); requestAnimationFrame(() => requestAnimationFrame(() => f.classList.add('desce')));
   setTimeout(() => { f.classList.remove('desce'); setTimeout(() => f.remove(), 600); }, 7000);
 }
+// Sininho do Victor (operador 14/12, no lugar de "Pesquisa de produto (N)" e do botão Pendências): as pendências dele, cada
+// uma com "Abrir" e a bolinha verde ✓ "já resolvi" (some deste aparelho; volta se a pendência mudar).
+function okVictor() { try { return new Set(JSON.parse(guardado('sino_victor_ok') || '[]')); } catch (e) { return new Set(); } }
+function avisosVictor() {
+  if (!dados || admin()) return [];
+  const ok = okVictor(), its = porId(), ps = dados.pesquisa || [], out = [];
+  pesquisaPerguntas(ps).forEach(c => out.push({ chave: `perg:${c.id}:${c.pergunta_desde}`, texto: `❓ Pergunta do admin · ${tituloVinculado(c).titulo}: ${c.pergunta}`, abrir: () => telaPesquisa('abertos') }));
+  ps.forEach(c => { if (perguntaVictor(c) || abaP(c) !== 'abertos') return;
+    const lem = lembretePesq(c);
+    if (lem && lem.estado === 'cobrar') out.push({ chave: `cobrar:${c.id}:${lem.vez}`, texto: `🔔 Cobrar o fornecedor (${lem.vez}ª vez) · ${tituloVinculado(c).titulo}`, abrir: () => telaPesquisa('abertos') });
+    if (reperguntarEm(c.resposta)) out.push({ chave: `reperg:${c.id}:${c.resposta.id}`, texto: `🔔 Perguntar de novo ao fornecedor (estava sem estoque) · ${tituloVinculado(c).titulo}`, abrir: () => telaPesquisa('abertos') }); });
+  (dados.trocas || []).filter(t => t.status !== 'resolvido').forEach(t => out.push({ chave: `troca:${t.id}`, texto: `🔁 Troca com fornecedor · ${t.codigo ? t.codigo + ' · ' : ''}${t.fornecedor || 'Fornecedor'}`, abrir: telaPendencias }));
+  negativas().forEach(i => out.push({ chave: `cor:${i.id}`, texto: `🎨 Cor negativa no estoque · ${nomeItem(its[i.id] || i)}`, abrir: telaPendencias }));
+  return out.filter(a => !ok.has(a.chave));
+}
+let irSino = () => {};
+function abrirSinoVictor() {
+  const lista = h('div', {});
+  const pintar = () => { const av = avisosVictor();
+    lista.replaceChildren(...(av.length ? av.map(a => h('div', { class: 'aviso-sino' },
+      h('button', { class: 'ok-verde', 'aria-label': 'Já resolvi', onclick: () => {
+        guardar('sino_victor_ok', JSON.stringify([...okVictor(), a.chave].slice(-500))); pintar(); pintarSino(); } }, '✓'),
+      h('span', {}, a.texto, ' ', h('button', { class: 'sec', onclick: () => irSino(a) }, 'Abrir')))) : [h('p', { class: 'sub' }, 'Nenhuma pendência. Tudo em dia.')])); };
+  pintar();
+  const fechar = abrirModal(h('b', {}, '🔔 Pendências'), h('p', { class: 'sub' }, 'Toque na bolinha verde (ok / já resolvi) e a pendência some.'), lista);
+  irSino = a => { fechar(); setTimeout(() => { empilhar(); a.abrir(); }, 0); };
+}
 function abrirSino() {
+  if (!admin()) return abrirSinoVictor();
   const lista = h('div', {});
   const pintar = () => { const av = avisosSino();
     lista.replaceChildren(...(av.length ? av.map(a => h('div', { class: 'aviso-sino' + (a.importante ? ' imp' : '') },
@@ -235,7 +264,6 @@ function telaInicio() {
   const b = (txt, fn) => h('button', { onclick: fn }, txt);
   const pend = pendencias().length;
   const bPend = b(`⚠️ Pendências${pend ? ` (${pend})` : ''}`, ir(() => { pendAberta = null; telaPendencias(); }));
-  const nPerg = admin() ? 0 : pesquisaPerguntas(dados.pesquisa).length;  // 13/12: pergunta do admin em aberto
   montar(cifrao(),
     // Victor (operador 09/12): ordem do dia a dia dele, Pendências por último. Admin: ordem do operador de 10/12.
     h('div', { class: 'grande' }, admin() ? [
@@ -245,9 +273,10 @@ function telaInicio() {
       b('📋 Contar estoque', ir(telaContar)), b('🧾 Compras lançadas', ir(telaCompras)), b('➕➖ Ajuste de estoque', ir(telaAjuste)),
       b('⚙️ Controles', ir(telaControles)), b('🗂️ Base', ir(telaBase)), b('📊 Financeiro', ir(telaFinanceiro)),
     ] : [
-      b(`🔎 Pesquisa de produto${nPerg ? ` (❓ ${nPerg})` : ''}`, ir(telaPesquisa)), b('🛒 Compras', ir(telaComprei)), b('💸 Paguei um custo', ir(telaCusto)),
+      // 14/12: as pendências do Victor estão no sininho do topo (sem botão Pendências e sem a contagem aqui)
+      b('🔎 Pesquisa de produto', ir(telaPesquisa)), b('🛒 Compras', ir(telaComprei)), b('💸 Paguei um custo', ir(telaCusto)),
       b('🔄 Enviado outra cor', ir(telaCorTrocada)), b('📦 Estoque', ir(telaEstoque)), b('🧾 Histórico de compras', ir(telaCompras)),
-      b('📋 Contar estoque', ir(telaContar)), bPend,
+      b('📋 Contar estoque', ir(telaContar)),
     ]),
     h('p', { class: 'sub' }, admin() ? 'Você entrou como administrador.' : 'Você entrou como Victor.'));
 }
@@ -920,10 +949,11 @@ const perguntaVictor = c => !admin() && !!c.pergunta;
 const lembretePesq = c => { const r = c.resposta;
   return !perguntaVictor(c) && abaP(c) === 'abertos' && r && !r.status && LEMBRETE_PESQ.contatos.includes(r.contato) ? lembretePesquisa(r.espera_desde || r.em, r.em, hojeSP()) : null; };
 // O Victor vê todas as abas (12/12), sem margem, lucro, preço de venda nem taxas; contas e ações só do admin.
-const ABAS_PESQ = { abertos: 'Abertos', estoque: '⏳ Aguardando disponibilidade / estoque', respondidos: '📨 Respondidos', validados: '✅ Validados', aprovados: '⭐ Aprovados', semcontato: '📵 Sem contato', fornbuscar: '🔍 Fornecedor a buscar', semcorr: 'Sem correspondência', foracat: '📕 Fora do catálogo' };
+const ABAS_PESQ = { abertos: 'Abertos', estoque: '⏳ Aguardando disponibilidade / estoque', respondidos: '📨 Respondidos', renegociar: '💬 Buscar renegociação', validados: '✅ Validados', aprovados: '⭐ Aprovados', semcontato: '📵 Sem contato', fornbuscar: '🔍 Fornecedor a buscar', semcorr: 'Sem correspondência', foracat: '📕 Fora do catálogo' };
 const DICA_ABA_PESQ = { semcontato: 'Para tentar de novo mais tarde (fim de ano, fornecedor difícil).',
   estoque: 'O par está no catálogo do fornecedor, mas sem estoque: ficam no topo até chegar catálogo novo.',
   foracat: 'O fornecedor vende no Mercado Livre e não põe esses produtos no catálogo: já mapeados, ficam por último.',
+  renegociar: 'Com o preço do fornecedor a margem fica abaixo de 10%: negociar até o preço de compra ideal (20% no anúncio mais barato).',
   semcorr: 'Não é o mesmo produto. 🔀 = correspondência indireta (parecido, não o mesmo): revalidar quando chegar catálogo novo.' };
 // Situação vinda do Mac (14/12): tag no card e o rótulo do "Responder"
 const SIT_PESQ = { fornbuscar: ['🔍 Fornecedor a buscar', 'Responder (achei o fornecedor)'],
@@ -944,7 +974,7 @@ function telaPesquisa(filtro = 'abertos') {
   const cartao = c => cartaoPesq(c, filtro, marcar, lem.get(c.id));
   const vazio = { abertos: 'Nenhum produto para contatar.', semcontato: 'Nenhum produto sem contato.', respondidos: 'Nenhuma resposta do Victor para conferir.', validados: 'Nenhum produto em análise.',
     aprovados: 'Nenhum produto aprovado.', semcorr: 'Nenhum produto sem correspondência.', fornbuscar: 'Nenhum fornecedor a buscar.',
-    estoque: 'Nenhum produto aguardando disponibilidade.', foracat: 'Nenhum produto fora do catálogo.' }[filtro];
+    estoque: 'Nenhum produto aguardando disponibilidade.', renegociar: 'Nenhum produto para renegociar.', foracat: 'Nenhum produto fora do catálogo.' }[filtro];
   const blocos = gs => gs.flatMap(g => [h('h3', {}, `${g.titulo} (${g.cards.length})`), ...g.cards.map(cartao)]);
   let corpo;
   // Abertos por prioridade (12/12): admin vê a faixa da margem da pesquisa; o Victor, "Prioridade N" na mesma ordem.
@@ -984,18 +1014,19 @@ function cartaoPesq(c, filtro, marcar, lem) {
   // responder de novo). Achou o fornecedor → "Responder" (formulário de sempre) ou "❌ Não é o mesmo produto" de novo.
   // 14/12: o mesmo para as situações "Fora do catálogo" e "Aguardando disponibilidade / estoque".
   else if (SIT_PESQ[est]) fim = h('div', { class: 'pesq-resp' },
-    c.situacao && h('div', {}, h('span', { class: 'tag' }, SIT_PESQ[est][0]), c.situacao_obs && h('div', { class: 'sub pesq-obs' }, c.situacao_obs)),
+    (c.situacao || (c.resposta && c.resposta.status === 'fora_catalogo')) && h('div', {}, h('span', { class: 'tag' }, SIT_PESQ[est][0]), admin() && c.situacao_obs && h('div', { class: 'sub pesq-obs' }, c.situacao_obs)),
     ...(c.resposta ? respostaPesquisa(c) : []), print, ...comAtualizar(SIT_PESQ[est][1], !novo && naoMesmo(c), admin() && perguntarAdmin(c)));
   else if (est === 'aprovados') fim = h('div', { class: 'pesq-resp' }, ...respostaPesquisa(c), admin() && notaAnalise(c), admin() && botaoEtapa(c, 'pesquisa_aprovar', true));
   else if (est === 'validados') fim = h('div', { class: 'pesq-resp' }, ...respostaPesquisa(c), admin() && [notaAnalise(c),
     h('div', { class: 'opcoes' }, botaoEtapa(c, 'pesquisa_aprovar', false), botaoEtapa(c, 'pesquisa_validar', true)), devolverAdmin(c), perguntarAdmin(c)]);
-  else if (est === 'respondidos') fim = h('div', { class: 'pesq-resp' }, ...respostaPesquisa(c),
+  else if (est === 'respondidos' || est === 'renegociar') fim = h('div', { class: 'pesq-resp' }, ...respostaPesquisa(c),
     admin() && [h('div', { class: 'opcoes' }, botaoEtapa(c, 'pesquisa_validar', false)), devolverAdmin(c), perguntarAdmin(c)], ...comAtualizar('Responder de novo'));
   // Sem contato (12/12): "📞 Tentar de novo" volta a Abertos, na mesma prioridade (linha nova "reaberto", nada apagado).
   else if (est === 'semcontato') fim = h('div', { class: 'pesq-resp' }, ...respostaPesquisa(c),
     c.resposta.contato !== 'nao' && h('div', { class: 'sub' }, `Cobrado ${LEMBRETE_PESQ.vezes} vezes sem retorno do fornecedor.`),
     h('button', { class: 'on', onclick: async e => { const b = e.currentTarget; b.disabled = true; try { await marcar(c, 'reaberto'); } catch (x) { b.disabled = false; b.textContent = 'Erro: ' + x.message; } } }, '📞 Tentar de novo'));
-  else if (novo) fim = h('div', {}, responderPesquisa(c, filtro));
+  else if (novo) fim = admin() ? h('div', {}, responderPesquisa(c, filtro)) : (() => { const caixa = h('div');  // 14/12: cartão do Victor curto
+    return h('div', {}, caixa, h('button', { class: 'on', onclick: e => { e.currentTarget.remove(); caixa.replaceChildren(responderPesquisa(c, filtro)); } }, '✍️ Responder')); })();
   else if (lem && lem.estado === 'cobrar') fim = h('div', { class: 'pesq-resp' }, ...respostaPesquisa(c), responderPesquisa(c, filtro, c.resposta));
   else fim = h('div', { class: 'pesq-resp' }, ...respostaPesquisa(c),
     h('div', { class: 'sub' }, lem && lem.proximo ? `Volta para cobrar o fornecedor em ${dataBr(lem.proximo)}.` : ''),
@@ -1006,7 +1037,10 @@ function cartaoPesq(c, filtro, marcar, lem) {
       h('div', { class: 'sub' }, `desde ${quando(c.pergunta_desde)}`)),
     historicoPerguntas(c),
     lem && lem.estado === 'cobrar' && h('div', {}, h('span', { class: 'tag' }, `🔔 Cobrar o fornecedor — ${lem.vez}ª vez`)),
-    est === 'respondidos' && c.renegociar && h('div', {}, h('span', { class: 'tag' }, '💬 Buscar renegociação')),
+    c.renegociar && h('div', { class: 'pesq-obs' }, h('span', { class: 'tag' }, '💬 Buscar renegociação'),
+      c.custo_ideal ? [' preço de compra ideal ', h('b', {}, reais(c.custo_ideal)), admin() && c.custo_ideal_preco ? ` (20% vendendo a ${reais(c.custo_ideal_preco)}, ${c.custo_ideal_origem})` : ' (para 20% de margem no anúncio mais barato)'] : ''),
+    reperguntarEm(c.resposta) && h('div', {}, h('span', { class: 'tag' }, est === 'abertos' ? `🔔 Perguntar de novo ao fornecedor: sem estoque desde ${dataBr(String(c.resposta.em).slice(0, 10))}`
+      : `⏳ Sem estoque no fornecedor · perguntar de novo em ${dataBr(reperguntarEm(c.resposta))}`)),
     h('div', { class: 'pesq-topo' },
       // foto do catálogo do fornecedor como principal (07/12); a do Mercado Livre pequena, de referência
       h('div', { class: 'pesq-fotos' },
@@ -1016,14 +1050,14 @@ function cartaoPesq(c, filtro, marcar, lem) {
       h('div', {},
         h('b', {}, tv.titulo),
         c.link_ml && h('div', {}, h('a', { href: c.link_ml, target: '_blank' }, 'ver no Mercado Livre'), c.indireta === true && [' ', tagIndireta()]),
-        vinculadoPesq(c, tv.vinculado),
+        (admin() || tv.vinculado) && vinculadoPesq(c, tv.vinculado),
         h('div', { class: 'sub' }, `Preço de compra sugerido: ${reais(c.custo)}`),
         h('div', { class: 'sub' }, `Volume: ${volume}`),
         h('div', { class: 'sub' }, 'Fornecedor: ', h('b', {}, c.fornecedor || '—'), c.codigo_fornecedor ? ` (cód. ${c.codigo_fornecedor})` : ''),
         h('div', { class: 'sub' }, 'Telefone: ', tel(c.telefone), c.telefone_obs ? ` (${c.telefone_obs})` : ''),
         fotosCompradores(c),
         pdfAnalise(c, perfil) && h('div', {}, h('button', { class: 'sec', onclick: () => verComprovante(c.pdf_id) }, '📄 PDF da análise')),  // 13/12: só admin
-        novo && h('div', { class: 'pesq-topo-bt' }, naoMesmo(c)))),  // operador 13/12: um botão no topo do card (era Sem correspondência + Indireta)
+        (novo || est === 'fornbuscar') && h('div', { class: 'pesq-topo-bt' }, novo && naoMesmo(c), foraCatalogo(c)))),  // operador 13/12: um botão no topo do card (era Sem correspondência + Indireta)
     anunciosPesq(c),
     admin() && c.lucro_rs != null && h('div', { class: 'pesq-conta' },
       h('div', { class: 'sub' }, 'Conta da pesquisa'),
@@ -1050,6 +1084,15 @@ function botaoEtapa(c, acao, desfazer) {
   return bt;
 }
 
+// 📕 Fora do catálogo (operador 14/12): o fornecedor vende o produto no ML mas não põe no catálogo (Inova/Basike). Toque duplo.
+function foraCatalogo(c) {
+  const bt = h('button', { class: 'sec', onclick: async () => {
+    if (bt.dataset.certo !== 'sim') { bt.dataset.certo = 'sim'; bt.textContent = 'Toque de novo: o fornecedor vende no ML e não põe no catálogo'; return; }
+    bt.disabled = true;
+    try { await post('pesquisa_responder', { card_id: c.id, status: 'fora_catalogo', obs: 'o fornecedor vende no ML e não põe no catálogo' }); await carregar(); telaPesquisa('foracat'); }
+    catch (e) { bt.disabled = false; bt.dataset.certo = ''; bt.textContent = 'Erro: ' + e.message; } } }, '📕 Fora do catálogo');
+  return bt;
+}
 // 🔀 Correspondência indireta (14/12): anúncio parecido, mas não o mesmo produto; revalidar quando chegar catálogo novo.
 const tagIndireta = () => h('span', { class: 'tag', title: 'Parecido, mas não é o mesmo produto: revalidar quando chegar catálogo novo' }, '🔀 Correspondência indireta');
 // Produto vinculado ao anúncio (14/12): o código identificado do card (era o "= …" do título); sem código, vazio. Só o admin edita.
@@ -1149,20 +1192,22 @@ function contaVictor(k, c) {
 // Resposta do Victor no card: contato, fornecedores e preços achados, disponibilidade; admin vê a conta com cada preço.
 function respostaPesquisa(c) {
   const r = c.resposta, fs = r.fornecedores && r.fornecedores.length ? r.fornecedores : (r.preco_atual ? [{ fornecedor: c.fornecedor, preco: r.preco_atual }] : []);
-  const cab = { indireta: '❌ Não é o mesmo produto · 🔀 correspondência indireta', fornecedor_a_buscar: '❌ Não é o mesmo produto · 🔍 fornecedor a buscar', sem_correspondencia: '❌ Não é o mesmo produto · sem correspondência' }[r.status];
+  const ind = r.indireta === 'sim' && (!!r.catalogo || (r.similares || []).some(x => !similarDireto(c, x.link)));  // 14/12: link do próprio anúncio = direta
+  const cab = { indireta: ind ? '❌ Não é o mesmo produto · 🔀 correspondência indireta' : '❌ Não é o mesmo produto', fora_catalogo: '📕 Fora do catálogo do fornecedor', fornecedor_a_buscar: '❌ Não é o mesmo produto · 🔍 fornecedor a buscar', sem_correspondencia: '❌ Não é o mesmo produto · sem correspondência' }[r.status];
   const linhas = [h('div', {}, `${cab || (r.contato === 'sim' ? '✅ Conseguiu contato' : r.contato === 'aguardando' ? '⏳ Aguardando retorno do fornecedor' : '❌ Não conseguiu contato')} · ${quando(r.em)} ${QUEM[r.quem] || r.quem}`)];
   // 13/12: marca/código vistos nas fotos dos compradores (passo 1 do "Não é o mesmo produto"); a foto, se houver, só o admin abre
   const mv = r.marca_vista;
   if (mv) linhas.push(h('div', {}, `📷 Nas fotos dos compradores: ${[mv.marca, mv.codigo].filter(Boolean).join(' · ')}`,
     admin() && mv.file_id ? [' ', h('button', { class: 'sec', onclick: () => verComprovante(mv.file_id) }, 'Ver foto')] : ''));
   fs.forEach(f => linhas.push(h('div', {}, `• ${f.fornecedor}${f.codigo ? ` (cód. ${f.codigo})` : ''}: ${reais(f.preco)}${f.un_caixa ? ` · caixa com ${f.un_caixa} un` : ''}`)));
-  if (r.disponivel) linhas.push(h('div', {}, r.disponivel === 'sim' ? '📦 Disponibilidade imediata' : `⏳ Chega em ${r.dias} ${Number(r.dias) > 1 ? 'dias úteis' : 'dia útil'}`));
-  if (r.indireta === 'sim') linhas.push(h('div', {}, tagIndireta(), ' parecido, não o mesmo produto: revalidar quando chegar catálogo novo'));
+  if (r.disponivel) linhas.push(h('div', {}, r.disponivel === 'sim' ? '📦 Disponibilidade imediata' : r.disponivel === 'esgotado' ? '🚫 Sem estoque no fornecedor'
+    : `⏳ Chega em ${r.dias} ${Number(r.dias) > 1 ? 'dias úteis' : 'dia útil'}`));
+  if (ind) linhas.push(h('div', {}, tagIndireta(), ' parecido, não o mesmo produto: revalidar quando chegar catálogo novo'));
   if (r.obs) linhas.push(h('div', { class: 'sub pesq-obs' }, r.obs));
   if (r.catalogo) linhas.push(h('div', {}, `📒 Catálogo: ${r.catalogo.fornecedor} · ${r.catalogo.codigo} · ${r.catalogo.esgotado ? 'esgotado' : 'compra ' + reais(r.catalogo.preco)}`));
   (r.similares || []).forEach((x, i) => linhas.push(h('div', {}, '🔗 ', h('a', { href: x.link, target: '_blank', rel: 'noopener' },
-    r.status === 'sem_correspondencia' ? 'Similar do nosso catálogo no ML' : r.indireta === 'sim' && !r.catalogo && i === 0 ? 'Produto que mais corresponde' : 'Similar'),
-    x.preco ? ` · vende por ${reais(x.preco)}` : '', r.indireta === 'sim' && [' ', tagIndireta()])));
+    r.status === 'sem_correspondencia' ? 'Similar do nosso catálogo no ML' : similarDireto(c, x.link) ? 'Mesmo anúncio (correspondência direta)' : r.indireta === 'sim' && !r.catalogo && i === 0 ? 'Produto que mais corresponde' : 'Similar'),
+    x.preco ? ` · vende por ${reais(x.preco)}` : '', r.indireta === 'sim' && !similarDireto(c, x.link) && [' ', tagIndireta()])));
   if (admin()) (c.contas_victor || []).forEach(k => linhas.push(contaVictor(k, c)));
   return linhas;
 }
@@ -1188,7 +1233,8 @@ function responderPesquisa(c, filtro, antes = null) {
   const pintarDisp = () => {
     dispOpc.replaceChildren(
       h('button', { class: disponivel === 'sim' ? 'on' : 'sec', onclick: () => { disponivel = 'sim'; pintarDisp(); } }, '📦 Sim'),
-      h('button', { class: disponivel === 'nao' ? 'on' : 'sec', onclick: () => { disponivel = 'nao'; pintarDisp(); } }, '⏳ Não'));
+      h('button', { class: disponivel === 'nao' ? 'on' : 'sec', onclick: () => { disponivel = 'nao'; pintarDisp(); } }, '⏳ Não, chega em alguns dias'),
+      h('button', { class: disponivel === 'esgotado' ? 'on' : 'sec', onclick: () => { disponivel = 'esgotado'; pintarDisp(); } }, '🚫 Sem estoque no fornecedor'));
     blocoDias.hidden = disponivel !== 'nao';
   };
   pintarDisp();
@@ -1252,7 +1298,7 @@ function responderPesquisa(c, filtro, antes = null) {
     if (contato === 'sim') {
       fs = [...forns.children].map(el => el.ler()).filter(f => f.fornecedor || f.preco !== '' || f.codigo);
       if (!fs.length || fs.some(f => !f.fornecedor)) throw new Error('preencha o nome do fornecedor');
-      if (fs.some(f => !(f.preco > 0))) throw new Error('preencha o preço de compra');
+      if (disponivel !== 'esgotado' && fs.some(f => !(f.preco > 0))) throw new Error('preencha o preço de compra');  // 14/12: sem estoque, o preço pode faltar
       if (fs.some(f => f.cxTxt && !(f.un_caixa > 0))) throw new Error('unidades por caixa: só o número');
       if (!disponivel) throw new Error('marque a disponibilidade');
       if (disponivel === 'nao' && !(inteiro(dias.value) > 0)) throw new Error('informe quantos dias úteis');
@@ -1264,7 +1310,7 @@ function responderPesquisa(c, filtro, antes = null) {
       ...(corpo.obs ? [['Observação', corpo.obs.slice(0, 80)]] : []), ...(indireta === 'sim' ? [['Correspondência', 'indireta']] : []),
       ...(similares.length ? [['Similares', String(similares.length)]] : [])], true, 'Confirma salvar esta resposta? Se precisar, dá para responder de novo depois.'))) throw NAO;
     await post('pesquisa_responder', corpo);
-    await carregar(); telaPesquisa(contato === 'sim' ? 'validados' : 'abertos');
+    await carregar(); const nc = (dados.pesquisa || []).find(x => x.id === c.id); telaPesquisa(nc ? abaP(nc) : 'abertos');  // 14/12: vai para onde o card ficou (Respondidos, Aguardando estoque…)
   });
   bt.classList.remove('enviar');  // dentro do card: botão do tamanho normal
   return h('div', { class: 'pesq-form' }, h('p', {}, h('b', {}, 'Conseguiu contato com o fornecedor?')), opc, blocoSim, blocoSimilar, abrirObs, blocoObs, bt, msg);
