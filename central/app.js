@@ -71,10 +71,12 @@
 
   // --- Re-render: nunca com texto sendo digitado (Logica.podeRedesenhar). Rascunhos sobrevivem ao render.
   const ehCampo = t => t && t.matches && t.matches("textarea, input.campo");
-  const podeRedesenhar = () => Logica.podeRedesenhar({ focoEmCampo: foco, textoAlterado: Object.keys(rascunhos).length > 0 });
+  // operador 14/12: com as opções do "Sim" (erro de despacho) abertas, a atualização de 60 s não redesenha (fechava a escolha)
+  const escolhendo = new Set();
+  const podeRedesenhar = () => Logica.podeRedesenhar({ focoEmCampo: foco || escolhendo.size > 0, textoAlterado: Object.keys(rascunhos).length > 0 });
   function pedirRender(silencioso) {
     if (podeRedesenhar()) { atrasado = false; render(); return; }
-    if (!silencioso) { atrasado = true; $("#novidades").hidden = false; }
+    if (!silencioso || escolhendo.size) { atrasado = true; $("#novidades").hidden = false; }
   }
   document.addEventListener("focusin", e => { if (ehCampo(e.target)) foco = true; });
   document.addEventListener("focusout", e => {
@@ -83,7 +85,7 @@
     // espera o clique terminar: redesenhar no meio dele engoliria o botão clicado
     setTimeout(() => { if (atrasado && !foco) pedirRender(); }, 800);
   });
-  $("#mostrar-agora").addEventListener("click", () => { atrasado = false; render(); });
+  $("#mostrar-agora").addEventListener("click", () => { atrasado = false; escolhendo.clear(); render(); });
 
   function campoTexto(chave, base, attrs, aoMudar) {
     const n = attrs.linha ? el("input", { type: "text", class: "campo", ...attrs.html }) : el("textarea", attrs.html || {});
@@ -330,7 +332,7 @@
 
   function secaoErroDespacho(doc) {
     const e = doc.erro_expedicao || {};
-    const responder = r => gravar(doc, { erro_expedicao_resposta: r }, null, r === "nao" ? "Registrado: não foi erro nosso" : "Registrado como erro nosso");
+    const responder = r => (escolhendo.delete(doc.id), gravar(doc, { erro_expedicao_resposta: r }, null, r === "nao" ? "Registrado: não foi erro nosso" : "Registrado como erro nosso"));
     // operador 11/12: "Sim" pergunta o que houve — item diferente (produto + quantidade) ou não foi enviado (quantidade)
     const detalhe = el("div", {});
     const qtd = () => el("input", { type: "number", min: "1", value: "1", class: "campo-qtd", "aria-label": "Quantidade", style: "width:5em" });
@@ -376,10 +378,11 @@
             if (itens.some(i => i.qtd < 1)) { aviso2.textContent = "Quantidade mínima: 1."; return; }
             responder({ resposta: "sim", como: "cor", itens }); } }, "Salvar")), aviso2);
     };
-    const sim = () => detalhe.replaceChildren(el("p", {}, "O que aconteceu?"), el("div", { class: "actions" },
+    const sim = () => (escolhendo.add(doc.id), detalhe.replaceChildren(el("p", {}, "O que aconteceu?"), el("div", { class: "actions" },
       el("button", { class: "btn", type: "button", onclick: itemDiferente }, "Item diferente"),
       el("button", { class: "btn", type: "button", onclick: corErrada }, "Cor errada"),
-      el("button", { class: "btn", type: "button", onclick: naoEnviado }, "Não foi enviado")));
+      el("button", { class: "btn", type: "button", onclick: naoEnviado }, "Não foi enviado"),
+      el("button", { class: "btn", type: "button", onclick: () => { escolhendo.delete(doc.id); detalhe.replaceChildren(); if (atrasado) pedirRender(); } }, "Cancelar"))));
     return el("div", { class: "pergunta" },
       el("div", {}, el("b", {}, "Erro nosso de despacho?"), e.tipo ? " " + String(e.tipo).replace(/_/g, " ") : ""),
       e.leitura && el("p", { class: "ref" }, "Leitura atual: " + e.leitura),
