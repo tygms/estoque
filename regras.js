@@ -275,7 +275,19 @@ export function destinoNaoMesmo({ marca_vista, catalogo, similares } = {}) {
   if (catalogo || (similares || []).length) return 'indireta';
   return marca_vista ? 'fornecedor_a_buscar' : 'sem_correspondencia';
 }
-export const ABA_DO_STATUS = { indireta: 'indireta', fornecedor_a_buscar: 'fornbuscar', sem_correspondencia: 'semcorr' };
+// 14/12 (operador): um botão só — correspondência indireta (catálogo ou outro anúncio parecido) vai para "Sem correspondência",
+// com a tag "🔀 Correspondência indireta" para revalidar quando chegar catálogo novo.
+export const ABA_DO_STATUS = { indireta: 'semcorr', fornecedor_a_buscar: 'fornbuscar', sem_correspondencia: 'semcorr' };
+// Situação do card vinda do Mac (13/12; 14/12): fornecedor a buscar · fora do catálogo (o fornecedor vende no ML e não põe no
+// catálogo: Inova/Basike) · aguardando disponibilidade/estoque (o par existe no catálogo, esgotado; ex. B-max BM031C-1).
+export const ABA_DA_SITUACAO = { fornecedor_a_buscar: 'fornbuscar', fora_catalogo: 'foracat', aguardando_estoque: 'estoque' };
+// "= <produto do fornecedor>" do título (14/12): sai do título e vira o campo vinculado (o código identificado do card).
+export function tituloVinculado(c) {
+  const t = String((c && c.titulo) || ''), i = t.lastIndexOf(' = '), suf = i > 0 ? t.slice(i + 3) : '';
+  // fica quando o "= …" é o vendedor/anúncio do ML (tem MLB) ou está dentro de parênteses (mesma regra do `est pesquisa publicar`)
+  const tira = suf && !/MLB/i.test(suf) && (suf.match(/\(/g) || []).length === (suf.match(/\)/g) || []).length;
+  return { titulo: tira ? t.slice(0, i).trim() : t, vinculado: String((c && c.vinculado) || '').trim() };
+}
 // Aba do card (12/12): Abertos (para ligar; inclui aguardando com lembrete) · Respondidos (tem preço do Victor, falta
 // validar) · Validados (análise minuciosa) · Aprovados (criação do anúncio) · Sem contato ("não consegui contato" ou
 // aguardando sem retorno depois das cobranças; "Tentar de novo" volta a Abertos) · Sem correspondência · Indireta.
@@ -285,7 +297,7 @@ export const ABA_DO_STATUS = { indireta: 'indireta', fornecedor_a_buscar: 'fornb
 export function abaPesquisa(c, hoje = '', victor = false) {
   const r = c.resposta;
   if (victor && c.pergunta) return 'abertos';
-  if (c.situacao === 'fornecedor_a_buscar') return 'fornbuscar';
+  if (ABA_DA_SITUACAO[c.situacao]) return ABA_DA_SITUACAO[c.situacao];
   if (!r || r.status === 'reaberto') return 'abertos';
   if (ABA_DO_STATUS[r.status]) return ABA_DO_STATUS[r.status];
   if (r.contato === 'nao') return 'semcontato';

@@ -1,5 +1,5 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
-import { pesquisaNovas, pesquisaNovidade, pesquisaPerguntas, abaPesquisa, lembretePesquisa, gruposMargem, gruposPrioridade, LEMBRETE_PESQ, itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas, pendentesEntrada, idPendente, destinoNaoMesmo, ABA_DO_STATUS, pdfAnalise } from './regras.js?v=202612132000';
+import { pesquisaNovas, pesquisaNovidade, pesquisaPerguntas, abaPesquisa, lembretePesquisa, gruposMargem, gruposPrioridade, LEMBRETE_PESQ, itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas, pendentesEntrada, idPendente, destinoNaoMesmo, ABA_DO_STATUS, ABA_DA_SITUACAO, tituloVinculado, pdfAnalise } from './regras.js?v=202612141630';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbx7lL3V6Q-HZq0x0SKEjXfhGTDTtnn78f8CTotzV72eD95AcAV9WBo2lKE6rrjoS-PbUw/exec';
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: backend/teste/servidor.mjs (Code.gs no simulador)
@@ -787,11 +787,13 @@ function foraDoEstoque(m) {
 // Resposta do Victor na pesquisa de produto (operador 10/12): o próximo passo é do admin; "Já resolvi" tira daqui.
 const PASSO_PESQ = { respondidos: 'Conferir a conta com o preço do Victor: validar ou devolver para reanálise', naoachou: 'Sem contato: tentar de novo mais tarde ou procurar fornecedor alternativo',
   semretorno: 'Cobrado 3 vezes sem retorno: tentar de novo mais tarde ou procurar fornecedor alternativo', semcorr: 'Não é o mesmo produto: pesquisar de novo ou descartar',
-  indireta: 'Refazer a pesquisa com o produto indicado', fornbuscar: 'Buscar no acervo o fornecedor da marca/código que o Victor viu nas fotos dos compradores', aguardando: 'Só acompanhar: o card volta ao Victor para cobrar o fornecedor',
+  indireta: 'Correspondência indireta: refazer a pesquisa com o produto indicado (revalidar quando chegar catálogo novo)', estoque: 'Aguardando estoque do fornecedor: conferir quando chegar catálogo novo',
+  foracat: 'Fora do catálogo do fornecedor: já mapeado', fornbuscar: 'Buscar no acervo o fornecedor da marca/código que o Victor viu nas fotos dos compradores', aguardando: 'Só acompanhar: o card volta ao Victor para cobrar o fornecedor',
   validados: 'Análise minuciosa: volume, mesmo produto, mercado; depois aprovar', aprovados: 'Aprovado: criação do anúncio', semcontato: 'Sem contato: tentar de novo mais tarde', abertos: 'Voltou para contato' };
 function cartaoPesquisa(c) {
   const est = abaPesquisa(c, hojeSP()), lem = lembretePesq(c);
-  const passo = est === 'semcontato' ? (c.resposta.contato === 'nao' ? 'naoachou' : 'semretorno') : lem ? 'aguardando' : est;
+  const passo = est === 'semcontato' ? (c.resposta.contato === 'nao' ? 'naoachou' : 'semretorno') : lem ? 'aguardando'
+    : est === 'semcorr' && c.resposta && c.resposta.status === 'indireta' ? 'indireta' : est;
   const nv = pesquisaNovidade(c) || { id: c.resposta && c.resposta.id };  // 13/12: pode ser a resposta à pergunta
   const [bt, msg] = botaoSalvar('✅ Já resolvi', async () => { await post('pesquisa_visto', { card_id: c.id, resp_id: nv.id }); await carregar(); telaPendencias(); });
   return h('div', { class: 'card' }, h('b', {}, c.titulo),
@@ -898,8 +900,9 @@ function blocosDeCompra(ls) {
 // Produtos conferidos pela pesquisa de mercado, do que mais vende para o que menos vende. O Victor vê foto, link, preço de
 // compra sugerido, volume (caixas/mês), fornecedor e telefone, e responde. Margem, preço de venda, taxas e lucro: só admin
 // (o servidor nem manda ao Victor). Abas: Abertos (por prioridade) · Respondidos (só admin, por faixa da margem com o preço
-// do Victor) · Validados (análise minuciosa) · Aprovados (criação do anúncio) · Fornecedor a buscar · Correspondência corrigida
-// (a antiga "indireta", status indireta) · Sem correspondência. "❌ Não é o mesmo produto" (13/12) escolhe sozinho entre as três.
+// do Victor) · Validados (análise minuciosa) · Aprovados (criação do anúncio) · Fornecedor a buscar · Sem correspondência (14/12:
+// junta a correspondência indireta, com a tag) · situações do Mac: ⏳ Aguardando disponibilidade/estoque (no topo) e 📕 Fora do
+// catálogo (por último). "❌ Não é o mesmo produto" (13/12) escolhe sozinho a aba.
 // Sem contato/aguardando: volta para o Victor cobrar o fornecedor a cada 3 dias úteis, até 3 vezes (lembretePesquisa).
 // Pergunta do admin em aberto (13/12): para o Victor o card volta a Abertos (bloco ❓ no topo); o admin o vê onde estiver.
 const abaP = c => abaPesquisa(c, hojeSP(), !admin());
@@ -907,12 +910,20 @@ const perguntaVictor = c => !admin() && !!c.pergunta;
 const lembretePesq = c => { const r = c.resposta;
   return !perguntaVictor(c) && abaP(c) === 'abertos' && r && !r.status && LEMBRETE_PESQ.contatos.includes(r.contato) ? lembretePesquisa(r.espera_desde || r.em, r.em, hojeSP()) : null; };
 // O Victor vê todas as abas (12/12), sem margem, lucro, preço de venda nem taxas; contas e ações só do admin.
-const ABAS_PESQ = { abertos: 'Abertos', respondidos: '📨 Respondidos', validados: '✅ Validados', aprovados: '⭐ Aprovados', semcontato: '📵 Sem contato', fornbuscar: '🔍 Fornecedor a buscar', indireta: '🔀 Correspondência corrigida', semcorr: 'Sem correspondência' };
+const ABAS_PESQ = { abertos: 'Abertos', estoque: '⏳ Aguardando disponibilidade / estoque', respondidos: '📨 Respondidos', validados: '✅ Validados', aprovados: '⭐ Aprovados', semcontato: '📵 Sem contato', fornbuscar: '🔍 Fornecedor a buscar', semcorr: 'Sem correspondência', foracat: '📕 Fora do catálogo' };
+const DICA_ABA_PESQ = { semcontato: 'Para tentar de novo mais tarde (fim de ano, fornecedor difícil).',
+  estoque: 'O par está no catálogo do fornecedor, mas sem estoque: ficam no topo até chegar catálogo novo.',
+  foracat: 'O fornecedor vende no Mercado Livre e não põe esses produtos no catálogo: já mapeados, ficam por último.',
+  semcorr: 'Não é o mesmo produto. 🔀 = correspondência indireta (parecido, não o mesmo): revalidar quando chegar catálogo novo.' };
+// Situação vinda do Mac (14/12): tag no card e o rótulo do "Responder"
+const SIT_PESQ = { fornbuscar: ['🔍 Fornecedor a buscar', 'Responder (achei o fornecedor)'],
+  foracat: ['📕 Fora do catálogo do fornecedor (o fornecedor vende no ML e não põe no catálogo)', 'Responder (achei o fornecedor)'],
+  estoque: ['⏳ Aguardando disponibilidade / estoque do fornecedor', 'Responder (o fornecedor tem o produto)'] };
 function telaPesquisa(filtro = 'abertos') {
-  if (filtro === 'resp') filtro = 'respondidos'; if (filtro === 'aguardando') filtro = 'abertos';  // nomes antigos
+  if (filtro === 'resp') filtro = 'respondidos'; if (filtro === 'aguardando') filtro = 'abertos'; if (filtro === 'indireta') filtro = 'semcorr';  // nomes antigos
   if (!ABAS_PESQ[filtro]) filtro = 'abertos';
   const cards = (dados.pesquisa || []).slice().sort((a, b) => (Number(b.un_mes) || 0) - (Number(a.un_mes) || 0));
-  const por = { abertos: [], respondidos: [], validados: [], aprovados: [], semcontato: [], fornbuscar: [], semcorr: [], indireta: [] };
+  const por = Object.fromEntries(Object.keys(ABAS_PESQ).map(k => [k, []]));
   cards.forEach(c => por[abaP(c)].push(c));
   const lem = new Map(por.abertos.map(c => [c.id, lembretePesq(c)]));
   const perguntas = por.abertos.filter(perguntaVictor).sort((a, b) => (a.pergunta_desde < b.pergunta_desde ? -1 : 1));
@@ -922,7 +933,8 @@ function telaPesquisa(filtro = 'abertos') {
   const marcar = async (c, status, obs = '', extra = {}) => { await post('pesquisa_responder', { card_id: c.id, status, obs, ...extra }); await carregar(); telaPesquisa(filtro); };
   const cartao = c => cartaoPesq(c, filtro, marcar, lem.get(c.id));
   const vazio = { abertos: 'Nenhum produto para contatar.', semcontato: 'Nenhum produto sem contato.', respondidos: 'Nenhuma resposta do Victor para conferir.', validados: 'Nenhum produto em análise.',
-    aprovados: 'Nenhum produto aprovado.', semcorr: 'Nenhum produto sem correspondência.', indireta: 'Nenhuma correspondência corrigida.', fornbuscar: 'Nenhum fornecedor a buscar.' }[filtro];
+    aprovados: 'Nenhum produto aprovado.', semcorr: 'Nenhum produto sem correspondência.', fornbuscar: 'Nenhum fornecedor a buscar.',
+    estoque: 'Nenhum produto aguardando disponibilidade.', foracat: 'Nenhum produto fora do catálogo.' }[filtro];
   const blocos = gs => gs.flatMap(g => [h('h3', {}, `${g.titulo} (${g.cards.length})`), ...g.cards.map(cartao)]);
   let corpo;
   // Abertos por prioridade (12/12): admin vê a faixa da margem da pesquisa; o Victor, "Prioridade N" na mesma ordem.
@@ -934,7 +946,7 @@ function telaPesquisa(filtro = 'abertos') {
   // Respondidos: o admin vê por faixa da margem com o preço do Victor ("Abaixo de 10%" à vista: buscar renegociação);
   // o Victor, a lista simples do que respondeu.
   else if (filtro === 'respondidos' && admin()) corpo = por.respondidos.length ? blocos(gruposMargem(por.respondidos, 'margem_victor')) : h('p', { class: 'sub' }, vazio);
-  else corpo = por[filtro].length ? [filtro === 'semcontato' && h('p', { class: 'sub' }, 'Para tentar de novo mais tarde (fim de ano, fornecedor difícil).'), por[filtro].map(cartao)] : h('p', { class: 'sub' }, vazio);
+  else corpo = por[filtro].length ? [DICA_ABA_PESQ[filtro] && h('p', { class: 'sub' }, DICA_ABA_PESQ[filtro]), por[filtro].map(cartao)] : h('p', { class: 'sub' }, vazio);
   montar(h('h2', {}, '🔎 Pesquisa de produto'),
     h('div', { class: 'opcoes' }, Object.entries(ABAS_PESQ).map(([k, t]) =>
       h('button', { class: filtro === k ? 'on' : 'sec', onclick: () => telaPesquisa(k) }, `${t} (${conta[k]})${k === 'abertos' && perguntas.length ? ` · ❓ ${perguntas.length}` : ''}`))),
@@ -960,10 +972,10 @@ function cartaoPesq(c, filtro, marcar, lem) {
     h('button', { class: 'sec', onclick: () => marcar(c, 'reaberto') }, '↩️ Voltar para contato'), admin() && perguntarAdmin(c));
   // Fornecedor a buscar (13/12): marca/código das fotos dos compradores, ou situação do card vinda do Mac (até o Victor
   // responder de novo). Achou o fornecedor → "Responder" (formulário de sempre) ou "❌ Não é o mesmo produto" de novo.
-  else if (est === 'fornbuscar') fim = h('div', { class: 'pesq-resp' },
-    c.situacao && h('div', {}, h('span', { class: 'tag' }, '🔍 Fornecedor a buscar'), c.situacao_obs && h('div', { class: 'sub pesq-obs' }, c.situacao_obs)),
-    ...(c.resposta ? respostaPesquisa(c) : []), print, ...comAtualizar('Responder (achei o fornecedor)', !novo && naoMesmo(c), admin() && perguntarAdmin(c)));
-  else if (est === 'indireta') fim = h('div', { class: 'pesq-resp' }, ...respostaPesquisa(c), print, voltarContato(c, marcar), admin() && perguntarAdmin(c));
+  // 14/12: o mesmo para as situações "Fora do catálogo" e "Aguardando disponibilidade / estoque".
+  else if (SIT_PESQ[est]) fim = h('div', { class: 'pesq-resp' },
+    c.situacao && h('div', {}, h('span', { class: 'tag' }, SIT_PESQ[est][0]), c.situacao_obs && h('div', { class: 'sub pesq-obs' }, c.situacao_obs)),
+    ...(c.resposta ? respostaPesquisa(c) : []), print, ...comAtualizar(SIT_PESQ[est][1], !novo && naoMesmo(c), admin() && perguntarAdmin(c)));
   else if (est === 'aprovados') fim = h('div', { class: 'pesq-resp' }, ...respostaPesquisa(c), admin() && notaAnalise(c), admin() && botaoEtapa(c, 'pesquisa_aprovar', true));
   else if (est === 'validados') fim = h('div', { class: 'pesq-resp' }, ...respostaPesquisa(c), admin() && [notaAnalise(c),
     h('div', { class: 'opcoes' }, botaoEtapa(c, 'pesquisa_aprovar', false), botaoEtapa(c, 'pesquisa_validar', true)), devolverAdmin(c), perguntarAdmin(c)]);
@@ -978,6 +990,7 @@ function cartaoPesq(c, filtro, marcar, lem) {
   else fim = h('div', { class: 'pesq-resp' }, ...respostaPesquisa(c),
     h('div', { class: 'sub' }, lem && lem.proximo ? `Volta para cobrar o fornecedor em ${dataBr(lem.proximo)}.` : ''),
     ...comAtualizar('Atualizar resposta'));
+  const tv = tituloVinculado(c);
   return h('div', { class: 'card pesq' },
     c.pergunta && h('div', { class: 'pesq-pergunta' }, admin() ? `❓ aguardando o Victor: ` : '❓ Pergunta do admin: ', h('b', {}, c.pergunta),
       h('div', { class: 'sub' }, `desde ${quando(c.pergunta_desde)}`)),
@@ -991,8 +1004,9 @@ function cartaoPesq(c, filtro, marcar, lem) {
           : c.img ? h('img', { src: c.img, alt: '', class: 'pesq-foto', loading: 'lazy' }) : h('div', { class: 'pesq-foto' }),
         c.img_forn && c.img && h('img', { src: c.img, alt: 'Foto do Mercado Livre', class: 'pesq-foto-ml', loading: 'lazy', title: 'Mercado Livre' })),
       h('div', {},
-        h('b', {}, c.titulo),
-        c.link_ml && h('div', {}, h('a', { href: c.link_ml, target: '_blank' }, 'ver no Mercado Livre')),
+        h('b', {}, tv.titulo),
+        c.link_ml && h('div', {}, h('a', { href: c.link_ml, target: '_blank' }, 'ver no Mercado Livre'), c.indireta === true && [' ', tagIndireta()]),
+        vinculadoPesq(c, tv.vinculado),
         h('div', { class: 'sub' }, `Preço de compra sugerido: ${reais(c.custo)}`),
         h('div', { class: 'sub' }, `Volume: ${volume}`),
         h('div', { class: 'sub' }, 'Fornecedor: ', h('b', {}, c.fornecedor || '—'), c.codigo_fornecedor ? ` (cód. ${c.codigo_fornecedor})` : ''),
@@ -1026,7 +1040,22 @@ function botaoEtapa(c, acao, desfazer) {
   return bt;
 }
 
-// Admin devolve para reanálise (12/12): sem correspondência ou correspondência indireta, com observação e print opcional.
+// 🔀 Correspondência indireta (14/12): anúncio parecido, mas não o mesmo produto; revalidar quando chegar catálogo novo.
+const tagIndireta = () => h('span', { class: 'tag', title: 'Parecido, mas não é o mesmo produto: revalidar quando chegar catálogo novo' }, '🔀 Correspondência indireta');
+// Produto vinculado ao anúncio (14/12): o código identificado do card (era o "= …" do título); sem código, vazio. Só o admin edita.
+function vinculadoPesq(c, vinc) {
+  const linha = h('div', { class: 'sub' }, 'Produto vinculado: ', vinc ? h('b', {}, vinc) : h('i', {}, 'código não identificado'));
+  if (!admin()) return linha;
+  const tx = h('input', { type: 'text', maxlength: '120', placeholder: 'Fornecedor e código (ex.: Basike Ba-FON240)' }); tx.value = vinc;
+  const [bt, msg] = botaoSalvar('Salvar código', async () => {
+    await post('pesquisa_vinculo', { card_id: c.id, texto: tx.value.trim() }); await carregar(); telaPesquisa(abaP(c)); });
+  bt.classList.remove('enviar');
+  const caixa = h('div', { class: 'pesq-form', hidden: true }, h('label', {}, 'Código do produto vinculado ao anúncio (vazio = não identificado)'), tx, bt, msg);
+  const abrir = h('button', { class: 'sec', onclick: () => { caixa.hidden = false; abrir.remove(); tx.focus(); } }, '✏️ Editar código do produto vinculado ao anúncio');
+  return h('div', {}, linha, abrir, caixa);
+}
+
+// Admin devolve para reanálise (12/12; 14/12: um botão só, tudo vai para Sem correspondência), com observação e print opcional.
 function devolverAdmin(c) {
   let status = '';
   const obs = h('textarea', { maxlength: '1000', rows: '3', placeholder: 'O que não bate? (ex.: o do fornecedor não tem teclado numérico)' });
@@ -1040,7 +1069,7 @@ function devolverAdmin(c) {
   bt.classList.remove('enviar');
   const caixa = h('div', { class: 'pesq-form', hidden: true }, h('label', {}, 'Observação'), obs, comp.el, bt, msg);
   const abrir = (s, txt) => h('button', { class: 'sec', onclick: () => { status = s; caixa.hidden = false; bt.textContent = `Devolver: ${txt}`; obs.focus(); } }, txt);
-  return h('div', {}, h('div', { class: 'opcoes' }, abrir('sem_correspondencia', '↩️ Sem correspondência'), abrir('indireta', '🔀 Correspondência corrigida')), caixa);
+  return h('div', {}, h('div', { class: 'opcoes' }, abrir('sem_correspondencia', '↩️ Sem correspondência')), caixa);
 }
 
 // Pergunta objetiva ao Victor (admin, 13/12): o card volta para os Abertos dele (bloco ❓) até ele responder de novo.
@@ -1096,7 +1125,7 @@ function contaVictor(k, c) {
 // Resposta do Victor no card: contato, fornecedores e preços achados, disponibilidade; admin vê a conta com cada preço.
 function respostaPesquisa(c) {
   const r = c.resposta, fs = r.fornecedores && r.fornecedores.length ? r.fornecedores : (r.preco_atual ? [{ fornecedor: c.fornecedor, preco: r.preco_atual }] : []);
-  const cab = { indireta: '🔀 Correspondência corrigida', fornecedor_a_buscar: '❌ Não é o mesmo produto · 🔍 fornecedor a buscar', sem_correspondencia: '❌ Não é o mesmo produto · sem correspondência' }[r.status];
+  const cab = { indireta: '❌ Não é o mesmo produto · 🔀 correspondência indireta', fornecedor_a_buscar: '❌ Não é o mesmo produto · 🔍 fornecedor a buscar', sem_correspondencia: '❌ Não é o mesmo produto · sem correspondência' }[r.status];
   const linhas = [h('div', {}, `${cab || (r.contato === 'sim' ? '✅ Conseguiu contato' : r.contato === 'aguardando' ? '⏳ Aguardando retorno do fornecedor' : '❌ Não conseguiu contato')} · ${quando(r.em)} ${QUEM[r.quem] || r.quem}`)];
   // 13/12: marca/código vistos nas fotos dos compradores (passo 1 do "Não é o mesmo produto"); a foto, se houver, só o admin abre
   const mv = r.marca_vista;
@@ -1104,12 +1133,12 @@ function respostaPesquisa(c) {
     admin() && mv.file_id ? [' ', h('button', { class: 'sec', onclick: () => verComprovante(mv.file_id) }, 'Ver foto')] : ''));
   fs.forEach(f => linhas.push(h('div', {}, `• ${f.fornecedor}${f.codigo ? ` (cód. ${f.codigo})` : ''}: ${reais(f.preco)}${f.un_caixa ? ` · caixa com ${f.un_caixa} un` : ''}`)));
   if (r.disponivel) linhas.push(h('div', {}, r.disponivel === 'sim' ? '📦 Disponibilidade imediata' : `⏳ Chega em ${r.dias} ${Number(r.dias) > 1 ? 'dias úteis' : 'dia útil'}`));
-  if (r.indireta === 'sim') linhas.push(h('div', {}, h('span', { class: 'tag' }, '🔀 Correspondência corrigida — corrigir a pesquisa com a correspondência abaixo')));
+  if (r.indireta === 'sim') linhas.push(h('div', {}, tagIndireta(), ' parecido, não o mesmo produto: revalidar quando chegar catálogo novo'));
   if (r.obs) linhas.push(h('div', { class: 'sub pesq-obs' }, r.obs));
   if (r.catalogo) linhas.push(h('div', {}, `📒 Catálogo: ${r.catalogo.fornecedor} · ${r.catalogo.codigo} · ${r.catalogo.esgotado ? 'esgotado' : 'compra ' + reais(r.catalogo.preco)}`));
   (r.similares || []).forEach((x, i) => linhas.push(h('div', {}, '🔗 ', h('a', { href: x.link, target: '_blank', rel: 'noopener' },
     r.status === 'sem_correspondencia' ? 'Similar do nosso catálogo no ML' : r.indireta === 'sim' && !r.catalogo && i === 0 ? 'Produto que mais corresponde' : 'Similar'),
-    x.preco ? ` · vende por ${reais(x.preco)}` : '')));
+    x.preco ? ` · vende por ${reais(x.preco)}` : '', r.indireta === 'sim' && [' ', tagIndireta()])));
   if (admin()) (c.contas_victor || []).forEach(k => linhas.push(contaVictor(k, c)));
   return linhas;
 }
@@ -1253,7 +1282,8 @@ function voltarContato(c, marcar) {
 
 // ❌ Não é o mesmo produto (operador 13/12): um botão no lugar de "Sem correspondência" + "Correspondência indireta".
 // Três perguntas, uma de cada vez (a seguinte aparece quando a anterior é respondida); o Victor não escolhe a aba:
-// catálogo ou outro anúncio → Correspondência corrigida; só marca/código → Fornecedor a buscar; nada → Sem correspondência.
+// catálogo ou outro anúncio → Sem correspondência com a tag 🔀 Correspondência indireta (14/12); só marca/código → Fornecedor a
+// buscar; nada → Sem correspondência.
 function naoMesmo(c) {
   const caixa = h('div', { class: 'pesq-form', hidden: true });
   const resp = {};
@@ -1297,7 +1327,7 @@ function naoMesmo(c) {
       ['Fotos dos compradores', marca_vista ? [marca_vista.marca, marca_vista.codigo].filter(Boolean).join(' · ') : 'não deu para ver'],
       ['Catálogo', catalogo ? `${catalogo.fornecedor} ${catalogo.codigo} · ${catalogo.esgotado ? 'esgotado' : reais(catalogo.preco)}` : 'não achei'],
       ['Outro anúncio', similares.length ? reais(similares[0].preco) : 'não achei'], ...(obs.value.trim() ? [['O que não bate', obs.value.trim().slice(0, 80)]] : [])],
-      true, `Confirma? O card vai para a aba ${{ indireta: 'Correspondência corrigida', fornbuscar: 'Fornecedor a buscar', semcorr: 'Sem correspondência' }[aba]} (dá para voltar depois).`))) throw NAO;
+      true, `Confirma? O card vai para a aba ${{ fornbuscar: 'Fornecedor a buscar', semcorr: 'Sem correspondência' }[aba]}${destino === 'indireta' ? ' (com a tag 🔀 Correspondência indireta)' : ''} (dá para voltar depois).`))) throw NAO;
     if (marca_vista && foto.arquivo()) marca_vista.file_id = (await post('arquivo', await lerComprovante(foto.arquivo()))).file_id;
     const r = await post('pesquisa_responder', { card_id: c.id, status: 'nao_mesmo', obs: obs.value.trim(), marca_vista, catalogo, similares });
     await carregar(); telaPesquisa(ABA_DO_STATUS[r.status] || aba);
@@ -1327,7 +1357,8 @@ function anunciosPesq(c) {
     h('b', {}, `lucro ${reais(k.lucro_rs)} · ${pct(k.margem_pct)}`));
   return h('details', { class: 'card pesq-anuncios' }, h('summary', {}, `📢 Anúncios deste produto (${as.length})`),
     as.map(a => h('div', { class: 'pesq-anuncio' },
-      h('div', {}, a.referencia ? '⭐ ' : '• ', a.link_ml ? h('a', { href: a.link_ml, target: '_blank', rel: 'noopener' }, a.titulo || 'anúncio') : (a.titulo || 'anúncio')),
+      h('div', {}, a.referencia ? '⭐ ' : '• ', a.link_ml ? h('a', { href: a.link_ml, target: '_blank', rel: 'noopener' }, a.titulo || 'anúncio') : (a.titulo || 'anúncio'),
+        a.indireta === true && [' ', tagIndireta()]),
       admin() && [h('div', { class: 'sub' }, [a.mlb, a.preco_venda != null && `vende por ${reais(a.preco_venda)}`, a.comissao_pct != null && `comissão ${Math.round(Number(a.comissao_pct) * 1000) / 10}%`,
         a.un_mes != null && `${Math.round(Number(a.un_mes))} un/mês`].filter(Boolean).join(' · ')),
         a.obs && h('div', { class: 'sub pesq-obs' }, a.obs), conta(a.conta, 'Custo do card'), conta(a.conta_victor, 'Preço do Victor')])));
