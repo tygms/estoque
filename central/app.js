@@ -349,8 +349,36 @@
       detalhe.replaceChildren(el("p", {}, "Quantas unidades não foram enviadas?"), q,
         el("div", { class: "actions" }, el("button", { class: "btn primary", type: "button", onclick: () => responder({ resposta: "sim", como: "nao_enviado", qtd: Number(q.value) || 1 }) }, "Salvar")));
     };
+    // operador 14/12: "Cor errada" — mesmo produto, outra(s) cor(es): escolhe cada cor que foi e a quantidade de cada
+    const corErrada = () => {
+      const lista = ((extras.chaves || {}).itens_sku || []);
+      const produtos = [...new Set(lista.map(i => i.produto).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
+      const vendido = lista.find(i => i.nome && String(doc.produto_sku || "").includes(i.nome));
+      const prod = el("select", { "aria-label": "Produto" }, el("option", { value: "" }, "Escolha o produto"),
+        ...produtos.map(n => el("option", { value: n }, n)));
+      if (vendido && vendido.produto) prod.value = vendido.produto;
+      const linhas = el("div", {}), aviso2 = el("p", { class: "ref" }, "");
+      const linha = () => {
+        const cor = el("select", { "aria-label": "Cor que foi enviada" }, el("option", { value: "" }, "Escolha a cor que foi"),
+          ...lista.filter(i => i.produto === prod.value).map(i => el("option", { value: i.id }, `${i.variante || i.nome} (${i.sku})`)));
+        const q = qtd(), l = el("div", { class: "linha-cor" }, cor, " Quantidade: ", q, " ");
+        l.append(el("button", { class: "btn", type: "button", "aria-label": "Tirar esta cor", onclick: () => { if (linhas.children.length > 1) l.remove(); } }, "×"));
+        linhas.append(l);
+      };
+      prod.addEventListener("change", () => { linhas.replaceChildren(); linha(); });
+      linha();
+      detalhe.replaceChildren(el("p", {}, "Quais cores foram enviadas, e quantas de cada?"), prod, linhas,
+        el("div", { class: "actions" },
+          el("button", { class: "btn", type: "button", onclick: linha }, "+ outra cor"),
+          el("button", { class: "btn primary", type: "button", onclick: () => {
+            const itens = [...linhas.children].map(l => ({ item: l.querySelector("select").value, qtd: Number(l.querySelector("input").value) || 0 }));
+            if (!prod.value || itens.some(i => !i.item)) { aviso2.textContent = "Escolha o produto e a cor de cada linha."; return; }
+            if (itens.some(i => i.qtd < 1)) { aviso2.textContent = "Quantidade mínima: 1."; return; }
+            responder({ resposta: "sim", como: "cor", itens }); } }, "Salvar")), aviso2);
+    };
     const sim = () => detalhe.replaceChildren(el("p", {}, "O que aconteceu?"), el("div", { class: "actions" },
       el("button", { class: "btn", type: "button", onclick: itemDiferente }, "Item diferente"),
+      el("button", { class: "btn", type: "button", onclick: corErrada }, "Cor errada"),
       el("button", { class: "btn", type: "button", onclick: naoEnviado }, "Não foi enviado")));
     return el("div", { class: "pergunta" },
       el("div", {}, el("b", {}, "Erro nosso de despacho?"), e.tipo ? " " + String(e.tipo).replace(/_/g, " ") : ""),
@@ -448,7 +476,7 @@
     });
     det.append(el("div", { class: "detalhes" },
       analises.length ? el("div", {}, el("div", { class: "label" }, "Análise"), analises) : null,
-      e && e.status !== "perguntar" ? el("p", { class: "ref" }, `Erro de despacho: ${e.status}${e.tipo ? " · " + e.tipo : ""}`) : null,
+      e && e.status !== "perguntar" ? el("p", { class: "ref" }, `Erro de despacho: ${e.status}${e.tipo ? " · " + e.tipo : ""}${Array.isArray(e.enviados) ? " · foi " + e.enviados.map(x => x.qtd + "× " + ((((extras.chaves || {}).itens_sku || []).find(i => i.id === x.item) || {}).nome || x.item)).join(" + ") : ""}`) : null,
       partes.length ? el("div", {}, el("div", { class: "label" }, "Partes"), el("ul", { class: "hist" }, partes)) : null,
       el("div", {}, el("div", { class: "label" }, "Histórico"), hist.length ? el("ul", { class: "hist" }, hist) : el("p", { class: "ref" }, "Sem histórico."))));
     return det;
