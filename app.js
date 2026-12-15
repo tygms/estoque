@@ -2,7 +2,7 @@
 import { pesquisaNovas, pesquisaNovidade, pesquisaPerguntas, abaPesquisa, lembretePesquisa, gruposMargem, gruposPrioridade, LEMBRETE_PESQ, itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas, pendentesEntrada, idPendente, destinoNaoMesmo, ABA_DO_STATUS, ABA_DA_SITUACAO, tituloVinculado, similarDireto, reperguntarEm, somarDias, ESTOQUE_DIAS, pdfAnalise, simulacaoRenegociacao } from './regras.js?v=202612141941';
 import { categoriaPacote, CATS_PACOTE, TITULO_PACOTE, pesquisaTratada, ladoLacrada, topicosLacradas, idChamado, STATUS_CHAMADO, contarChamado, LADOS, FILTROS_LACRADA, filtrarLacradas, historicoAviso, contadorAviso, linhasPesquisaParada } from './pendencias.js?v=202612142215';
 import { errosAbertos, errosNovos, porSistema, vezesErro, historicoErro, ondeErro, quandoErro } from './erros.js?v=202612142330';
-import { FILTROS_MOTOBOY, contarMotoboys, filtrarMotoboys, tituloMotoboy, situacaoMotoboy, linhaTempoMotoboy } from './motoboys.js?v=202612142258';
+import { FILTROS_MOTOBOY, contarMotoboys, filtrarMotoboys, tituloMotoboy, situacaoMotoboy, linhaTempoMotoboy, conciliacaoLacradas, avisoLacrada } from './motoboys.js?v=202612150000';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbx7lL3V6Q-HZq0x0SKEjXfhGTDTtnn78f8CTotzV72eD95AcAV9WBo2lKE6rrjoS-PbUw/exec';
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: backend/teste/servidor.mjs (Code.gs no simulador)
@@ -163,6 +163,8 @@ function telaMotoboys() {
       const tempo = linhaTempoMotoboy(p), hist = h('div', { class: 'hist-aviso', hidden: true }, ...tempo.map(t => h('div', { class: 'sub' }, t)));
       return h('div', { class: 'card' }, h('b', {}, tituloMotoboy(p)),
         h('div', {}, p.marca ? h('b', { class: 'erro' }, p.marca) : situacaoMotoboy(p)),
+        p.descritivo ? h('div', {}, h('b', {}, '→ '), p.descritivo) : null,
+        avisoLacrada(p) ? h('div', { class: p.fora_lacrada ? 'erro' : 'sub' }, avisoLacrada(p)) : null,
         ...(p.marcas || []).map(t => h('div', { class: 'sub' }, `• ${t}`)),
         ...(p.fatura || []).map(t => h('div', { class: 'sub' }, `🧾 ${t}`)),
         tempo.length ? h('button', { class: 'sec', onclick: () => { hist.hidden = !hist.hidden; } }, `Linha do tempo (${tempo.length})`) : null, hist);
@@ -171,6 +173,8 @@ function telaMotoboys() {
   pintar();
   montar(h('h2', {}, '🛵 Motoboys'),
     h('p', { class: 'sub' }, `Cada pedido da Entrega Direta (Shopee e ML Flex) acompanhado sozinho pelas leituras do robô (15h e 21h45), das exportações e das faturas. Falha na entrega aparece marcada; se depois constar entregue, a marca sai e fica na linha do tempo.${m ? ` ${m.total} pedidos acompanhados · atualizado ${quando(m.em)}.` : ''}${m && m.fora ? ` ${m.fora} pedido(s) não couberam: use a busca.` : ''}`),
+    m && m.lacradas ? h('p', { class: 'sub' }, conciliacaoLacradas(m)) : null,
+    h('p', { class: 'sub' }, `Índice para acompanhar: a cobrança é feita pela devolução lacrada e pelos Chamados de lacradas. Falhas de antes de ${m && m.corte ? m.corte.slice(8, 10) + '/' + m.corte.slice(5, 7) : '02/11'} sem tratativa ficam no Histórico. Pacote a voltar: 15 dias úteis da falha (sem sábado, domingo e feriado).`),
     filtros, busca, corpo, h('button', { class: 'sec', onclick: voltarInicio }, 'Voltar'));
 }
 function abrirSino() {
