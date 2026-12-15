@@ -110,11 +110,12 @@ export function topicosPesquisaParada(p) {
         pdf: f.arquivo ? { texto: juntar(f.arquivo, f.pagina && `página ${f.pagina}`), link: f.link_pdf || null } : null }
     : (x.fornecedor || x.codigo || x.custo) ? { texto: juntar([x.fornecedor, x.codigo].filter(Boolean).join(' '), custo(x.custo), x.un_cx && `cx ${x.un_cx}`), pdf: null } : null;
   const anuncios = (x.anuncios || []).map(a => ({
-    texto: juntar(a.mlb || (a.rank_pos != null ? `#${a.rank_pos} do ranking` : ''), papel(a.papel), a.vendedor, brl(a.preco),
+    texto: juntar(a.mlb || (a.rank_pos != null ? `#${a.rank_pos} do ranking` : ''), !a.link_ml && 'anúncio não identificado',
+      papel(a.papel), a.vendedor, brl(a.preco),
       a.un_30d != null && a.un_30d !== '' && `${a.un_30d} un em 30 dias`, a.margem && `margem ${a.margem}`),
-    titulo: a.titulo || '',
-    links: [a.link_ml ? ['Anúncio no ML', a.link_ml] : a.busca_titulo && ['Buscar no ML pelo título', a.busca_titulo],
-      a.link_nubi && ['Métrica no Nubimetrics', a.link_nubi]].filter(Boolean),
+    titulo: a.titulo || '', foto: a.foto || null,  // 15/12: foto de capa ao lado da linha
+    // 15/12 (operador): só o link do próprio anúncio; busca pelo título é proibida (não garante o anúncio analisado)
+    links: [a.link_ml && ['Anúncio no ML', a.link_ml], a.link_nubi && ['Métrica no Nubimetrics', a.link_nubi]].filter(Boolean),
     caminho: !a.link_nubi && a.caminho_nubi ? `Nubimetrics: ${a.caminho_nubi}` : '',
   }));
   const busca = x.busca_ml && x.busca_ml.link ? [`Todos os anúncios da busca "${x.busca_ml.termo}" no ML`, x.busca_ml.link]

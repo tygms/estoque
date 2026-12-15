@@ -1,6 +1,6 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
 import { pesquisaNovas, pesquisaNovidade, pesquisaPerguntas, abaPesquisa, lembretePesquisa, gruposMargem, gruposPrioridade, LEMBRETE_PESQ, itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas, pendentesEntrada, idPendente, destinoNaoMesmo, ABA_DO_STATUS, ABA_DA_SITUACAO, tituloVinculado, similarDireto, reperguntarEm, somarDias, ESTOQUE_DIAS, pdfAnalise, simulacaoRenegociacao } from './regras.js?v=202612141941';
-import { categoriaPacote, CATS_PACOTE, TITULO_PACOTE, pesquisaTratada, ladoLacrada, topicosLacradas, idChamado, STATUS_CHAMADO, contarChamado, referenciaDesconto, pacoteChamado, LADOS, FILTROS_LACRADA, filtrarLacradas, historicoAviso, contadorAviso, topicosPesquisaParada, REGRAS_PEND, TIPOS_PEND, tipoItemPend, quandoContaPend, textoCobranca, semRepetirLacradas, unidadesPend, contagemPend, totalNovas, rotuloContador, lotesVisto } from './pendencias.js?v=202612150123';
+import { categoriaPacote, CATS_PACOTE, TITULO_PACOTE, pesquisaTratada, ladoLacrada, topicosLacradas, idChamado, STATUS_CHAMADO, contarChamado, referenciaDesconto, pacoteChamado, LADOS, FILTROS_LACRADA, filtrarLacradas, historicoAviso, contadorAviso, topicosPesquisaParada, REGRAS_PEND, TIPOS_PEND, tipoItemPend, quandoContaPend, textoCobranca, semRepetirLacradas, unidadesPend, contagemPend, totalNovas, rotuloContador, lotesVisto } from './pendencias.js?v=202612150127';
 import { errosAbertos, errosNovos, porSistema, vezesErro, historicoErro, ondeErro, quandoErro } from './erros.js?v=202612142330';
 import { FILTROS_MOTOBOY, contarMotoboys, filtrarMotoboys, tituloMotoboy, situacaoMotoboy, linhaTempoMotoboy, conciliacaoLacradas, avisoLacrada } from './motoboys.js?v=202612150017';
 
@@ -351,10 +351,14 @@ function cartaoPesqParada(p) {
     t.problema && topico('Problema', t.problema),
     t.produto && topico('Produto do fornecedor', t.produto.texto,
       t.produto.pdf && h('div', {}, '📄 ', t.produto.pdf.link ? link([`Catálogo: ${t.produto.pdf.texto}`, t.produto.pdf.link]) : `Catálogo: ${t.produto.pdf.texto} (só no Mac)`)),
-    t.anuncios.length > 0 && topico('Anúncios do Mercado Livre', h('ul', {}, t.anuncios.map(a => h('li', {}, a.texto,
-      a.titulo && h('div', { class: 'sub' }, a.titulo),
-      (a.links.length > 0 || a.caminho) && h('div', {}, ...a.links.flatMap((l, i) => [i ? ' · ' : '', link(l)]),
-        a.caminho && h('span', { class: 'sub' }, `${a.links.length ? ' · ' : ''}${a.caminho}`)))))),
+    t.anuncios.length > 0 && topico('Anúncios do Mercado Livre', h('ul', { style: 'list-style:none;padding-left:0' }, t.anuncios.map(a =>
+      h('li', { style: 'display:flex;gap:8px;align-items:flex-start;margin:6px 0' },
+        a.foto ? h('img', { src: a.foto, alt: '', loading: 'lazy', style: 'width:56px;height:56px;object-fit:contain;flex:none;background:#fff;border-radius:4px' })
+          : h('div', { style: 'width:56px;height:56px;flex:none' }),
+        h('div', {}, a.texto,
+          a.titulo && h('div', { class: 'sub' }, a.titulo),
+          (a.links.length > 0 || a.caminho) && h('div', {}, ...a.links.flatMap((l, i) => [i ? ' · ' : '', link(l)]),
+            a.caminho && h('span', { class: 'sub' }, `${a.links.length ? ' · ' : ''}${a.caminho}`))))))),
     t.busca && h('div', { style: 'margin-top:6px' }, '🔎 ', link(t.busca)),
     t.referencia && topico('Referência e margem', t.referencia),
     t.decidir && topico('O que decidir', t.decidir),
