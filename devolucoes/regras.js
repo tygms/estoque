@@ -295,6 +295,25 @@ function comCusto(l, cm) {  // refaz o valor da linha com o custo médio do per�
   if (l.card === 'compensacao') return { ...l, lucro: r2(l.valor || 0), mercadoria: 0 };
   return l;
 }
+// Prejuízo absorvido Flex (operador 14/12): pedido enviado pelo Flex (Entrega Direta), entregue e devolvido — o frete pago que não rendeu.
+// Só um recorte: o financeiro já lança o gasto total do Flex no mês, então não soma no prejuízo absorvido nem no resultado. O "a receber
+// dos motoboys" (compensações, ativos em trânsito, fretes a creditar da fatura) vai junto só como evidência, sem abater.
+function segunda(d) { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return x.toISOString().slice(0, 10); }
+function flexNaoRendeu(linhas, noPeriodo, soma) {
+  const ls = linhas.filter(l => l.card === 'flex' && noPeriodo(l)), meses = {};
+  for (const l of ls) { const m = String(l.data || '').slice(0, 7) || 'sem data', s = l.data ? segunda(l.data) : 'sem data';
+    const g = meses[m] = meses[m] || { mes: m, linhas: [], semanas: {} }; g.linhas.push(l); (g.semanas[s] = g.semanas[s] || { ini: s, linhas: [] }).linhas.push(l); }
+  const ord = (a, b) => String(b).localeCompare(String(a));
+  const moto = linhas.filter(l => l.card === 'compensacao' && l.origem === 'motoboys');
+  const freteCred = l => /Frete a creditar/i.test(l.detalhe || '');
+  const grupo = g => ({ linhas: g, total: soma(g) });
+  const fretes = [...moto.filter(freteCred), ...linhas.filter(l => l.card === 'flex_frete')];
+  const aReceber = { compensacoes: grupo(moto.filter(l => !freteCred(l))), transito: grupo(linhas.filter(l => l.card === 'motoboy')), fretes: grupo(fretes) };
+  aReceber.total = Math.round((aReceber.compensacoes.total + aReceber.transito.total + aReceber.fretes.total) * 100) / 100;
+  return { linhas: ls, total: soma(ls), aReceber,
+    meses: Object.keys(meses).sort(ord).map(k => ({ mes: k, linhas: meses[k].linhas, total: soma(meses[k].linhas),
+      semanas: Object.keys(meses[k].semanas).sort(ord).map(w => ({ ini: w, linhas: meses[k].semanas[w].linhas, total: soma(meses[k].semanas[w].linhas) })) })) };
+}
 export function resumoPainel(linhas, ini = '', fim = '', compras = [], base = {}) {
   linhas = linhas.map(l => comCusto(l, l.item ? custoMedio(compras, base, l.item, ini, fim) : null));
   const noPeriodo = l => (!ini || (l.data && l.data >= ini)) && (!fim || !l.data || l.data <= fim);
@@ -327,7 +346,11 @@ export function resumoPainel(linhas, ini = '', fim = '', compras = [], base = {}
   const balanco = Math.round((c.confirmada - p.total) * 100) / 100;  // o que entrou de volta (loja, disputa, motoboys) − o que perdemos
   const estoque = card('estoque', true); estoque.grupos = grupos(estoque.linhas);
   at.linhas = at.linhas.filter(l => !semDev(l)); at.total = r2(at.linhas.reduce((a, l) => a + (Number(l.taxa) || 0) + (Number(l.taxa_venda) || 0), 0));
-  return { prejuizo: p, compensacao: c, compensacaoFlex, semCusto: card('sem_custo', true), antesTriagem: at, balanco, estoque, troca: card('troca'), motoboy: card('motoboy'), plataforma: card('plataforma'), cliente: card('cliente') };
+  const prejuizoFlex = flexNaoRendeu(linhas, noPeriodo, soma);  // 14/12: recorte informativo, fora do prejuízo e do resultado
+  const fx = Object.fromEntries(linhas.filter(l => l.card === 'flex').map(l => [l.loja + ':' + l.pedido, l.valor]));
+  for (const ls of [p.linhas, at.linhas, estoque.linhas]) ls.forEach(l => { const v = fx[l.loja + ':' + l.pedido]; if (v) l.flexFrete = v; });
+  for (const l of card('sem_custo', true).linhas) { const v = fx[l.loja + ':' + l.pedido]; if (v) l.flexFrete = v; }
+  return { prejuizo: p, compensacao: c, compensacaoFlex, prejuizoFlex, semCusto: card('sem_custo', true), antesTriagem: at, balanco, estoque, troca: card('troca'), motoboy: card('motoboy'), plataforma: card('plataforma'), cliente: card('cliente') };
 }
 // Onde está a mercadoria de uma devolução respondida (aba Respondidas).
 // De qual pedido é este código? Número do pedido, da devolução ou rastreio (o Mac manda em `codigos`; operador 09/12).

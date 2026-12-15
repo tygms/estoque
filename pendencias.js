@@ -2,7 +2,9 @@
 
 // Pacote devolvido (vem do Mac, `pacotes` em apps/shopee-posvenda/posvenda/app_central.py): a categoria sai do tipo + título.
 export const CATS_PACOTE = [
-  ['lacrada', '📦 Chamados de lacradas: a plataforma diz que voltou e o Renato não achou', p => p.tipo === 'chamado' && /voltou em .* e o Renato não achou/.test(p.titulo)],
+  // operador 14/12: toda lacrada que precisa de cobrança (motoboys até o pacote voltar; plataforma com a volta ou 15 dias), em dois tópicos
+  // Uma categoria só (operador 14/12: nada de aba "pacotes a resolver" à parte), com filtro motoboys / plataforma / chamados abertos
+  ['lacrada', '📦 Chamados de lacradas', p => p.tipo === 'lote' || (p.tipo === 'chamado' && (p.lacrada || /voltou em .* e o Renato não achou|Entrega Direta — o motoboy/.test(p.titulo || '')))],
   ['extravio', '📦 Extravio que a plataforma não pagou', p => p.tipo === 'chamado' && /extravio/i.test(p.titulo)],
   ['naoachado', '📦 Pacote não achado há 15 dias ou mais (abrir chamado)', p => p.tipo === 'chamado' && /não achado há/.test(p.titulo)],
   ['desfecho', '📦 Desfecho automático: aguardando validação do Renato', p => p.tipo === 'disputa' && /desfecho automático/.test(p.titulo)],
@@ -31,4 +33,40 @@ export const contadorAviso = a => (a && a.n > 1 ? `×${a.n}` : '');
 export function historicoAviso(a) {
   const hora = em => (em ? `${em.slice(8, 10)}/${em.slice(5, 7)} ${em.slice(11, 16)}` : '—');
   return ((a && a.n > 1 && a.itens) || []).map(i => `${hora(i.em)} · ${i.codigo ? `#${i.codigo} ` : ''}notificou: ${i.texto}`);
+}
+
+// Lacradas (operador 14/12): dois tópicos; o lado vem sugerido pelo envio (Entrega Direta/Flex = motoboys; Shopee Express, Turbo e
+// coleta do ML = plataforma) e o operador pode trocar no cartão (`escolhidos`: caso → lado).
+export const LADOS = {
+  motoboys: '🛵 Responsabilidade motoboys — cobrar na fatura (cobrança da Yasmin) até o pacote voltar',
+  plataforma: '🏢 Responsabilidade plataforma — chamado na plataforma',
+};
+export function ladoLacrada(p, escolhidos = {}) {
+  if (p && escolhidos[p.caso]) return escolhidos[p.caso];
+  if (p && (p.lado === 'motoboys' || p.lado === 'plataforma')) return p.lado;
+  return /motoboys|Entrega Direta|Flex/.test((p && p.texto) || '') ? 'motoboys' : 'plataforma';
+}
+export function topicosLacradas(ls, escolhidos = {}) {
+  return ['motoboys', 'plataforma'].map(lado => ({ lado, titulo: LADOS[lado], itens: (ls || []).filter(p => ladoLacrada(p, escolhidos) === lado) }))
+    .filter(t => t.itens.length);
+}
+// Chamado em lote: um número só para os selecionados (M = motoboys, P = plataforma + AAMMDDHHMM); o da plataforma vai junto.
+export function idChamado(lado, d = new Date()) {
+  const z = n => String(n).padStart(2, '0');
+  return (lado === 'motoboys' ? 'M' : 'P') + z(d.getFullYear() % 100) + z(d.getMonth() + 1) + z(d.getDate()) + z(d.getHours()) + z(d.getMinutes());
+}
+export const STATUS_CHAMADO = [['aberto', 'Ainda aberto'], ['voltou', 'Voltou'], ['descontou', 'Descontou'], ['creditou', 'Creditou']];
+export function contarChamado(lote) {
+  const n = Object.fromEntries(STATUS_CHAMADO.map(([k]) => [k, 0]));
+  for (const x of (lote && lote.pedidos) || []) if (x.status in n) n[x.status]++;
+  return n;
+}
+// Filtro dentro de "Chamados de lacradas": todas, por lado, ou só os chamados já abertos (lote) para marcar o que resolveram.
+export const FILTROS_LACRADA = [['todas', 'Todas'], ['motoboys', 'Motoboys'], ['plataforma', 'Plataforma'], ['chamados', 'Chamados abertos']];
+export function filtrarLacradas(ls, filtro = 'todas', escolhidos = {}) {
+  const lotes = (ls || []).filter(p => p.tipo === 'lote'), soltas = (ls || []).filter(p => p.tipo !== 'lote');
+  if (filtro === 'chamados') return { lotes, soltas: [] };
+  if (filtro === 'motoboys' || filtro === 'plataforma')
+    return { lotes: lotes.filter(p => p.lado === filtro), soltas: soltas.filter(p => ladoLacrada(p, escolhidos) === filtro) };
+  return { lotes, soltas };
 }

@@ -1,6 +1,6 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
 import { pesquisaNovas, pesquisaNovidade, pesquisaPerguntas, abaPesquisa, lembretePesquisa, gruposMargem, gruposPrioridade, LEMBRETE_PESQ, itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas, pendentesEntrada, idPendente, destinoNaoMesmo, ABA_DO_STATUS, ABA_DA_SITUACAO, tituloVinculado, similarDireto, reperguntarEm, somarDias, ESTOQUE_DIAS, pdfAnalise, simulacaoRenegociacao } from './regras.js?v=202612142205';
-import { categoriaPacote, CATS_PACOTE, TITULO_PACOTE, pesquisaTratada, historicoAviso, contadorAviso } from './pendencias.js?v=202612142205';
+import { categoriaPacote, CATS_PACOTE, TITULO_PACOTE, pesquisaTratada, ladoLacrada, topicosLacradas, idChamado, STATUS_CHAMADO, contarChamado, LADOS, FILTROS_LACRADA, filtrarLacradas, historicoAviso, contadorAviso } from './pendencias.js?v=202612142212';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbx7lL3V6Q-HZq0x0SKEjXfhGTDTtnn78f8CTotzV72eD95AcAV9WBo2lKE6rrjoS-PbUw/exec';
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: backend/teste/servidor.mjs (Code.gs no simulador)
@@ -221,6 +221,51 @@ const pacotesFeitos = new Set();
 // Vínculo salvo na página das devoluções (11/12): sessionStorage, para sumir daqui antes de o Mac confirmar.
 const pacoteVinculado = caso => { try { return !!sessionStorage.getItem('pacote:' + caso.split(':').pop()); } catch (e) { return false; } };
 const pacotesAbertos = () => (dados.pacotes || []).filter(p => !pacotesFeitos.has(p.caso) && !pacoteVinculado(p.caso));
+// Lacradas (operador 14/12): dois tópicos (motoboys × plataforma), caixa em cada uma e "selecionar todas"; os selecionados viram UM
+// chamado com número único. Motoboys: cobrança da Yasmin na fatura (o Mac põe na planilha; nada é enviado). Plataforma: chamado lá.
+const selLacradas = new Set(), ladoEscolhido = {}, statusChamado = {};
+let filtroLac = 'todas';
+function painelLote(lado, itens) {
+  const caixas = () => [...app.querySelectorAll(`input[data-lado="${lado}"]`)];
+  const todas = h('input', { type: 'checkbox', onchange: e => { itens.forEach(p => e.target.checked ? selLacradas.add(p.caso) : selLacradas.delete(p.caso));
+    caixas().forEach(c => { c.checked = e.target.checked; }); } });
+  const num = h('input', { type: 'text', placeholder: lado === 'plataforma' ? 'Número do chamado na plataforma' : 'Número do chamado (vazio = gerado)' });
+  let certo = false;
+  const [bt, msg] = botaoSalvar('Abrir 1 chamado com os selecionados', async () => {
+    const sel = itens.filter(p => selLacradas.has(p.caso));
+    if (!sel.length) throw new Error('marque ao menos um pedido');
+    const id = idChamado(lado), numero = num.value.trim() || (lado === 'motoboys' ? id : '');
+    if (!numero) throw new Error('escreva o número do chamado da plataforma');
+    if (!certo) { certo = true; msg.textContent = `Abrir o chamado ${lado} nº ${numero} com ${sel.length} pedido(s)? Toque de novo para confirmar.`; throw NAO; }
+    for (const p of sel) {  // um registro por pedido, todos com o mesmo chamado
+      await post('pv_gravar', { caso_id: p.caso, dados: { pacote: { acao: 'lacrada', lado, chamado: id, numero } } });
+      pacotesFeitos.add(p.caso); selLacradas.delete(p.caso);
+    }
+    telaPendencias(); });
+  return h('div', { class: 'card' }, h('b', {}, `${LADOS[lado]} (${itens.length})`),
+    h('label', { class: 'chk' }, todas, ' Selecionar todas'), num, bt, msg);
+}
+function cartaoLacrada(p) {
+  const lado = ladoLacrada(p, ladoEscolhido), caixa = h('input', { type: 'checkbox', 'data-lado': lado, checked: selLacradas.has(p.caso),
+    onchange: e => { e.target.checked ? selLacradas.add(p.caso) : selLacradas.delete(p.caso); } });
+  const bLado = (l, txt) => h('button', { class: lado === l ? 'on' : 'sec', onclick: () => { ladoEscolhido[p.caso] = l; selLacradas.delete(p.caso); telaPendencias(); } }, txt);
+  return h('div', { class: 'card' }, h('label', { class: 'chk' }, caixa, ' ', h('b', {}, p.titulo)), h('div', { class: 'sub' }, p.texto),
+    h('div', { class: 'sub' }, `Envio: ${p.envio || 'não identificado'} · sugerido: ${p.lado === 'motoboys' ? 'motoboys' : 'plataforma'}`),
+    h('div', { class: 'filtros' }, bLado('motoboys', 'Responsabilidade motoboys'), bLado('plataforma', 'Responsabilidade plataforma')));
+}
+function cartaoLote(p) {
+  const n = contarChamado({ pedidos: (p.pedidos || []).map(x => ({ ...x, status: statusChamado[p.chamado + x.caso] || x.status })) });
+  return h('div', { class: 'card' }, h('b', {}, `${p.titulo} · ${quando(p.em)}`),
+    h('div', { class: 'sub' }, `${(p.pedidos || []).length} pedidos · ` + STATUS_CHAMADO.map(([k, t]) => `${t.toLowerCase()} ${n[k]}`).join(' · ')),
+    p.lado === 'motoboys' ? h('div', { class: 'sub' }, 'Cobrar dos motoboys até o pacote retornar.') : null,
+    (p.pedidos || []).map(x => { const msg = h('span', { class: 'sub' });
+      const s = h('select', { onchange: async e => { const st = e.target.value; e.target.disabled = true; msg.textContent = ' salvando…';
+        try { await post('pv_gravar', { caso_id: x.caso, dados: { pacote: { acao: 'chamado_status', chamado: p.chamado, status: st } } });
+          statusChamado[p.chamado + x.caso] = st; msg.textContent = ' salvo'; } catch (err) { msg.textContent = ' não salvou: ' + (err.message || err); }
+        e.target.disabled = false; } },
+        STATUS_CHAMADO.map(([k, t]) => h('option', { value: k, selected: (statusChamado[p.chamado + x.caso] || x.status) === k }, t)));
+      return h('div', { class: 'linha' }, h('span', {}, `Pedido ${x.pedido}`), h('span', {}, s, msg)); }));
+}
 function cartaoPacote(p) {
   const chamado = p.tipo === 'chamado', disputa = p.tipo === 'disputa', num = h('input', { type: 'text', placeholder: 'Número do chamado' });
   let certo = false;
@@ -890,7 +935,18 @@ function categoriasPend() {
       h('div', { class: 'sub' }, `${m.motivo.replace(/^devolução conferida pelo Renato: /, '')} · ${m.qtd} un · ${quando(m.em)}`), s, bt, msg, foraDoEstoque(m)); });
   const pacs = pacotesAbertos(), porCat = {};
   pacs.forEach(p => { (porCat[categoriaPacote(p)] ||= []).push(p); });
-  [...CATS_PACOTE.map(([k]) => k), 'outros'].forEach(k => cat('pac-' + k, TITULO_PACOTE[k], porCat[k] || [], cartaoPacote));
+  // 14/12: uma categoria só ("Chamados de lacradas"): filtro motoboys / plataforma / chamados abertos; os chamados (lote) em cima,
+  // depois as lacradas soltas nos dois tópicos, com o lote de cada um no topo. Contagem = todas (o filtro só esconde).
+  const lacTodas = porCat.lacrada || [], lotes = lacTodas.filter(p => p.tipo === 'lote');
+  porCat.lacrada = [...lotes, ...topicosLacradas(lacTodas.filter(p => p.tipo !== 'lote'), ladoEscolhido).flatMap(t => t.itens)];
+  const vis = filtrarLacradas(porCat.lacrada, filtroLac, ladoEscolhido), visiveis = new Set([...vis.lotes, ...vis.soltas]);
+  const cartaoLac = (p, i, arr) => { if (!visiveis.has(p)) return null;
+    if (p.tipo === 'lote') return cartaoLote(p);
+    const l = ladoLacrada(p, ladoEscolhido), ant = arr.slice(0, i).filter(x => x.tipo !== 'lote' && visiveis.has(x)).pop();
+    return [!ant || ladoLacrada(ant, ladoEscolhido) !== l ? painelLote(l, vis.soltas.filter(x => ladoLacrada(x, ladoEscolhido) === l)) : null, cartaoLacrada(p)]; };
+  const dicaLac = h('div', { class: 'filtros' }, FILTROS_LACRADA.map(([k, t]) => h('button', { class: filtroLac === k ? 'on' : 'sec',
+    onclick: () => { filtroLac = k; telaPendencias(); } }, `${t} (${k === 'todas' ? lacTodas.length : k === 'chamados' ? lotes.length : filtrarLacradas(lacTodas, k, ladoEscolhido).soltas.length + filtrarLacradas(lacTodas, k, ladoEscolhido).lotes.length})`)));
+  [...CATS_PACOTE.map(([k]) => k), 'outros'].forEach(k => cat('pac-' + k, TITULO_PACOTE[k], porCat[k] || [], k === 'lacrada' ? cartaoLac : cartaoPacote, k === 'lacrada' ? dicaLac : undefined));
   cat('outros', '🧾 Compras "Outro" sem item', outrosSemItem(dados.compras), c => { const s = sel(); const [bt, msg] = botaoSalvar('Ligar a este item', async () => {
       if (!s.value) throw new Error('escolha o item'); await post('ligar', { compra_id: c.id, item_id: s.value }); await carregar(); telaPendencias(); });
     return h('div', { class: 'card' }, h('b', {}, c.outro_nome), h('div', { class: 'sub' }, `${quando(c.em)} · ${c.qtd} un · ${reais(c.preco)} · ${c.quem}`), s, bt, msg); },

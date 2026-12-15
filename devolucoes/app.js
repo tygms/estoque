@@ -1,7 +1,7 @@
 // Tela do Renato (design 03/12). Dados: backend Apps Script (CONTRATO.md). Nada de dado do comprador aqui.
 import { abrirCamera } from './camera.js?v=202612081800';
 import { lerCodigo } from './leitor.js?v=202612081800';
-import { abreDetalhe, camposDaPlataforma, trocarNoCampo, evidenciasQueVao, aba, ABAS, expandir, bonito, acharLido, acharPacote, candidatos, codigoNi, niDoCaso, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612142202';
+import { abreDetalhe, camposDaPlataforma, trocarNoCampo, evidenciasQueVao, aba, ABAS, expandir, bonito, acharLido, acharPacote, candidatos, codigoNi, niDoCaso, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612142212';
 import { haQuanto, QUEM, saidasPorDia, saidasReais, saldos } from '../regras.js?v=202612081800';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbxtEOzAMY1nbEFzHWWwwqafz8I38sEYDo7k69J7G4dbZhy1SGYMvHSwgcl8awXonbYz/exec';  // backend Apps Script
@@ -423,8 +423,11 @@ function telaDados() {
   const r = resumoPainel(p.linhas, ini, fim, p.compras, p.custo_base), dia = d => d ? d.slice(8, 10) + '/' + d.slice(5, 7) : '';
   const bt = (id, txt) => h('button', { class: qual === id ? 'on' : 'sec', onclick: () => { filtroDados = [id, de, ate]; telaDados(); } }, txt);
   const data = (i, v) => h('input', { type: 'date', value: v, min: p.desde, 'aria-label': i === 1 ? 'De' : 'Até', onchange: e => { filtroDados[i] = e.target.value; telaDados(); } });
+  // competência (operador 14/12): a linha fica no mês da devolução; o que foi gravado/corrigido depois leva a etiqueta
+  const marcasData = l => [l.corrigido_em && `corrigido em ${dia(l.corrigido_em)}`, !l.corrigido_em && l.lancado_em && `lançado em ${dia(l.lancado_em)}`].filter(Boolean);
   const lista = ls => [...ls].sort((a, b) => String(b.data).localeCompare(String(a.data))).map(l => h('div', { class: 'aviso' },
-    h('div', { class: 'linha' }, h('span', {}, h('b', {}, l.pedido), l.antesDaTriagem ? h('span', { class: 'tag desconto' }, 'antes da triagem') : null),
+    h('div', { class: 'linha' }, h('span', {}, h('b', {}, l.pedido), l.antesDaTriagem ? h('span', { class: 'tag desconto' }, 'antes da triagem') : null,
+      ...marcasData(l).map(x => h('span', { class: 'tag desconto' }, x))),
       h('b', {}, l.valor == null ? 'sem valor' : reais((l.valor || 0) + (l.taxa || 0) + (l.taxa_venda || 0)))),
     h('div', { class: 'sub' }, [dia(l.data), NOMES[l.loja], (l.qtd > 1 ? l.qtd + '× ' : '') + (l.produto || 'produto não identificado')].filter(Boolean).join(' · ')),
     l.detalhe ? h('div', { class: 'sub' }, l.detalhe + (l.confirmado === false ? ' · ' + porQueFalta(l) : l.confirmado ? ' · confirmado' : '')) : null,
@@ -434,6 +437,7 @@ function telaDados() {
     l.lucro != null && l.card === 'compensacao' ? h('div', { class: 'sub' }, `Venda compensada ${reais(l.lucro)}${l.frete ? ` · Frete ${reais(l.frete)}` : ''}${l.mercadoria ? ` · Mercadoria ${reais(l.mercadoria)} (vai para o estoque)` : ''}`) : null,
     l.recebido != null && l.custo && l.mercadoriaCusto == null ? h('div', { class: 'sub' }, `Ficou na conta ${reais(l.recebido)} · produto não identificado: falta o custo da mercadoria`) : null,
     l.recebido != null && l.custo && l.mercadoriaCusto != null ? h('div', { class: 'sub' }, `Ficou na conta ${reais(l.recebido)} − mercadoria ${l.unidades} un. pelo custo ${reais(l.mercadoriaCusto)} − taxas ${reais((l.taxa || 0) + (l.taxa_venda || 0))} = resultado ${reais(l.resultado)} · erro de despacho: ${l.erro_despacho || 'não marcado'}`) : null,
+    l.flexFrete ? h('div', { class: 'sub' }, `Frete Flex pago que não rendeu ${reais(l.flexFrete)} (informativo, fora do total)`) : null,
     l.link ? h('a', { href: l.link, target: '_blank', rel: 'noopener', class: 'sub' }, 'Ver o pedido na loja ↗') : null));
   const bloco = (titulo, valor, linhas, sub, cor = '') => h('details', { class: 'card dado ' + cor }, h('summary', {}, h('span', {}, titulo, sub ? h('div', { class: 'sub' }, sub) : null), h('b', {}, reais(valor))),
     linhas.length ? lista(linhas) : h('p', { class: 'sub' }, 'Nada aqui.'));
@@ -459,14 +463,14 @@ function telaDados() {
   const linhaPrej = l => {
     const semDev = l.custo && l.recebido != null, voltou = !l.custo, taxas = r2c((l.taxa || 0) + (l.taxa_venda || 0) - (l.frete || 0));
     const total = (l.valor || 0) + (l.taxa || 0) + (l.taxa_venda || 0);
-    return h('div', { class: 'aviso' }, cab(l, '', semDev && 'reembolso sem devolução', l.antesDaTriagem && 'antes da triagem'), desc(l),
+    return h('div', { class: 'aviso' }, cab(l, '', semDev && 'reembolso sem devolução', l.antesDaTriagem && 'antes da triagem', ...marcasData(l)), desc(l),
       item('Mercadoria voltou?', voltou ? 'Sim' : 'Não'),
       !voltou ? item('Prejuízo da mercadoria (custo)', l.valor == null ? 'falta o custo' : reais(l.valor)) : null,
       l.recebido ? item('Ficou na conta (já descontado)', reais(l.recebido)) : null,
       item('Prejuízo do frete', reais(l.frete || 0)), item('Prejuízo das taxas', reais(Math.max(0, taxas))),
       h('div', { class: 'linha' }, h('b', {}, 'Prejuízo total do pedido'), h('b', {}, l.valor == null ? 'falta o custo' : reais(total))),
       l.erro_despacho && l.erro_despacho !== 'não marcado' ? item('Erro de despacho', l.erro_despacho) : null,
-      !semDev && !voltou && l.detalhe ? h('div', { class: 'sub' }, l.detalhe) : null, link(l));
+      !semDev && !voltou && l.detalhe ? h('div', { class: 'sub' }, l.detalhe) : null, flexInfo(l), link(l));
   };
   const linhaPendente = x => h('div', { class: 'aviso' }, h('div', { class: 'linha' }, h('span', {}, h('b', {}, x.pedido), ...tagsDe('devolução pendente')), h('b', {}, 'pendente')),
     h('div', { class: 'sub' }, 'O Renato conferiu e a peça já está no estoque; falta a loja fechar' + (x.situacao ? ': ' + x.situacao : '')));
@@ -474,13 +478,30 @@ function telaDados() {
     l.lucro != null ? item('Venda compensada', reais(l.lucro)) : null, l.frete ? item('Frete', reais(l.frete)) : null,
     l.mercadoria ? item('Mercadoria perdida (vai para o estoque, pelo custo)', reais(l.mercadoria)) : null,
     h('div', { class: 'sub' }, (l.detalhe || '').split(' — ')[0] + (l.confirmado === false ? ' · ' + porQueFalta(l) : '')), link(l));
-  const linhaEstoque = l => h('div', { class: 'aviso' }, cab(l, l.valor == null ? 'sem valor' : reais(l.valor)), desc(l));
+  const linhaEstoque = l => h('div', { class: 'aviso' }, cab(l, l.valor == null ? 'sem valor' : reais(l.valor)), desc(l), l.flexFrete ? h('div', { class: 'sub' }, `Frete Flex pago que não rendeu ${reais(l.flexFrete)} (informativo)`) : null);
   // Quadro (operador 11/12): linhas que abrem os pedidos, informações e o total embaixo
   const quadro = (titulo, grupos, infos, rotTotal, total, cor) => h('div', { class: 'card quadro ' + (cor || '') }, h('b', {}, titulo),
     ...grupos.map(g => g.secao ? h('div', { class: 'secao-q' }, g.secao) : h('details', { class: 'grp' + (g.fora ? ' fora' : '') }, h('summary', {}, h('span', {}, `${g.nome} (${g.linhas.length})`), h('b', {}, reais(g.valor || 0))),
       g.linhas.length ? g.linhas : h('p', { class: 'sub' }, 'Nada aqui.'))),
     ...infos.filter(Boolean).map(([a, b]) => h('div', { class: 'linha sub' }, h('span', {}, a), h('span', {}, b))),
     h('div', { class: 'linha total' }, h('b', {}, rotTotal), h('b', {}, reais(total))));
+  const flexInfo = l => l.flexFrete ? item('Frete Flex pago que não rendeu (informativo, fora do total)', reais(l.flexFrete)) : null;
+  const MES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+  const nomeMes = m => /^\d{4}-\d{2}$/.test(m) ? `${MES[Number(m.slice(5, 7)) - 1]} de ${m.slice(0, 4)}` : m;
+  const linhaFlex = l => h('div', { class: 'aviso' }, cab(l, reais(l.valor || 0), l.ja_no_prejuizo && 'já no prejuízo absorvido'), desc(l),
+    l.detalhe ? h('div', { class: 'sub' }, l.detalhe) : null);
+  const quadroFlex = f => h('div', { class: 'card quadro laranja' }, h('b', {}, 'Prejuízo absorvido Flex'),
+    h('div', { class: 'sub' }, 'Frete pago aos motoboys (R$ 8 Shopee, R$ 11 Mercado Livre) em pedido do Flex que foi entregue e depois devolvido: o frete que não rendeu. '
+      + 'Só um recorte informativo: o financeiro já lança o gasto total do Flex no mês, então este valor NÃO soma no prejuízo absorvido nem no resultado.'),
+    ...(f.meses.length ? f.meses.map(m => h('details', { class: 'grp' }, h('summary', {}, h('span', {}, `${nomeMes(m.mes)} (${m.linhas.length})`), h('b', {}, reais(m.total))),
+      m.semanas.map(s => h('details', { class: 'grp' }, h('summary', {}, h('span', {}, `Semana de ${dia(s.ini)} (${s.linhas.length})`), h('b', {}, reais(s.total))), s.linhas.map(linhaFlex)))))
+      : [h('p', { class: 'sub' }, 'Nada no período.')]),
+    h('div', { class: 'linha total' }, h('b', {}, 'Frete Flex que não rendeu no período'), h('b', {}, reais(f.total))),
+    h('div', { class: 'secao-q' }, 'A receber dos motoboys (só evidência, sem abater)'),
+    ...[['Compensações de crédito (desconto na fatura)', f.aReceber.compensacoes, linhaComp], ['Ativos em trânsito a devolver', f.aReceber.transito, linhaEstoque],
+      ['Fretes a creditar da fatura Flex', f.aReceber.fretes, l => l.card === 'flex_frete' ? linhaFlex(l) : linhaComp(l)]].map(([t, g, fn]) =>
+      h('details', { class: 'grp fora' }, h('summary', {}, h('span', {}, `${t} (${g.linhas.length})`), h('b', {}, reais(g.total))), g.linhas.length ? g.linhas.map(fn) : h('p', { class: 'sub' }, 'Nada aqui.'))),
+    h('div', { class: 'linha sub' }, h('span', {}, 'Quando o cliente recebeu, usou e devolveu, e nós pagamos o Flex, não há crédito: é só prejuízo.')));
   const pecas = c => `${c.pecas} ${c.pecas === 1 ? 'peça' : 'peças'}${c.semValor ? ` · ${c.semValor} sem valor (produto a identificar)` : ''}`;
   montar(voltar, h('h2', {}, '📊 Dados'),
     h('div', { class: 'filtros' }, bt('semana', 'Semana'), bt('mes', 'Mês'), bt('mes_passado', 'Mês passado'), bt('tudo', 'Tudo (desde ' + dia(p.desde) + ')'), bt('datas', 'Datas')),
@@ -491,6 +512,8 @@ function telaDados() {
       [r.prejuizo.semDevolucao.linhas.length ? ['Dos quais, reembolsos sem devolução', reais(r.prejuizo.semDevolucao.total)] : null,
        (p.esperando_loja || []).length ? ['Taxa de devolução pendente (a loja ainda não fechou)', `${p.esperando_loja.length} pedidos`] : null],
       'Prejuízo absorvido total', r.prejuizo.total, 'ruim'),
+    // Prejuízo absorvido Flex (operador 14/12): o frete Flex dos pedidos entregues e devolvidos, por mês e semana. Só um recorte
+    quadroFlex(r.prejuizoFlex),
     quadro('Compensações em crédito', [...comDados(r.compensacao.grupos).map(k => ({ nome: PAGOU[k] || k, linhas: r.compensacao.grupos[k].linhas.map(linhaComp), valor: r.compensacao.grupos[k].total })),
         r.compensacao.aReceber.length ? { nome: 'A receber (ainda não confirmado)', linhas: r.compensacao.aReceber.map(linhaComp), valor: r.compensacao.aConfirmar, fora: true } : null].filter(Boolean),
       [], 'Compensação creditada', r.compensacao.confirmada, 'bom'),
