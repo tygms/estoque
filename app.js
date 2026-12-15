@@ -1,6 +1,6 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
 import { pesquisaNovas, pesquisaNovidade, pesquisaPerguntas, abaPesquisa, lembretePesquisa, gruposMargem, gruposPrioridade, LEMBRETE_PESQ, itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas, pendentesEntrada, idPendente, destinoNaoMesmo, ABA_DO_STATUS, ABA_DA_SITUACAO, tituloVinculado, similarDireto, reperguntarEm, somarDias, ESTOQUE_DIAS, pdfAnalise, simulacaoRenegociacao } from './regras.js?v=202612141941';
-import { categoriaPacote, CATS_PACOTE, TITULO_PACOTE, pesquisaTratada, ladoLacrada, topicosLacradas, idChamado, STATUS_CHAMADO, contarChamado, LADOS, FILTROS_LACRADA, filtrarLacradas, historicoAviso, contadorAviso, linhasPesquisaParada } from './pendencias.js?v=202612150026';
+import { categoriaPacote, CATS_PACOTE, TITULO_PACOTE, pesquisaTratada, ladoLacrada, topicosLacradas, idChamado, STATUS_CHAMADO, contarChamado, referenciaDesconto, pacoteChamado, LADOS, FILTROS_LACRADA, filtrarLacradas, historicoAviso, contadorAviso, linhasPesquisaParada } from './pendencias.js?v=202612150035';
 import { errosAbertos, errosNovos, porSistema, vezesErro, historicoErro, ondeErro, quandoErro } from './erros.js?v=202612142330';
 import { FILTROS_MOTOBOY, contarMotoboys, filtrarMotoboys, tituloMotoboy, situacaoMotoboy, linhaTempoMotoboy, conciliacaoLacradas, avisoLacrada } from './motoboys.js?v=202612150017';
 
@@ -323,12 +323,19 @@ function cartaoLote(p) {
     h('div', { class: 'sub' }, `${(p.pedidos || []).length} pedidos · ` + STATUS_CHAMADO.map(([k, t]) => `${t.toLowerCase()} ${n[k]}`).join(' · ')),
     p.lado === 'motoboys' ? h('div', { class: 'sub' }, 'Cobrar dos motoboys até o pacote retornar.') : null,
     (p.pedidos || []).map(x => { const msg = h('span', { class: 'sub' });
-      const s = h('select', { onchange: async e => { const st = e.target.value; e.target.disabled = true; msg.textContent = ' salvando…';
-        try { await post('pv_gravar', { caso_id: x.caso, dados: { pacote: { acao: 'chamado_status', chamado: p.chamado, status: st } } });
-          statusChamado[p.chamado + x.caso] = st; msg.textContent = ' salvo'; } catch (err) { msg.textContent = ' não salvou: ' + (err.message || err); }
-        e.target.disabled = false; } },
+      const gravar = async (st, ref) => { s.disabled = true; msg.textContent = ' salvando…';
+        try { await post('pv_gravar', { caso_id: x.caso, dados: { pacote: pacoteChamado(p.chamado, st, ref) } });
+          statusChamado[p.chamado + x.caso] = st; msg.textContent = ' salvo'; ref_.hidden = true; } catch (err) { msg.textContent = ' não salvou: ' + (err.message || err); }
+        s.disabled = false; };
+      // 15/12: "Descontou" nos motoboys pede a fatura (e a data do pagamento, opcional); sem número vale a do chamado
+      const fat = h('input', { type: 'text', inputmode: 'numeric', placeholder: 'Fatura nº', size: 8 });
+      const dia = h('input', { type: 'date', title: 'Data do pagamento (opcional)' });
+      const ref_ = h('span', { hidden: true }, fat, dia, h('button', { onclick: () => gravar('descontou', referenciaDesconto(fat.value, dia.value)) }, 'Salvar'));
+      const s = h('select', { onchange: e => { const st = e.target.value;
+        if (st === 'descontou' && p.lado === 'motoboys') { ref_.hidden = false; msg.textContent = ''; fat.focus(); return; }
+        ref_.hidden = true; gravar(st); } },
         STATUS_CHAMADO.map(([k, t]) => h('option', { value: k, selected: (statusChamado[p.chamado + x.caso] || x.status) === k }, t)));
-      return h('div', { class: 'linha' }, h('span', {}, `Pedido ${x.pedido}`), h('span', {}, s, msg)); }));
+      return h('div', { class: 'linha' }, h('span', {}, `Pedido ${x.pedido}`), h('span', {}, s, ref_, msg)); }));
 }
 // Pesquisa parada à espera do operador (14/12): a esteira seguiu; o Mac tira daqui quando ele decide ou o produto é retomado.
 function cartaoPesqParada(p) {

@@ -58,6 +58,17 @@ export function idChamado(lado, d = new Date()) {
   return (lado === 'motoboys' ? 'M' : 'P') + z(d.getFullYear() % 100) + z(d.getMonth() + 1) + z(d.getDate()) + z(d.getHours()) + z(d.getMinutes());
 }
 export const STATUS_CHAMADO = [['aberto', 'Ainda aberto'], ['voltou', 'Voltou'], ['descontou', 'Descontou'], ['creditou', 'Creditou']];
+// Operador 15/12: "Descontou" num chamado dos motoboys pede "Fatura nº" (e, opcional, a data do pagamento); vai como `referencia`.
+// Sem número, vale a referência do chamado (o Mac põe "chamado motoboys nº …").
+export function referenciaDesconto(fatura, data) {
+  const n = String(fatura || '').replace(/\D/g, '').slice(0, 8);
+  if (!n) return '';
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(data || ''));
+  return `fatura ${n}` + (m ? `, pagamento de ${m[3]}/${m[2]}` : '');
+}
+export function pacoteChamado(chamado, status, referencia) {
+  return { acao: 'chamado_status', chamado, status, ...(status === 'descontou' && referencia ? { referencia } : {}) };
+}
 export function contarChamado(lote) {
   const n = Object.fromEntries(STATUS_CHAMADO.map(([k]) => [k, 0]));
   for (const x of (lote && lote.pedidos) || []) if (x.status in n) n[x.status]++;
