@@ -1,6 +1,7 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
-import { pesquisaNovas, pesquisaNovidade, pesquisaPerguntas, abaPesquisa, lembretePesquisa, gruposMargem, gruposPrioridade, LEMBRETE_PESQ, itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas, pendentesEntrada, idPendente, destinoNaoMesmo, ABA_DO_STATUS, ABA_DA_SITUACAO, tituloVinculado, similarDireto, reperguntarEm, somarDias, ESTOQUE_DIAS, pdfAnalise, simulacaoRenegociacao } from './regras.js?v=202612142205';
-import { categoriaPacote, CATS_PACOTE, TITULO_PACOTE, pesquisaTratada, ladoLacrada, topicosLacradas, idChamado, STATUS_CHAMADO, contarChamado, LADOS, FILTROS_LACRADA, filtrarLacradas, historicoAviso, contadorAviso, linhasPesquisaParada } from './pendencias.js?v=202612142216';
+import { pesquisaNovas, pesquisaNovidade, pesquisaPerguntas, abaPesquisa, lembretePesquisa, gruposMargem, gruposPrioridade, LEMBRETE_PESQ, itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas, pendentesEntrada, idPendente, destinoNaoMesmo, ABA_DO_STATUS, ABA_DA_SITUACAO, tituloVinculado, similarDireto, reperguntarEm, somarDias, ESTOQUE_DIAS, pdfAnalise, simulacaoRenegociacao } from './regras.js?v=202612141941';
+import { categoriaPacote, CATS_PACOTE, TITULO_PACOTE, pesquisaTratada, ladoLacrada, topicosLacradas, idChamado, STATUS_CHAMADO, contarChamado, LADOS, FILTROS_LACRADA, filtrarLacradas, historicoAviso, contadorAviso, linhasPesquisaParada } from './pendencias.js?v=202612142215';
+import { errosAbertos, errosNovos, porSistema, vezesErro, historicoErro, ondeErro, quandoErro } from './erros.js?v=202612142238';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbx7lL3V6Q-HZq0x0SKEjXfhGTDTtnn78f8CTotzV72eD95AcAV9WBo2lKE6rrjoS-PbUw/exec';
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: backend/teste/servidor.mjs (Code.gs no simulador)
@@ -67,7 +68,7 @@ function pintarSino() {
   const b = document.getElementById('sino');
   b.hidden = !dados; if (b.hidden) return;
   if (!admin()) { const n = avisosVictor().length; b.querySelector('.n').textContent = n ? String(n) : ''; return; }  // 14/12: sininho do Victor
-  const av = avisosSino(); b.querySelector('.n').textContent = av.length ? String(av.length) : '';
+  const av = avisosSino(), ne = errosNovosN(); b.querySelector('.n').textContent = av.length + (ne ? 1 : 0) ? String(av.length + (ne ? 1 : 0)) : '';
   const lidos = lidosSino(), novos = av.filter(a => a.importante && !lidos.has(a.chave));
   if (!novos.length) return;
   guardar('sino_lidos', JSON.stringify([...lidos, ...novos.map(a => a.chave)].slice(-300)));
@@ -115,18 +116,50 @@ function textoAviso(a) {
     a.codigo ? h('b', { class: 'cod-aviso' }, `#${a.codigo} `) : null, hist.length ? h('b', { class: 'cont-aviso' }, contadorAviso(a)) : null,
     hist.length ? ' ' : '', a.importante ? '⚠️ ' : '', a.texto, lista);
 }
+// ---------- 🛠️ Erros do sistema (operador 14/12): o registro único do Mac; o sininho mostra só o contador dos novos ----------
+const errosResolvidos = new Set();
+const listaErros = () => ((dados && dados.robos) || {}).erros_sistema || [];
+const errosNovosN = () => (admin() ? errosNovos(listaErros(), guardado('erros_visto') || '', errosResolvidos).length : 0);
+let fecharSino = null;
+function telaErros() {
+  guardar('erros_visto', new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 16));  // hora de São Paulo, como o Mac grava
+  pintarSino();
+  const corpo = h('div', {});
+  const pintar = () => corpo.replaceChildren(...(listaErros().length ? porSistema(listaErros(), errosResolvidos).map(g => h('div', { class: 'card' },
+    h('b', {}, `${g.nome} (${g.abertos})`),
+    ...g.erros.map(e => { const feito = e.status === 'resolvido' || errosResolvidos.has(e.id), hist = historicoErro(e);
+      const lista = h('div', { class: 'hist-aviso', hidden: true }, ...hist.map(t => h('div', { class: 'sub' }, t)));
+      return h('div', { class: 'aviso-sino', style: feito ? 'opacity:.55' : null },
+        feito ? h('span', { class: 'sub' }, '✓') : h('button', { class: 'ok-verde', 'aria-label': 'Resolvido', onclick: async ev => { ev.currentTarget.disabled = true;
+          try { await post('pv_controle', { chave: 'aviso_ok', valor: `erro:${e.id}` }); errosResolvidos.add(e.id); pintar(); pintarSino(); }
+          catch (err) { ev.currentTarget.disabled = false; } } }, '✓'),
+        h('span', hist.length > 1 ? { class: 'unif', onclick: () => { lista.hidden = !lista.hidden; } } : {},
+          h('b', { class: 'cod-aviso' }, `#${e.id} `), vezesErro(e) ? h('b', { class: 'cont-aviso' }, vezesErro(e)) : null, ' ',
+          feito ? h('s', {}, e.erro) : e.erro,
+          h('div', { class: 'sub' }, `onde: ${ondeErro(e)}`),
+          e.detalhe ? h('div', { class: 'sub' }, e.detalhe) : null,
+          (e.pedidos || []).length ? h('div', { class: 'sub' }, `pedidos: ${e.pedidos.join(', ')}`) : null,
+          h('div', { class: 'sub' }, `${e.n || e.vezes || 1}× · primeira ${quandoErro(e.primeira_vez)} · última ${quandoErro(e.ultima_vez)}${feito ? ' · resolvido' : ''}`),
+          lista)); }))) : [h('p', { class: 'sub' }, 'Nenhum erro registrado. Tudo em dia.')]));
+  pintar();
+  montar(h('h2', {}, '🛠️ Erros do sistema'),
+    h('p', { class: 'sub' }, 'Cada erro ou dificuldade de robô, rodada e agente, agrupado por sistema. Erro repetido é um só, com o contador: toque no texto para ver cada vez que aconteceu. Toque na bolinha verde quando mandar corrigir (o Mac marca em até 15 min; se voltar a acontecer, reabre). Para pedir a correção, cite o código (#E…).'),
+    corpo, h('button', { class: 'sec', onclick: voltarInicio }, 'Voltar'));
+}
 function abrirSino() {
   if (!admin()) return abrirSinoVictor();
   const lista = h('div', {});
-  const pintar = () => { const av = avisosSino();
-    lista.replaceChildren(...(av.length ? av.map(a => h('div', { class: 'aviso-sino' + (a.importante ? ' imp' : '') },
+  const pintar = () => { const av = avisosSino(), ne = errosNovosN();
+    const linhaErros = ne ? h('div', { class: 'aviso-sino' }, h('span', {}, `🛠️ ${ne} erro(s) novo(s) do sistema `,
+      h('button', { class: 'sec', onclick: () => { if (fecharSino) fecharSino(); setTimeout(() => { empilhar(); telaErros(); }, 0); } }, 'Abrir'))) : null;
+    lista.replaceChildren(...(linhaErros ? [linhaErros] : []), ...(av.length || linhaErros ? av.map(a => h('div', { class: 'aviso-sino' + (a.importante ? ' imp' : '') },
       h('button', { class: 'ok-verde', 'aria-label': 'Confirmar', onclick: async e => { e.currentTarget.disabled = true;
         // 14/12: no unificado o Mac fecha o grupo inteiro do pedido
         try { await post('pv_controle', { chave: 'aviso_ok', valor: a.chave }); confirmados.add(a.chave); pintar(); pintarSino(); }
         catch (err) { e.currentTarget.disabled = false; } } }, '✓'),
       textoAviso(a))) : [h('p', { class: 'sub' }, 'Nenhum aviso. Tudo em dia.')])); };
   pintar();
-  abrirModal(h('b', {}, '🔔 Avisos'), h('p', { class: 'sub' }, 'Toque na bolinha verde quando resolver: o aviso some. Para mandar uma anotação, cite o código (#A…).'), lista);
+  fecharSino = abrirModal(h('b', {}, '🔔 Avisos'), h('p', { class: 'sub' }, 'Toque na bolinha verde quando resolver: o aviso some. Para mandar uma anotação, cite o código (#A…).'), lista);
 }
 
 // ---------- ⚙️ Controles (operador 12/12): um botão por robô; chave azul ligada, como no iPhone. O Mac aplica em até 15 min ----------
@@ -183,7 +216,7 @@ function telaEntrar(msg = '') {
     } catch (e) { telaEntrar(MSG[e.message] || 'Sem conexão. Tente de novo.'); }
   } }, 'Entrar');
   inp.onkeydown = e => { if (e.key === 'Enter') bt.click(); };
-  montar(h('img', { src: 'logo.png?v=202612142205', alt: 'Logo', class: 'logo' }),
+  montar(h('img', { src: 'logo.png?v=202612041400', alt: 'Logo', class: 'logo' }),
     h('div', { class: 'card' }, h('h2', {}, 'Entrar'), h('p', { class: 'sub' }, 'Estoque e Devoluções: a sua senha abre a sua área.'), inp, msg && h('p', { class: 'erro' }, msg), bt));
 }
 
@@ -336,6 +369,7 @@ function telaInicio() {
       b('📦 Estoque', ir(telaEstoque)), b('🔄 Enviado outra cor', ir(telaCorTrocada)), b('↩️ Devoluções', () => irDevolucoes()),
       b('📋 Contar estoque', ir(telaContar)), b('🧾 Compras lançadas', ir(telaCompras)), b('➕➖ Ajuste de estoque', ir(telaAjuste)),
       b('⚙️ Controles', ir(telaControles)), b('🗂️ Base', ir(telaBase)), b('📊 Financeiro', ir(telaFinanceiro)),
+      b(`🛠️ Erros do sistema${errosAbertos(listaErros(), errosResolvidos).length ? ` (${errosAbertos(listaErros(), errosResolvidos).length})` : ''}`, ir(telaErros)),
     ] : [
       // 14/12: as pendências do Victor estão no sininho do topo (sem botão Pendências e sem a contagem aqui)
       b('🔎 Pesquisa de produto', ir(telaPesquisa)), b('🛒 Compras', ir(telaComprei)), b('💸 Paguei um custo', ir(telaCusto)),
@@ -1772,7 +1806,7 @@ async function abrir() {
   catch (e) {
     if (MSG[e.message]) return telaEntrar(MSG[e.message]);
     status.textContent = '';
-    montar(h('img', { src: 'logo.png?v=202612142205', alt: 'Logo', class: 'logo' }),
+    montar(h('img', { src: 'logo.png?v=202612041400', alt: 'Logo', class: 'logo' }),
       h('div', { class: 'card' }, h('p', { class: 'erro' }, 'Sem conexão com o servidor.'), h('button', { class: 'enviar', onclick: abrir }, 'Tentar de novo')));
   }
 }
