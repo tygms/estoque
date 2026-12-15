@@ -1,6 +1,6 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
 import { pesquisaNovas, pesquisaNovidade, pesquisaPerguntas, abaPesquisa, lembretePesquisa, gruposMargem, gruposPrioridade, LEMBRETE_PESQ, itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas, pendentesEntrada, idPendente, destinoNaoMesmo, ABA_DO_STATUS, ABA_DA_SITUACAO, tituloVinculado, similarDireto, reperguntarEm, somarDias, ESTOQUE_DIAS, pdfAnalise, simulacaoRenegociacao } from './regras.js?v=202612141941';
-import { categoriaPacote, CATS_PACOTE, TITULO_PACOTE, pesquisaTratada, ladoLacrada, topicosLacradas, idChamado, STATUS_CHAMADO, contarChamado, referenciaDesconto, pacoteChamado, LADOS, FILTROS_LACRADA, filtrarLacradas, historicoAviso, contadorAviso, linhasPesquisaParada } from './pendencias.js?v=202612150035';
+import { categoriaPacote, CATS_PACOTE, TITULO_PACOTE, pesquisaTratada, ladoLacrada, topicosLacradas, idChamado, STATUS_CHAMADO, contarChamado, referenciaDesconto, pacoteChamado, LADOS, FILTROS_LACRADA, filtrarLacradas, historicoAviso, contadorAviso, topicosPesquisaParada } from './pendencias.js?v=202612150103';
 import { errosAbertos, errosNovos, porSistema, vezesErro, historicoErro, ondeErro, quandoErro } from './erros.js?v=202612142330';
 import { FILTROS_MOTOBOY, contarMotoboys, filtrarMotoboys, tituloMotoboy, situacaoMotoboy, linhaTempoMotoboy, conciliacaoLacradas, avisoLacrada } from './motoboys.js?v=202612150017';
 
@@ -338,10 +338,23 @@ function cartaoLote(p) {
       return h('div', { class: 'linha' }, h('span', {}, `Pedido ${x.pedido}`), h('span', {}, s, ref_, msg)); }));
 }
 // Pesquisa parada à espera do operador (14/12): a esteira seguiu; o Mac tira daqui quando ele decide ou o produto é retomado.
+// 15/12: em tópicos (problema, produto do fornecedor com a página do PDF, anúncios do ML com os links do ML e do Nubimetrics,
+// a busca inteira no ML e o que decidir), como as perguntas do chat.
 function cartaoPesqParada(p) {
+  const t = topicosPesquisaParada(p), link = ([rot, url]) => h('a', { href: url, target: '_blank', rel: 'noopener' }, rot);
+  const topico = (rot, ...v) => h('div', { style: 'margin-top:6px' }, h('b', {}, `${rot}: `), ...v);
   return h('div', { class: 'card' }, h('b', {}, p.titulo), h('div', { class: 'sub' }, `${p.folha ? 'Folha' : 'Produto'} parado desde ${dataBr(p.em)}`),
-    linhasPesquisaParada(p).map(([k, v]) => h('div', {}, h('b', {}, `${k}: `), v)),
-    (p.opcoes || []).length ? h('ul', {}, p.opcoes.map(o => h('li', {}, o))) : null,
+    t.problema && topico('Problema', t.problema),
+    t.produto && topico('Produto do fornecedor', t.produto.texto,
+      t.produto.pdf && h('div', {}, '📄 ', t.produto.pdf.link ? link([`Catálogo: ${t.produto.pdf.texto}`, t.produto.pdf.link]) : `Catálogo: ${t.produto.pdf.texto} (só no Mac)`)),
+    t.anuncios.length > 0 && topico('Anúncios do Mercado Livre', h('ul', {}, t.anuncios.map(a => h('li', {}, a.texto,
+      a.titulo && h('div', { class: 'sub' }, a.titulo),
+      (a.links.length > 0 || a.caminho) && h('div', {}, ...a.links.flatMap((l, i) => [i ? ' · ' : '', link(l)]),
+        a.caminho && h('span', { class: 'sub' }, `${a.links.length ? ' · ' : ''}${a.caminho}`)))))),
+    t.busca && h('div', { style: 'margin-top:6px' }, '🔎 ', link(t.busca)),
+    t.referencia && topico('Referência e margem', t.referencia),
+    t.decidir && topico('O que decidir', t.decidir),
+    t.opcoes.length ? h('ul', {}, t.opcoes.map(o => h('li', {}, o))) : null,
     h('div', { class: 'sub' }, `Responda a decisão no chat da pesquisa (ex.: "${p.id}: a"). Sai daqui quando a decisão for gravada ou o produto for retomado.`));
 }
 function cartaoPacote(p) {

@@ -96,3 +96,29 @@ export function linhasPesquisaParada(p) {
     x.decidir && ['Decidir', x.decidir],
   ].filter(Boolean);
 }
+// 15/12 (operador: "não consigo decidir, faltam a informação e os links"): o cartão em tópicos, como as perguntas do chat —
+// problema, produto do fornecedor (com a página do PDF), anúncios do ML (link do anúncio e da métrica no Nubimetrics), a busca
+// inteira no ML (folha: o ranking no Nubimetrics) e o que decidir. Pendência antiga, sem os campos novos, cai no motivo e no fornecedor.
+const PAPEL = { exato: 'par exato', par: 'par exato', par_exato: 'par exato', lider: 'líder', lider_funcao: 'líder da função',
+  mesma_funcao: 'mesma função', par_mesma_funcao: 'mesma função', referencia_preco_entrada: 'referência de preço de entrada' };
+const papel = s => (s ? PAPEL[s] || String(s).replace(/_/g, ' ') : '');
+export function topicosPesquisaParada(p) {
+  const x = p || {}, f = x.fornecedor_item, custo = v => (brl(v) ? `custo ${brl(v)}` : '');
+  const juntar = (...l) => l.filter(v => v !== '' && v != null && v !== false).join(' · ');
+  const produto = x.folha ? null : f
+    ? { texto: juntar(f.nome, [f.fornecedor, f.codigo].filter(Boolean).join(' '), custo(f.custo), f.un_cx && `cx ${f.un_cx}`),
+        pdf: f.arquivo ? { texto: juntar(f.arquivo, f.pagina && `página ${f.pagina}`), link: f.link_pdf || null } : null }
+    : (x.fornecedor || x.codigo || x.custo) ? { texto: juntar([x.fornecedor, x.codigo].filter(Boolean).join(' '), custo(x.custo), x.un_cx && `cx ${x.un_cx}`), pdf: null } : null;
+  const anuncios = (x.anuncios || []).map(a => ({
+    texto: juntar(a.mlb || (a.rank_pos != null ? `#${a.rank_pos} do ranking` : ''), papel(a.papel), a.vendedor, brl(a.preco),
+      a.un_30d != null && a.un_30d !== '' && `${a.un_30d} un em 30 dias`, a.margem && `margem ${a.margem}`),
+    titulo: a.titulo || '',
+    links: [a.link_ml ? ['Anúncio no ML', a.link_ml] : a.busca_titulo && ['Buscar no ML pelo título', a.busca_titulo],
+      a.link_nubi && ['Métrica no Nubimetrics', a.link_nubi]].filter(Boolean),
+    caminho: !a.link_nubi && a.caminho_nubi ? `Nubimetrics: ${a.caminho_nubi}` : '',
+  }));
+  const busca = x.busca_ml && x.busca_ml.link ? [`Todos os anúncios da busca "${x.busca_ml.termo}" no ML`, x.busca_ml.link]
+    : x.link_ranking ? ['Ranking da folha no Nubimetrics', x.link_ranking] : null;
+  return { problema: x.problema || x.motivo || '', produto, anuncios, busca,
+    referencia: juntar(x.referencia, x.margem && `margem ${x.margem}`), decidir: x.decidir || '', opcoes: x.opcoes || [] };
+}
