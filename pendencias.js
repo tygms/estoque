@@ -11,6 +11,8 @@ export const CATS_PACOTE = [
   ['naoretorna', '📦 Produtos que não retornam', p => p.tipo === 'disputa' && /produto que não retorna/.test(p.titulo)],
   ['full', '🚚 Retirada no Full', p => p.tipo === 'disputa' && /retirada no Full/i.test(p.titulo)],
   ['sempedido', '📦 Pacote sem pedido', p => p.tipo === 'sem_pedido'],
+  // 14/12: produto/folha da esteira de pesquisa parado à espera da decisão do operador (a esteira segue; o Mac manda em `pacotes`)
+  ['pesqparada', '🔎 Pesquisa: aguardando sua decisão', p => p.tipo === 'pesquisa'],
 ];
 export function categoriaPacote(p) {
   const c = CATS_PACOTE.find(([, , f]) => f(p || {}));
@@ -69,4 +71,17 @@ export function filtrarLacradas(ls, filtro = 'todas', escolhidos = {}) {
   if (filtro === 'motoboys' || filtro === 'plataforma')
     return { lotes: lotes.filter(p => p.lado === filtro), soltas: soltas.filter(p => ladoLacrada(p, escolhidos) === filtro) };
   return { lotes, soltas };
+}
+
+// Pesquisa parada (operador 14/12): linhas do cartão. Sai sozinha quando o operador decide ou o produto é retomado.
+const brl = n => (n == null || n === '' || !isFinite(Number(n)) ? '' : `R$ ${Number(n).toFixed(2).replace('.', ',')}`);
+export function linhasPesquisaParada(p) {
+  const x = p || {}, custo = brl(x.custo);
+  const forn = [x.fornecedor, x.codigo].filter(Boolean).join(' ') + (custo ? ` · custo ${custo}${x.un_cx ? ` · cx ${x.un_cx}` : ''}` : '');
+  return [
+    forn && ['Fornecedor', forn],
+    x.motivo && ['Motivo da parada', x.motivo],
+    (x.referencia || x.margem) && ['Referência e margem', [x.referencia, x.margem && `margem ${x.margem}`].filter(Boolean).join(' · ')],
+    x.decidir && ['Decidir', x.decidir],
+  ].filter(Boolean);
 }

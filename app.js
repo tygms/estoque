@@ -1,6 +1,6 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
 import { pesquisaNovas, pesquisaNovidade, pesquisaPerguntas, abaPesquisa, lembretePesquisa, gruposMargem, gruposPrioridade, LEMBRETE_PESQ, itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas, pendentesEntrada, idPendente, destinoNaoMesmo, ABA_DO_STATUS, ABA_DA_SITUACAO, tituloVinculado, similarDireto, reperguntarEm, somarDias, ESTOQUE_DIAS, pdfAnalise, simulacaoRenegociacao } from './regras.js?v=202612142205';
-import { categoriaPacote, CATS_PACOTE, TITULO_PACOTE, pesquisaTratada, ladoLacrada, topicosLacradas, idChamado, STATUS_CHAMADO, contarChamado, LADOS, FILTROS_LACRADA, filtrarLacradas, historicoAviso, contadorAviso } from './pendencias.js?v=202612142212';
+import { categoriaPacote, CATS_PACOTE, TITULO_PACOTE, pesquisaTratada, ladoLacrada, topicosLacradas, idChamado, STATUS_CHAMADO, contarChamado, LADOS, FILTROS_LACRADA, filtrarLacradas, historicoAviso, contadorAviso, linhasPesquisaParada } from './pendencias.js?v=202612142216';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbx7lL3V6Q-HZq0x0SKEjXfhGTDTtnn78f8CTotzV72eD95AcAV9WBo2lKE6rrjoS-PbUw/exec';
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: backend/teste/servidor.mjs (Code.gs no simulador)
@@ -265,6 +265,13 @@ function cartaoLote(p) {
         e.target.disabled = false; } },
         STATUS_CHAMADO.map(([k, t]) => h('option', { value: k, selected: (statusChamado[p.chamado + x.caso] || x.status) === k }, t)));
       return h('div', { class: 'linha' }, h('span', {}, `Pedido ${x.pedido}`), h('span', {}, s, msg)); }));
+}
+// Pesquisa parada à espera do operador (14/12): a esteira seguiu; o Mac tira daqui quando ele decide ou o produto é retomado.
+function cartaoPesqParada(p) {
+  return h('div', { class: 'card' }, h('b', {}, p.titulo), h('div', { class: 'sub' }, `${p.folha ? 'Folha' : 'Produto'} parado desde ${dataBr(p.em)}`),
+    linhasPesquisaParada(p).map(([k, v]) => h('div', {}, h('b', {}, `${k}: `), v)),
+    (p.opcoes || []).length ? h('ul', {}, p.opcoes.map(o => h('li', {}, o))) : null,
+    h('div', { class: 'sub' }, `Responda a decisão no chat da pesquisa (ex.: "${p.id}: a"). Sai daqui quando a decisão for gravada ou o produto for retomado.`));
 }
 function cartaoPacote(p) {
   const chamado = p.tipo === 'chamado', disputa = p.tipo === 'disputa', num = h('input', { type: 'text', placeholder: 'Número do chamado' });
@@ -946,7 +953,7 @@ function categoriasPend() {
     return [!ant || ladoLacrada(ant, ladoEscolhido) !== l ? painelLote(l, vis.soltas.filter(x => ladoLacrada(x, ladoEscolhido) === l)) : null, cartaoLacrada(p)]; };
   const dicaLac = h('div', { class: 'filtros' }, FILTROS_LACRADA.map(([k, t]) => h('button', { class: filtroLac === k ? 'on' : 'sec',
     onclick: () => { filtroLac = k; telaPendencias(); } }, `${t} (${k === 'todas' ? lacTodas.length : k === 'chamados' ? lotes.length : filtrarLacradas(lacTodas, k, ladoEscolhido).soltas.length + filtrarLacradas(lacTodas, k, ladoEscolhido).lotes.length})`)));
-  [...CATS_PACOTE.map(([k]) => k), 'outros'].forEach(k => cat('pac-' + k, TITULO_PACOTE[k], porCat[k] || [], k === 'lacrada' ? cartaoLac : cartaoPacote, k === 'lacrada' ? dicaLac : undefined));
+  [...CATS_PACOTE.map(([k]) => k), 'outros'].forEach(k => cat('pac-' + k, TITULO_PACOTE[k], porCat[k] || [], k === 'lacrada' ? cartaoLac : k === 'pesqparada' ? cartaoPesqParada : cartaoPacote, k === 'lacrada' ? dicaLac : undefined));
   cat('outros', '🧾 Compras "Outro" sem item', outrosSemItem(dados.compras), c => { const s = sel(); const [bt, msg] = botaoSalvar('Ligar a este item', async () => {
       if (!s.value) throw new Error('escolha o item'); await post('ligar', { compra_id: c.id, item_id: s.value }); await carregar(); telaPendencias(); });
     return h('div', { class: 'card' }, h('b', {}, c.outro_nome), h('div', { class: 'sub' }, `${quando(c.em)} · ${c.qtd} un · ${reais(c.preco)} · ${c.quem}`), s, bt, msg); },
