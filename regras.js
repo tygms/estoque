@@ -345,3 +345,17 @@ export function gruposPrioridade(cards) {
 
 // PDF da análise da pesquisa (13/12): botão só para o admin; o servidor nem manda o pdf_id ao Victor (margem e preço de venda).
 export const pdfAnalise = (c, perfil) => perfil === 'admin' && c && /^[A-Za-z0-9_-]{1,100}$/.test(String(c.pdf_id || '')) ? c.pdf_id : null;
+// Simulação padrão da renegociação (operador 14/12, relógio KP-1028; só admin): a venda fica no preço do NOSSO anúncio
+// (custo_ideal_preco ou o do card) e o custo cai do analisado para as metas — primeiro 10% (custo_max), depois 20% (custo_ideal).
+// Mesma conta do margemConta_ do servidor e do simulacao_renegociacao do margem.py. O Victor não recebe preço de venda: [].
+export function simulacaoRenegociacao(c) {
+  if (!c) return [];
+  const pv = Number(c.custo_ideal_preco || c.preco_venda), cp = Number(c.comissao_pct);
+  if (!(pv > 0) || c.comissao_pct == null || c.comissao_pct === '' || !(cp >= 0)) return [];
+  const imp = c.imposto_pct == null || c.imposto_pct === '' ? 0.04 : Number(c.imposto_pct), tf = Number(c.taxa_fixa) || 0;
+  const fr = Number(c.custo_ideal_frete != null && c.custo_ideal_frete !== '' ? c.custo_ideal_frete : c.frete) || 0;
+  return [[10, c.custo_max], [20, c.custo_ideal]].filter(([, k]) => Number(k) > 0).map(([meta, k]) => {
+    const custo = Number(k), comissao = r2(pv * cp), imposto = r2(pv * imp), lucro = r2(pv - custo - comissao - tf - fr - imposto);
+    return { meta, preco_venda: pv, custo, imposto_rs: imposto, comissao_rs: comissao, taxa_fixa: tf, frete: fr, lucro_rs: lucro, margem_pct: Math.round(lucro / pv * 1000) / 10 };
+  });
+}

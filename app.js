@@ -1,6 +1,6 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
-import { pesquisaNovas, pesquisaNovidade, pesquisaPerguntas, abaPesquisa, lembretePesquisa, gruposMargem, gruposPrioridade, LEMBRETE_PESQ, itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas, pendentesEntrada, idPendente, destinoNaoMesmo, ABA_DO_STATUS, ABA_DA_SITUACAO, tituloVinculado, similarDireto, reperguntarEm, somarDias, ESTOQUE_DIAS, pdfAnalise } from './regras.js?v=202612142156';
-import { categoriaPacote, CATS_PACOTE, TITULO_PACOTE, pesquisaTratada, historicoAviso, contadorAviso } from './pendencias.js?v=202612142156';
+import { pesquisaNovas, pesquisaNovidade, pesquisaPerguntas, abaPesquisa, lembretePesquisa, gruposMargem, gruposPrioridade, LEMBRETE_PESQ, itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas, pendentesEntrada, idPendente, destinoNaoMesmo, ABA_DO_STATUS, ABA_DA_SITUACAO, tituloVinculado, similarDireto, reperguntarEm, somarDias, ESTOQUE_DIAS, pdfAnalise, simulacaoRenegociacao } from './regras.js?v=202612142205';
+import { categoriaPacote, CATS_PACOTE, TITULO_PACOTE, pesquisaTratada, historicoAviso, contadorAviso } from './pendencias.js?v=202612142205';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbx7lL3V6Q-HZq0x0SKEjXfhGTDTtnn78f8CTotzV72eD95AcAV9WBo2lKE6rrjoS-PbUw/exec';
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: backend/teste/servidor.mjs (Code.gs no simulador)
@@ -183,7 +183,7 @@ function telaEntrar(msg = '') {
     } catch (e) { telaEntrar(MSG[e.message] || 'Sem conexão. Tente de novo.'); }
   } }, 'Entrar');
   inp.onkeydown = e => { if (e.key === 'Enter') bt.click(); };
-  montar(h('img', { src: 'logo.png?v=202612041400', alt: 'Logo', class: 'logo' }),
+  montar(h('img', { src: 'logo.png?v=202612142205', alt: 'Logo', class: 'logo' }),
     h('div', { class: 'card' }, h('h2', {}, 'Entrar'), h('p', { class: 'sub' }, 'Estoque e Devoluções: a sua senha abre a sua área.'), inp, msg && h('p', { class: 'erro' }, msg), bt));
 }
 
@@ -965,7 +965,7 @@ const ABAS_PESQ = { abertos: 'Abertos', estoque: '⏳ Aguardando disponibilidade
 const DICA_ABA_PESQ = { semcontato: 'Para tentar de novo mais tarde (fim de ano, fornecedor difícil).',
   estoque: 'O par está no catálogo do fornecedor, mas sem estoque: ficam no topo até chegar catálogo novo.',
   foracat: 'O fornecedor vende no Mercado Livre e não põe esses produtos no catálogo: já mapeados, ficam por último.',
-  renegociar: 'Com o preço do fornecedor a margem fica abaixo de 10%: negociar até o preço de compra ideal (20% no anúncio mais barato).',
+  renegociar: 'Com o preço do fornecedor a margem fica abaixo de 10%: negociar até o preço de compra ideal (metas de 10% e 20% vendendo no preço do nosso anúncio).',
   semcorr: 'Não é o mesmo produto. 🔀 = correspondência indireta (parecido, não o mesmo): revalidar quando chegar catálogo novo.' };
 // Situação vinda do Mac (14/12): tag no card e o rótulo do "Responder"
 const SIT_PESQ = { fornbuscar: ['🔍 Fornecedor a buscar', 'Responder (achei o fornecedor)'],
@@ -1037,9 +1037,9 @@ function cartaoPesq(c, filtro, marcar, lem) {
   else if (est === 'foracat') estado = [c.situacao && linha('❌ Não é o mesmo produto — correspondência indireta (parecido), já reavaliado'),
     tag(admin() ? '📕 Fora do catálogo do fornecedor — o fornecedor vende no ML e não põe no catálogo' : '📕 Fora do catálogo — o fornecedor vende no ML')];
   else if (est === 'fornbuscar') estado = [tag('🔍 Fornecedor a buscar')];
+  // 14/12: o admin vê as metas e a simulação no bloco do nosso produto (blocoRenegociacao); o Victor, só o preço de compra ideal
   else if (est === 'renegociar') estado = [tag('💬 Buscar renegociação'),
-    c.custo_ideal && h('div', {}, 'Preço de compra ideal: ', h('b', {}, reais(c.custo_ideal)), c.custo_max ? [' · ou até ', h('b', {}, reais(c.custo_max))] : ''),
-    admin() && c.custo_ideal_preco && linha(`${reais(c.custo_ideal)} = 20% e ${reais(c.custo_max)} = 10% de margem vendendo a ${reais(c.custo_ideal_preco)} (${c.custo_ideal_origem}, o mais barato que vimos)`)];
+    !admin() && c.custo_ideal && h('div', {}, 'Preço de compra ideal: ', h('b', {}, reais(c.custo_ideal)), c.custo_max ? [' · ou até ', h('b', {}, reais(c.custo_max))] : '')];
   else if (est === 'abertos') estado = [lem && lem.estado === 'cobrar' && tag(`🔔 Cobrar o fornecedor — ${lem.vez}ª vez`),
     reperguntarEm(c.resposta) && tag(`🔔 Perguntar de novo ao fornecedor: sem estoque desde ${dia(c.resposta.em)}`)];
   if (admin() && c.situacao_obs && SIT_PESQ[est]) estado.push(h('div', { class: 'sub pesq-obs' }, c.situacao_obs));
@@ -1084,13 +1084,15 @@ function cartaoPesq(c, filtro, marcar, lem) {
         c.pergunta && est !== 'estoque' && h('div', { class: 'pesq-pergunta' }, admin() ? '❓ aguardando o Victor: ' : '❓ Pergunta do admin: ', h('b', {}, c.pergunta),
           h('div', { class: 'sub' }, `desde ${quando(c.pergunta_desde)}`)),
         // 3) números
-        c.custo > 0 && est !== 'foracat' && linha(`Preço de compra sugerido: ${reais(c.custo)}`),
+        c.custo > 0 && est !== 'foracat' && linha(`${admin() ? 'Preço de compra analisado (inicial)' : 'Preço de compra sugerido'}: ${reais(c.custo)}`),  // 14/12: rótulo do admin
         linha(`Volume: ${volume}`),
         est !== 'foracat' && linha('Fornecedor: ', h('b', {}, c.fornecedor || '—'), c.codigo_fornecedor ? ` (cód. ${c.codigo_fornecedor})` : ''),
         est !== 'foracat' && linha('Telefone: ', tel(c.telefone), c.telefone_obs ? ` (${c.telefone_obs})` : ''),
         // 4) fotos dos compradores e PDF
         h('div', { class: 'opcoes' }, fotosCompradores(c), pdfAnalise(c, perfil) && h('button', { class: 'sec', onclick: () => verComprovante(c.pdf_id) }, '📄 PDF da análise')))),  // PDF: só admin
     anunciosPesq(c),
+    // 14/12: nosso produto (analisado → metas de 10% e 20% → simulação), separado do similar (informativo)
+    admin() && est === 'renegociar' && blocoRenegociacao(c),
     admin() && c.lucro_rs != null && est !== 'foracat' && h('details', { class: 'pesq-conta' }, h('summary', { class: 'sub' }, `Conta da pesquisa · ${String(c.margem_pct).replace('.', ',')}%`),
       h('div', {}, `Preço de venda ${reais(c.preco_venda)}`),
       h('div', {}, `− Custo do produto ${reais(c.custo)}`),
@@ -1100,6 +1102,7 @@ function cartaoPesq(c, filtro, marcar, lem) {
       (c.alternativas || []).length > 0 && h('div', { class: 'sub' }, 'Outros fornecedores: ' + c.alternativas.map(a => `${a.fornecedor} ${reais(a.custo)}`).join(' · '))),
     // 5) resposta atual
     comResp && h('div', { class: 'pesq-resp' }, ...respostaPesquisa(c, false, desatualizada)),
+    admin() && comResp && !desatualizada && blocoSimilar(c),
     // 6) histórico recolhido (respostas superadas e perguntas já respondidas)
     historico.length > 0 && h('details', { class: 'pesq-hist' }, h('summary', { class: 'sub' }, '🕘 Histórico'), ...historico),
     // 7) ações
@@ -1219,13 +1222,34 @@ function notaAnalise(c) {
 const pct = m => `${Number(m).toFixed(1).replace('.', ',')}%`;
 // Conta com o que o Victor respondeu (só admin; o servidor faz e só manda ao admin).
 function contaVictor(k, c) {
-  const titulo = k.origem === 'similar' ? ['Similar ', h('a', { href: k.link, target: '_blank', rel: 'noopener' }, 'anúncio'), ` vendendo a ${reais(k.preco_venda)}, comprando a ${reais(k.custo)}`]
+  const titulo = k.origem === 'similar' ? ['Similar ', h('a', { href: k.link, target: '_blank', rel: 'noopener' }, 'anúncio'), ` vendendo a ${reais(k.preco_venda)}, comprando a ${reais(k.custo)}`,
+      k.custo_fonte ? ` (${k.custo_fonte})` : k.custo_proprio === false ? ' (sem o custo do similar: usa o do nosso produto)' : '']
     : [`Com o preço do Victor: ${k.rotulo} a ${reais(k.custo)}, no anúncio do card (${reais(k.preco_venda)})`];
   // 14/12: a conta inteira (preço de venda, custo, comissão, frete, imposto, lucro)
   return h('div', { class: 'pesq-conta' }, h('div', { class: 'sub' }, ...titulo),
     h('div', {}, `Preço de venda ${reais(k.preco_venda)}`), h('div', {}, `− Custo ${reais(k.custo)}`),
     h('div', {}, `− Comissão ${reais(k.comissao_rs)} · − Frete ${reais(k.frete)} · − Imposto ${reais(k.imposto_rs)}`),
     h('div', { class: 'pesq-lucro' }, h('b', {}, `Lucro líquido ${reais(k.lucro_rs)}`), h('b', {}, pct(k.margem_pct))));
+}
+
+// Bloco do nosso produto no "Buscar renegociação" (operador 14/12; só admin): 1. analisado (inicial) → 2. metas de 10% e 20%
+// MANTENDO a venda do nosso anúncio → 3. simulação de cada meta (venda, custo, imposto, comissão/taxa, frete, lucro líquido).
+function blocoRenegociacao(c) {
+  const sim = simulacaoRenegociacao(c), pv = c.custo_ideal_preco || c.preco_venda;
+  const meta = (v, m) => v ? [h('b', {}, reais(v)), ` = ${m}%`] : '';
+  return h('div', { class: 'card pesq-bloco' }, h('b', {}, '🎯 Nosso produto — renegociação'),
+    c.custo > 0 && h('div', {}, '1. Analisado (inicial): compra ', h('b', {}, reais(c.custo)), c.margem_pct != null && c.preco_venda ? ` → ${pct(c.margem_pct)} vendendo a ${reais(c.preco_venda)}` : ''),
+    (c.custo_max || c.custo_ideal) && h('div', {}, `2. Metas de compra (venda fixa em ${reais(pv)}): `, meta(c.custo_max, 10), c.custo_max && c.custo_ideal ? ' · ' : '', meta(c.custo_ideal, 20)),
+    sim.length > 0 && h('div', {}, '3. Simulação'),
+    sim.map(l => h('div', { class: 'pesq-conta' }, h('div', { class: 'sub' }, `Meta ${l.meta}%: comprando a ${reais(l.custo)}`),
+      h('div', {}, `Preço de venda ${reais(l.preco_venda)}`), h('div', {}, `− Custo ${reais(l.custo)}`), h('div', {}, `− Imposto ${reais(l.imposto_rs)}`),
+      h('div', {}, `− Comissão/taxa ${reais(Math.round((l.comissao_rs + l.taxa_fixa) * 100) / 100)} · − Frete ${reais(l.frete)}`),
+      h('div', { class: 'pesq-lucro' }, h('b', {}, `Lucro líquido ${reais(l.lucro_rs)}`), h('b', {}, pct(l.margem_pct))))));
+}
+// Similar do Victor (14/12; só admin): informativo, não é o foco da negociação; conta com o custo do similar e a venda dele.
+function blocoSimilar(c) {
+  const ks = (c.contas_victor || []).filter(k => k.origem === 'similar');
+  return ks.length ? h('div', { class: 'card pesq-bloco' }, h('b', {}, '🔗 Similar (informativo, não é o foco da negociação)'), ks.map(k => contaVictor(k, c))) : null;
 }
 
 // Resposta do Victor no card: contato, fornecedores e preços achados, disponibilidade; admin vê a conta com cada preço.
@@ -1248,7 +1272,7 @@ function respostaPesquisa(c, historico = false, semVelhos = false) {  // semVelh
   (semVelhos ? [] : r.similares || []).forEach((x, i) => linhas.push(h('div', {}, '🔗 ', h('a', { href: x.link, target: '_blank', rel: 'noopener' },
     r.status === 'sem_correspondencia' ? 'Similar do nosso catálogo no ML' : similarDireto(c, x.link) ? 'Mesmo anúncio (correspondência direta)' : r.indireta === 'sim' && !r.catalogo && i === 0 ? 'Produto que mais corresponde' : 'Similar'),
     x.preco ? ` · vende por ${reais(x.preco)}` : '', admin() && x.preco_victor ? ` (o Victor escreveu ${reais(x.preco_victor)}; corrigido)` : '', r.indireta === 'sim' && !similarDireto(c, x.link) && [' ', tagIndireta()])));
-  if (admin()) (c.contas_victor || []).filter(k => !semVelhos || k.origem !== 'similar').forEach(k => linhas.push(contaVictor(k, c)));
+  if (admin()) (c.contas_victor || []).filter(k => k.origem !== 'similar').forEach(k => linhas.push(contaVictor(k, c)));  // similar: blocoSimilar
   return linhas;
 }
 
@@ -1685,7 +1709,7 @@ async function abrir() {
   catch (e) {
     if (MSG[e.message]) return telaEntrar(MSG[e.message]);
     status.textContent = '';
-    montar(h('img', { src: 'logo.png?v=202612041400', alt: 'Logo', class: 'logo' }),
+    montar(h('img', { src: 'logo.png?v=202612142205', alt: 'Logo', class: 'logo' }),
       h('div', { class: 'card' }, h('p', { class: 'erro' }, 'Sem conexão com o servidor.'), h('button', { class: 'enviar', onclick: abrir }, 'Tentar de novo')));
   }
 }
