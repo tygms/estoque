@@ -1,6 +1,6 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
 import { pesquisaNovas, pesquisaNovidade, pesquisaPerguntas, abaPesquisa, lembretePesquisa, gruposMargem, gruposPrioridade, LEMBRETE_PESQ, itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas, pendentesEntrada, idPendente, destinoNaoMesmo, ABA_DO_STATUS, ABA_DA_SITUACAO, tituloVinculado, similarDireto, reperguntarEm, somarDias, ESTOQUE_DIAS, pdfAnalise, simulacaoRenegociacao } from './regras.js?v=202612141941';
-import { categoriaPacote, CATS_PACOTE, TITULO_PACOTE, pesquisaTratada, ladoLacrada, topicosLacradas, idChamado, STATUS_CHAMADO, contarChamado, referenciaDesconto, pacoteChamado, LADOS, FILTROS_LACRADA, filtrarLacradas, historicoAviso, contadorAviso, topicosPesquisaParada, REGRAS_PEND, TIPOS_PEND, tipoItemPend, quandoContaPend, textoCobranca, semRepetirLacradas, unidadesPend, contagemPend, totalNovas, rotuloContador, lotesVisto } from './pendencias.js?v=202612150127';
+import { categoriaPacote, CATS_PACOTE, TITULO_PACOTE, pesquisaTratada, ladoLacrada, topicosLacradas, idChamado, STATUS_CHAMADO, contarChamado, referenciaDesconto, pacoteChamado, LADOS, FILTROS_LACRADA, filtrarLacradas, historicoAviso, contadorAviso, topicosPesquisaParada, REGRAS_PEND, TIPOS_PEND, tipoItemPend, quandoContaPend, textoCobranca, semRepetirLacradas, unidadesPend, contagemPend, totalNovas, rotuloContador, lotesVisto } from './pendencias.js?v=202612150142';
 import { errosAbertos, errosNovos, porSistema, vezesErro, historicoErro, ondeErro, quandoErro } from './erros.js?v=202612142330';
 import { FILTROS_MOTOBOY, contarMotoboys, filtrarMotoboys, tituloMotoboy, situacaoMotoboy, linhaTempoMotoboy, conciliacaoLacradas, avisoLacrada } from './motoboys.js?v=202612150017';
 
@@ -350,7 +350,9 @@ function cartaoPesqParada(p) {
   return h('div', { class: 'card' }, h('b', {}, p.titulo), h('div', { class: 'sub' }, `${p.folha ? 'Folha' : 'Produto'} parado desde ${dataBr(p.em)}`),
     t.problema && topico('Problema', t.problema),
     t.produto && topico('Produto do fornecedor', t.produto.texto,
-      t.produto.pdf && h('div', {}, '📄 ', t.produto.pdf.link ? link([`Catálogo: ${t.produto.pdf.texto}`, t.produto.pdf.link]) : `Catálogo: ${t.produto.pdf.texto} (só no Mac)`)),
+      // 15/12: só a página, dentro do app (recorte do produto pequeno; toque abre a página inteira); o link do Drive fica de reserva
+      t.produto.imagem && imagemPrivada(t.produto.imagem.recorte || t.produto.imagem.pagina, 'max-width:220px;max-height:220px;margin-top:4px;border-radius:4px', t.produto.imagem.pagina),
+      t.produto.pdf && h('div', {}, '📄 ', t.produto.pdf.link ? link([`Catálogo inteiro no Drive: ${t.produto.pdf.texto}`, t.produto.pdf.link]) : `Catálogo: ${t.produto.pdf.texto} (só no Mac)`)),
     t.anuncios.length > 0 && topico('Anúncios do Mercado Livre', h('ul', { style: 'list-style:none;padding-left:0' }, t.anuncios.map(a =>
       h('li', { style: 'display:flex;gap:8px;align-items:flex-start;margin:6px 0' },
         a.foto ? h('img', { src: a.foto, alt: '', loading: 'lazy', style: 'width:56px;height:56px;object-fit:contain;flex:none;background:#fff;border-radius:4px' })
@@ -1274,7 +1276,9 @@ function cartaoPesq(c, filtro, marcar, lem) {
         est !== 'foracat' && linha('Fornecedor: ', h('b', {}, c.fornecedor || '—'), c.codigo_fornecedor ? ` (cód. ${c.codigo_fornecedor})` : ''),
         est !== 'foracat' && linha('Telefone: ', tel(c.telefone), c.telefone_obs ? ` (${c.telefone_obs})` : ''),
         // 4) fotos dos compradores e PDF
-        h('div', { class: 'opcoes' }, fotosCompradores(c), pdfAnalise(c, perfil) && h('button', { class: 'sec', onclick: () => verComprovante(c.pdf_id) }, '📄 PDF da análise')))),  // PDF: só admin
+        h('div', { class: 'opcoes' }, fotosCompradores(c), pdfAnalise(c, perfil) && h('button', { class: 'sec', onclick: () => verComprovante(c.pdf_id) }, '📄 PDF da análise'),
+          // 15/12: página do catálogo do custo, imagem privada (o servidor só manda `pagina_id` ao admin)
+          admin() && c.pagina_id && h('button', { class: 'sec', onclick: () => abrirModal(imagemPrivada(c.pagina_id, 'width:100%;height:auto')) }, '📒 Página do catálogo')))),  // PDF: só admin
     anunciosPesq(c),
     // 14/12: nosso produto (analisado → metas de 10% e 20% → simulação), separado do similar (informativo)
     admin() && est === 'renegociar' && blocoRenegociacao(c),
@@ -1842,6 +1846,16 @@ function telaBase() {
 }
 
 // ---------- Financeiro (admin) ----------
+// 15/12: imagem privada do Drive (página do catálogo) dentro do app: carrega pelo `baixar` (admin); toque amplia num quadro.
+const imgPrivadas = {};
+function imagemPrivada(fileId, estilo, ampliar) {
+  const img = h('img', { alt: 'Página do catálogo', style: estilo + ';cursor:zoom-in;background:#fff', title: 'Toque para ampliar' });
+  const msg = h('span', { class: 'sub' }, 'carregando a página do catálogo…');
+  (imgPrivadas[fileId] ||= post('baixar', { file_id: fileId }).then(r => URL.createObjectURL(new Blob([Uint8Array.from(atob(r.base64), c => c.charCodeAt(0))], { type: r.tipo }))))
+    .then(url => { img.src = url; msg.remove(); }, e => { delete imgPrivadas[fileId]; msg.textContent = 'não abriu a página: ' + (e.message || e); img.remove(); });
+  img.onclick = () => { const alvo = ampliar || fileId; abrirModal(imagemPrivada(alvo, 'width:100%;height:auto', alvo)); };
+  return h('div', {}, img, msg);
+}
 async function verComprovante(fileId) {
   const janela = window.open('', '_blank');
   try {

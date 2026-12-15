@@ -107,8 +107,10 @@ export function topicosPesquisaParada(p) {
   const juntar = (...l) => l.filter(v => v !== '' && v != null && v !== false).join(' · ');
   const produto = x.folha ? null : f
     ? { texto: juntar(f.nome, [f.fornecedor, f.codigo].filter(Boolean).join(' '), custo(f.custo), f.un_cx && `cx ${f.un_cx}`),
-        pdf: f.arquivo ? { texto: juntar(f.arquivo, f.pagina && `página ${f.pagina}`), link: f.link_pdf || null } : null }
-    : (x.fornecedor || x.codigo || x.custo) ? { texto: juntar([x.fornecedor, x.codigo].filter(Boolean).join(' '), custo(x.custo), x.un_cx && `cx ${x.un_cx}`), pdf: null } : null;
+        pdf: f.arquivo ? { texto: juntar(f.arquivo, f.pagina && `página ${f.pagina}`), link: f.link_pdf || null } : null,
+        // 15/12: a página (e o recorte do produto) em pasta privada do Drive; a tela abre pelo `baixar` (admin)
+        imagem: f.pagina_id || f.recorte_id ? { recorte: f.recorte_id || null, pagina: f.pagina_id || null } : null }
+    : (x.fornecedor || x.codigo || x.custo) ? { texto: juntar([x.fornecedor, x.codigo].filter(Boolean).join(' '), custo(x.custo), x.un_cx && `cx ${x.un_cx}`), pdf: null, imagem: null } : null;
   const anuncios = (x.anuncios || []).map(a => ({
     texto: juntar(a.mlb || (a.rank_pos != null ? `#${a.rank_pos} do ranking` : ''), !a.link_ml && 'anúncio não identificado',
       papel(a.papel), a.vendedor, brl(a.preco),
