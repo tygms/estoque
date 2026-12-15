@@ -8,6 +8,7 @@ export const CATS_PACOTE = [
   ['extravio', '📦 Extravio que a plataforma não pagou', p => p.tipo === 'chamado' && /extravio/i.test(p.titulo)],
   ['naoachado', '📦 Pacote não achado há 15 dias ou mais (abrir chamado)', p => p.tipo === 'chamado' && /não achado há/.test(p.titulo)],
   ['desfecho', '📦 Desfecho automático: aguardando validação do Renato', p => p.tipo === 'disputa' && /desfecho automático/.test(p.titulo)],
+  ['extraviada', '📦 Extraviadas: já descontadas dos motoboys', p => p.tipo === 'disputa' && /extraviado — já descontado dos motoboys/.test(p.titulo)],  // operador 15/12
   ['naoretorna', '📦 Produtos que não retornam', p => p.tipo === 'disputa' && /produto que não retorna/.test(p.titulo)],
   ['full', '🚚 Retirada no Full', p => p.tipo === 'disputa' && /retirada no Full/i.test(p.titulo)],
   ['sempedido', '📦 Pacote sem pedido', p => p.tipo === 'sem_pedido'],
