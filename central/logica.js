@@ -440,7 +440,12 @@
     if (r.nao_recebido) return { linhas: [["Recebido no galpão?", "Não (Renato)"]], drive: "https://drive.google.com/drive/search?q=" + encodeURIComponent(pedido),
                                  aviso: "Parte preparada: devolução não localizada no recebimento" };
     var sn = function (x) { return x === "sim" ? "Sim" : x === "nao" ? "Não" : "—"; };
-    var linhas = Object.keys(r.marcacoes || {}).map(function (k) { return [PERGUNTAS_RENATO[k] || k, k === "nosso_obs" ? r.marcacoes[k] || "—" : sn(r.marcacoes[k])]; });
+    var m = r.marcacoes || {};
+    // detalhe (opções/observação) vai na linha da pergunta; teste por parte com o nome dela (operador 14/12, microfones)
+    var rotulo = function (k) { return PERGUNTAS_RENATO[k] || (/^func_/.test(k) ? "Liga e funciona: " + k.slice(5).replace(/_/g, " ") + "?" : k); };
+    var detalhe = function (k) { return [].concat(m[k + "_opc"] || [], String(m[k + "_obs"] || "").trim() ? [String(m[k + "_obs"]).trim()] : []); };
+    var linhas = Object.keys(m).filter(function (k) { return k === "nosso_obs" || !/_(opc|obs)$/.test(k); }).map(function (k) {
+      return [rotulo(k), k === "nosso_obs" ? m[k] || "—" : [sn(m[k])].concat(detalhe(k)).join(" · ")]; });
     var falta = (r.faltando || []).concat((r.outro || "").trim() ? [r.outro.trim()] : []);
     if (falta.length) linhas.push(["Faltou", falta.join(", ")]);
     (r.unidades || []).forEach(function (u, i) {
@@ -452,6 +457,53 @@
              aviso: r.video_erro ? "O vídeo não converteu: conferir no Drive antes de aprovar" : null };
   }
 
+  // --- Anexos da disputa escolhidos pelo operador (14/12): Aprovado/Reprovado em cada foto ou vídeo; só os aprovados vão à
+  // plataforma. Perfil com `max_anexos_disputa`: de 1 até ele, obrigatório. Sem ele: sem marcar nada vale a sugestão do programa.
+  var ROTULO_PROVA = { video_abertura: "Vídeo do pacote", foto_close: "Problema mais grave", foto_menor: "Problema menor",
+    foto_extra: "Mais uma prova", foto_etiqueta: "Etiqueta", foto_mesa: "Mesa" };
+  var nomeDoArquivo = function (a) { return String(a || "").split("/").pop(); };
+  var maxAnexos = function (perfil) { return (perfil && perfil.max_anexos_disputa) || null; };
+  function anexosDaDisputa(doc, parte) {
+    if (!parte || parte.acao_extra !== "devolucao_plataforma" || !/^DISPUTA/.test(parte.motivo || "")) return [];
+    var r = ((doc && doc.validacao) || {}).renato || {}, ids = {};
+    (r.midia || []).forEach(function (x) { if (x && x.nome) ids[x.nome] = x.file_id; });
+    var nomes = [];
+    (r.arquivos || []).map(nomeDoArquivo).concat(parte.midia || []).forEach(function (n) { if (n && nomes.indexOf(n) < 0) nomes.push(n); });
+    return nomes.map(function (n) {
+      var campo = Object.keys(ROTULO_PROVA).filter(function (c) { return n.indexOf(c) === 0; })[0];
+      return { nome: n, rotulo: campo ? ROTULO_PROVA[campo] : "Arquivo", video: /\.(mp4|mov|webm|mkv|avi)$/i.test(n),
+               sugerido: (parte.midia || []).indexOf(n) >= 0, file_id: ids[n] || null };
+    });
+  }
+  function ehDisputaComAnexos(doc, parte) { return anexosDaDisputa(doc, parte).length > 0; }
+  function marcarAnexo(escolha, nome, valor, perfil) {
+    var e = {}, max = maxAnexos(perfil); Object.keys(escolha || {}).forEach(function (k) { e[k] = escolha[k]; });
+    if (valor === "aprovado" && max && e[nome] !== "aprovado" && Object.keys(e).filter(function (k) { return e[k] === "aprovado"; }).length >= max)
+      return { escolha: escolha || {}, aviso: "Na " + perfil.loja + " vão no máximo " + max + " anexos: reprove um antes de aprovar este." };
+    e[nome] = valor;
+    return { escolha: e, aviso: null };
+  }
+  function camposDosAnexos(doc, parte, escolha, perfil) {
+    var a = anexosDaDisputa(doc, parte), e = escolha || {};
+    if (!a.length) return null;
+    var com = function (v) { return a.filter(function (x) { return e[x.nome] === v; }).map(function (x) { return x.nome; }); };
+    if (!maxAnexos(perfil) && !com("aprovado").length && !com("reprovado").length) return null;
+    return { anexos_aprovados: com("aprovado"), anexos_reprovados: com("reprovado") };
+  }
+  function bloqueioAnexos(doc, parte, escolha, perfil) {
+    var max = maxAnexos(perfil);
+    if (!max || !ehDisputaComAnexos(doc, parte)) return null;
+    var n = camposDosAnexos(doc, parte, escolha, perfil).anexos_aprovados.length;
+    if (!n) return "Aprove pelo menos um anexo: na " + perfil.loja + " a disputa não vai sem anexo.";
+    return n > max ? "Na " + perfil.loja + " vão no máximo " + max + " anexos." : null;
+  }
+  function escolhaDaDecisao(dec) {
+    var e = {};
+    ((dec && dec.anexos_aprovados) || []).forEach(function (n) { e[n] = "aprovado"; });
+    ((dec && dec.anexos_reprovados) || []).forEach(function (n) { e[n] = "reprovado"; });
+    return e;
+  }
+
   var api = {
     codigoPesquisa: codigoPesquisa, buscarPesquisa: buscarPesquisa, linkValido: linkValido, linkCurto: linkCurto, rotuloLink: rotuloLink, partesComLinks: partesComLinks,
     abaDoCaso: abaDoCaso, parteAguarda: parteAguarda, decisaoAtual: decisaoAtual, ordenar: ordenar, urgente: urgente, cabecalho: cabecalho,
@@ -459,6 +511,8 @@
     botoesDoCaso: botoesDoCaso, contadores: contadores, podeRedesenhar: podeRedesenhar,
     decisaoAprovar: decisaoAprovar, decisaoFalha: decisaoFalha,
     extraAoAprovar: extraAoAprovar, decisoesDaEquipe: decisoesDaEquipe,
+    anexosDaDisputa: anexosDaDisputa, ehDisputaComAnexos: ehDisputaComAnexos, marcarAnexo: marcarAnexo, camposDosAnexos: camposDosAnexos,
+    bloqueioAnexos: bloqueioAnexos, escolhaDaDecisao: escolhaDaDecisao,
     conferenciaRenato: conferenciaRenato, seloConfianca: seloConfianca, parteDaConfianca: parteDaConfianca, desfechoSugestao: desfechoSugestao, resumoIA: resumoIA,
   };
   g.Logica = api;

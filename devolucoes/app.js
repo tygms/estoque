@@ -1,7 +1,7 @@
 // Tela do Renato (design 03/12). Dados: backend Apps Script (CONTRATO.md). Nada de dado do comprador aqui.
 import { abrirCamera } from './camera.js?v=202612081800';
 import { lerCodigo } from './leitor.js?v=202612081800';
-import { aba, ABAS, expandir, bonito, acharLido, acharPacote, candidatos, codigoNi, niDoCaso, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612081800';
+import { abreDetalhe, camposDaPlataforma, trocarNoCampo, evidenciasQueVao, aba, ABAS, expandir, bonito, acharLido, acharPacote, candidatos, codigoNi, niDoCaso, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612142202';
 import { haQuanto, QUEM, saidasPorDia, saidasReais, saldos } from '../regras.js?v=202612081800';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbxtEOzAMY1nbEFzHWWwwqafz8I38sEYDo7k69J7G4dbZhy1SGYMvHSwgcl8awXonbYz/exec';  // backend Apps Script
@@ -609,6 +609,7 @@ function telaTicket(t, erro = '') {
   const campoFoto = c => h('div', { class: 'campo' }, h('div', {}, h('b', {}, c.texto), c.dica ? h('div', { class: 'sub' }, c.dica) : null,
       h('div', { class: 'thumbs' }, arqs(c.id).map(a => h('span', {}, a.estado === 'ok' ? '✓ ' + a.nome : a.estado === 'erro' ? '✗ Falhou (toque para refazer)' : '… Enviando')))),
     h('button', { onclick: async () => { const cap = await camera(c.modo); if (!cap) return;
+      r.arquivos = trocarNoCampo(r.arquivos, c.id, t.plataforma);  // Shopee: uma prova por campo; a nova troca a anterior (14/12)
       const p = subir(t, c.id, cap); de_novo();
       try { await p; } catch (e) { return telaSenha('Senha do dia mudou: digite a nova. Nada se perdeu: o arquivo é reenviado ao entrar.'); }
       if (atual === t.uid && !document.querySelector('.cam')) de_novo(); } }, '📷'));
@@ -635,7 +636,8 @@ function telaTicket(t, erro = '') {
         oninput: e => { u.outro = e.target.value; salvar(); } })),
     h('div', { class: 'card' }, h('b', {}, 'Como está o produto?'), h('p', { class: 'sub' }, 'Responda Sim ou Não em cada pergunta.'), ...perguntas(t.grupo, p1.inspecao, u, p1.kit).filter(p => !i || !PACOTE.includes(p.id)).map(p => h('div', { class: 'campo' }, p.texto, sn(u.marcacoes, p.id, de_novo),
         // inspeção marcada "sim": observação opcional (ex.: porta USB torta), operador 04/12
-        p.inspecao && u.marcacoes[p.id] === 'sim' ? h('div', { class: 'opcoes' }, (p.opcoes || []).length ? h('p', { class: 'sub' }, 'Marque o que encontrou:') : null,
+        // teste com "Não" (operador 14/12): abre o formulário do defeito, como a inspeção com "Sim"
+        abreDetalhe(p, u.marcacoes[p.id]) ? h('div', { class: 'opcoes' }, (p.opcoes || []).length ? h('p', { class: 'sub' }, p.defeito ? 'Qual é o defeito? Marque:' : 'Marque o que encontrou:') : null,
           ...(p.opcoes || []).map(o => h('label', { class: 'chk' }, h('input', { type: 'checkbox', ...((u.marcacoes[p.id + '_opc'] || []).includes(o) ? { checked: '' } : {}),
             onchange: e => { const a = u.marcacoes[p.id + '_opc'] || []; u.marcacoes[p.id + '_opc'] = e.target.checked ? [...a, o] : a.filter(x => x !== o); salvar(); } }), bonito(o))),
           h('input', { type: 'text', placeholder: 'Observação (opcional)', value: u.marcacoes[p.id + '_obs'] || '',
@@ -652,7 +654,7 @@ function telaTicket(t, erro = '') {
     try { await post('responder', payload); concluir(payload); }
     catch (e) { telaTicket(t, 'Não enviou (' + e.message + ').'); } } }, 'Este pacote NÃO chegou');
   const enviar = h('button', { class: 'enviar', onclick: async () => {
-    const ok = (r.arquivos || []).filter(a => a.estado === 'ok');
+    const ok = evidenciasQueVao(r.arquivos, t.plataforma);  // Shopee: só as 3 provas (operador 14/12)
     if (faltaSku(t)) return telaTicket(t, SEM_SKU);
     const v = podeEnviarTodas(t, resumoArquivos(r.arquivos || []), us.map(u => ({ voltou: u.voltou, faltando: u.faltando, outro: u.outro, estoque: u.estoque, marcacoes: u.marcacoes })));
     if (!v.ok) return telaTicket(t, v.motivo);
@@ -676,7 +678,8 @@ function telaTicket(t, erro = '') {
       t.feito ? [h('b', {}, 'O que já fizemos'), h('p', {}, t.feito)] : null,
       h('b', {}, 'O que provar ou testar'), h('p', {}, t.testar)),
     h('div', { class: 'card' }, h('b', {}, 'Fotos e vídeo'), h('button', { class: 'sec', style: 'margin:6px 0', onclick: () => modalModelos() }, 'Ver como fazer'),
-      ...CAMPOS.map(campoFoto)),
+      t.plataforma === 'shopee' ? h('p', { class: 'sub' }, 'Shopee: 3 provas por disputa, uma em cada campo. Tirar de novo troca a anterior.') : null,
+      ...CAMPOS.filter(c => camposDaPlataforma(t.plataforma).includes(c.id)).map(campoFoto)),
     faltaSku(t) ? h('p', { class: 'sub' }, 'Confirme o produto lá em cima: aí aparecem as perguntas dele.') : us.map((u, i) => cartoes(u, i)),
     erro ? h('p', { class: 'erro' }, bonito(erro)) : null,
     t.faixa !== 'a_caminho' ? naoChegou : null,

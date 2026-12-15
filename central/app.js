@@ -34,6 +34,7 @@
   const editando = new Set(), abertos = new Set();  // textarea liberada; campo de motivo aberto
   const escolhas = {};    // doc.id → ação de mediação marcada
   const imgs = {};        // uid → [{id, url}]
+  const escolhaAnexos = {};  // uid → { nome do arquivo: "aprovado" | "reprovado" } (anexos da disputa, operador 14/12)
   const filas = {};       // doc.id → promessa da última gravação (uma de cada vez por doc)
 
   try {
@@ -136,11 +137,11 @@
   const textoBase = (dec, parte) => (!antiga(dec) && dec && dec.mensagem_editada) || parte.mensagem || "";
   function decidir(doc, uid, d, okTxt, extra) {
     const dec = (doc.decisoes || {})[uid];
-    if (antiga(dec)) for (const k of ["mensagem_editada", "mensagem_aprovada", "nota", "imagens"]) {
+    if (antiga(dec)) for (const k of ["mensagem_editada", "mensagem_aprovada", "nota", "imagens", "anexos_aprovados", "anexos_reprovados"]) {
       if (dec[k] != null && !(k in d)) d[k] = k === "imagens" ? [] : null;
     }
     return gravar(doc, { ...(extra || {}), decisoes: { [uid]: { ...d, ...assinatura(doc) } } }, doc.id + "|" + uid, okTxt)
-      .then(ok => { if (ok) { delete imgs[uid]; delete mexidas[uid]; } return ok; });
+      .then(ok => { if (ok) { delete imgs[uid]; delete mexidas[uid]; delete escolhaAnexos[uid]; } return ok; });
   }
 
   // --- Imagens coladas (Ctrl+V) ou escolhidas: sobem para os arquivos da Central e vão junto da aprovação.
@@ -180,6 +181,44 @@
     });
     desenhar();
     return lista;
+  }
+
+  // --- Anexos da disputa (operador 14/12): Aprovado/Reprovado em cada foto ou vídeo; só os aprovados vão à plataforma.
+  const escolhaDe = (uid, dec) => escolhaAnexos[uid] || (escolhaAnexos[uid] = Logica.escolhaDaDecisao(antiga(dec) ? null : dec));
+  // Foto/vídeo pelo backend das devoluções (ver_arquivo, só admin; a mesma senha do app). Só foto e vídeo abrem aqui.
+  const API_RENATO = location.hostname === "localhost" ? "/api-teste-renato" : "https://script.google.com/macros/s/AKfycbxtEOzAMY1nbEFzHWWwwqafz8I38sEYDo7k69J7G4dbZhy1SGYMvHSwgcl8awXonbYz/exec";
+  async function verAnexo(a, caixa) {
+    caixa.replaceChildren(el("p", { class: "ref" }, a.video ? "abrindo o vídeo… (pode demorar)" : "abrindo a foto…"));
+    try {
+      const j = await (await fetch(API_RENATO, { method: "POST", body: JSON.stringify({ acao: "ver_arquivo", senha: SENHA, dispositivo: DISP, file_id: a.file_id }) })).json();
+      if (j.erro) throw new Error(j.erro);
+      const tipo = /^(image\/(jpeg|png|webp|heic|heif)|video\/[a-z0-9.+-]+)$/i.test(j.tipo || "") ? j.tipo : "application/octet-stream";
+      const url = URL.createObjectURL(new Blob([Uint8Array.from(atob(j.base64), c => c.charCodeAt(0))], { type: tipo }));
+      caixa.replaceChildren(tipo.startsWith("video") ? el("video", { src: url, controls: "", playsinline: "", class: "midia-anexo" })
+        : el("img", { src: url, alt: a.rotulo, class: "midia-anexo" }));
+    } catch (e) { caixa.replaceChildren(el("p", { class: "alerta" }, "Não abriu (" + e.message + "): veja no Drive, no fim do cartão.")); }
+  }
+  function areaAnexosDisputa(doc, parte, dec) {
+    const p = perfilDe(doc), caixa = el("div", { class: "anexos-disputa" }), max = p.max_anexos_disputa;
+    const desenhar = aviso => {
+      const e = escolhaDe(parte.uid, dec), bloq = Logica.bloqueioAnexos(doc, parte, e, p);
+      caixa.replaceChildren(el("div", { class: "label" }, "Anexos da disputa: aprove o que vai à plataforma" + (max ? ` (de 1 a ${max})` : "")),
+        ...Logica.anexosDaDisputa(doc, parte).map(a => {
+          const ver = el("div", { class: "ver-anexo" });
+          return el("div", { class: "anexo-disputa" + (e[a.nome] ? " " + e[a.nome] : "") },
+            el("div", { class: "linha-anexo" }, el("span", { class: "nome-anexo" }, el("b", {}, a.rotulo), ` · ${a.nome}${a.sugerido ? " · sugerido" : ""}`),
+              a.file_id ? el("button", { type: "button", class: "btn", onclick: () => verAnexo(a, ver) }, a.video ? "▶ Ver vídeo" : "Ver foto") : null,
+              ...["aprovado", "reprovado"].map(v => el("button", { type: "button", "aria-pressed": String(e[a.nome] === v),
+                class: "btn " + (e[a.nome] === v ? "on marca-" + v : "sec"),
+                onclick: () => { const r = Logica.marcarAnexo(e, a.nome, v, p); escolhaAnexos[parte.uid] = r.escolha; desenhar(r.aviso); } },
+                (e[a.nome] === v ? (v === "aprovado" ? "✓ " : "✗ ") : "") + (v === "aprovado" ? "Aprovado" : "Reprovado")))),
+            ver);
+        }),
+        ...(aviso || bloq ? [el("p", { class: "alerta" }, aviso || bloq)] : []),
+        el("p", { class: "ref" }, max ? "Só os aprovados vão à plataforma." : "Só os aprovados vão à plataforma; sem marcar nenhum, vão os sugeridos."));
+    };
+    desenhar();
+    return caixa;
   }
 
   // --- Texto para o cliente: termos proibidos do perfil do caso + limite do perfil (assistente: sem filtro).
@@ -229,7 +268,9 @@
     const faixa = el("div", { class: "faixa" }, cx.cabeca, cx.box, cx.alerta);
     const convite = Logica.textoConvite(parte);
     if (convite) faixa.append(el("p", { class: "ref" }, el("b", {}, "Vai junto: "), convite, " (enviado logo depois do texto)"));
-    if (parte.midia && parte.midia.length) faixa.append(el("p", { class: "ref" }, el("b", {}, "Imagem que vai junto: "), parte.midia.join(", "), " (o envio sobe junto com o texto)"));
+    const comAnexos = Logica.ehDisputaComAnexos(doc, parte);
+    if (parte.midia && parte.midia.length && !comAnexos) faixa.append(el("p", { class: "ref" }, el("b", {}, "Imagem que vai junto: "), parte.midia.join(", "), " (o envio sobe junto com o texto)"));
+    if (comAnexos) faixa.append(areaAnexosDisputa(doc, parte, dec));
     const comImagens = Logica.aceitaImagens(parte);
     if (comImagens) faixa.append(areaImagens(parte.uid, dec, cx.box));
     const acoes = el("div", { class: "actions" });
@@ -237,7 +278,10 @@
       if (b === "aprovar" || b === "escrever") {
         const btn = el("button", { class: "btn primary", type: "button", onclick: () => {
           if (comImagens && aindaSubindo(parte.uid)) return;
+          const bloq = comAnexos && Logica.bloqueioAnexos(doc, parte, escolhaDe(parte.uid, dec), perfilDe(doc));
+          if (bloq) return toast(bloq, "no");
           const d = Logica.decisaoAprovar(base, cx.box.value, escrever);
+          if (comAnexos) Object.assign(d, Logica.camposDosAnexos(doc, parte, escolhaDe(parte.uid, dec), perfilDe(doc)) || {});
           const im = comImagens ? imagensDe(parte.uid, dec) : [];
           if (im.length || (dec && (dec.imagens || []).length)) d.imagens = im.slice();
           btn.disabled = true;
@@ -312,12 +356,19 @@
     // Imagem também na falha: "Tentar de novo" leva o anexo (TD37, 05/11).
     const comImagens = !!cx && Logica.aceitaImagens(parte);
     if (comImagens) faixa.append(areaImagens(parte.uid, dec, cx.box));
+    // anexos da disputa também no "Tentar de novo" (14/12): parte da escolha que já foi
+    const comAnexos = Logica.ehDisputaComAnexos(doc, parte);
+    if (comAnexos && !escolhaAnexos[parte.uid]) escolhaAnexos[parte.uid] = Logica.escolhaDaDecisao(dec);
+    if (comAnexos) faixa.append(areaAnexosDisputa(doc, parte, dec));
     const nota = campoTexto(chave + "|nota", "", { linha: true, html: { placeholder: "Nota interna (opcional)", "aria-label": "Nota interna" } });
     const acoes = el("div", { class: "actions" });
     for (const b of Logica.botoes(doc, parte, perfilDe(doc))) {
       const btn = el("button", { class: "btn" + (b === "tentar_de_novo" ? " primary" : ""), type: "button", onclick: () => {
         if (b === "tentar_de_novo" && comImagens && aindaSubindo(parte.uid)) return;
+        const bloq = b === "tentar_de_novo" && comAnexos && Logica.bloqueioAnexos(doc, parte, escolhaDe(parte.uid, dec), perfilDe(doc));
+        if (bloq) return toast(bloq, "no");
         const d = Logica.decisaoFalha(b, base, cx ? cx.box.value : null, comImagens ? imagensDe(parte.uid, dec) : []);
+        if (b === "tentar_de_novo" && comAnexos) Object.assign(d, Logica.camposDosAnexos(doc, parte, escolhaDe(parte.uid, dec), perfilDe(doc)) || {});
         if (nota.value.trim()) d.nota = nota.value.trim();
         btn.disabled = true;
         decidir(doc, parte.uid, d, FALHAS[b]);

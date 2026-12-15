@@ -60,6 +60,8 @@ const FRASES = {
   'receptor quebrado ou entortado': 'O receptor está quebrado ou torto?', 'não liga ou não carrega': 'Tem problema para ligar ou carregar?',
   'não conecta no Bluetooth ou o som falha': 'Tem problema no Bluetooth ou no som?', 'luz RGB falhando': 'A luz RGB está falhando?',
   'liga e funciona: microfones': 'Os microfones ligam e funcionam?', 'liga e funciona: receptor': 'O receptor liga e funciona?',
+  'liga e funciona: microfone direito': 'O microfone direito liga e funciona?', 'liga e funciona: microfone esquerdo': 'O microfone esquerdo liga e funciona?',
+  'liga e funciona: microfone que voltou': 'O microfone que voltou liga e funciona?',
   'liga e funciona: controle': 'O controle liga e funciona?' };
 const NOMES_PECA = { 'caixa': 'Caixa do produto', 'receptor USB 2.4 GHz': 'Receptor USB 2,4 GHz', '1 par de grips': 'Par de grips', 'cabo USB': 'Cabo USB',
   'carregador/cabo': 'Carregador ou cabo', '64 bits': '64 bits (pontas)', 'blister': 'Embalagem (blister)', 'entortado': 'Torto' };
@@ -86,16 +88,25 @@ export function perguntas(grupo, inspecao = [], r = {}, kit = []) {
   if (temTeste) {
     base = base.filter(p => p.id !== 'funciona');
     inspecao = m.vazio === 'sim' ? []
-      : inspecao.filter(i => !(falta.includes('receptor') && /receptor/.test(i.texto)) && !(falta.includes('2 microfones') && /microfones/.test(i.texto)));
+      : inspecao.filter(i => !(falta.includes('receptor') && /receptor/.test(i.texto)) && !(falta.includes('2 microfones') && /microfone/.test(i.texto)));
+    // Um microfone só voltou (operador 14/12): direito e esquerdo viram uma pergunta, "o microfone que voltou".
+    const mics = inspecao.filter(i => i.teste && /^microfone (direito|esquerdo)$/.test(i.parte || ''));
+    if (falta.includes('1 microfone') && mics.length === 2)
+      inspecao = inspecao.flatMap(i => i === mics[0] ? [{ ...i, id: 'func_microfones', texto: 'liga e funciona: microfone que voltou', parte: 'microfone que voltou' }]
+        : i === mics[1] ? [] : [i]);
   }
   // Queda/mau uso por último: o Renato marca depois de olhar cada parte (operador 04/12).
   const fim = comQueda ? [] : base.filter(p => p.id === 'mau_uso');
-  const testes = inspecao.filter(i => i.teste).map(i => ({ id: i.id, texto: frase(i.texto) }));
+  // Teste com "Não" abre o formulário do defeito (operador 14/12): o que falhou + observação.
+  const testes = inspecao.filter(i => i.teste).map(i => ({ id: i.id, texto: frase(i.texto), defeito: true, opcoes: i.opcoes || [] }));
   const meio = base.filter(p => (p.id !== 'arranhoes' || !doProduto) && p.id !== 'mau_uso');
   return [...meio, ...testes,
     ...inspecao.filter(i => !i.teste).map(i => ({ id: i.id, texto: frase(i.texto, i.dica), inspecao: !i.ok, nome: i.texto, opcoes: i.opcoes || [] })),
     ...fim];
 }
+
+// Resposta que abre o detalhe (opções + observação): item da inspeção com "Sim"; teste de funcionamento com "Não".
+export const abreDetalhe = (p, v) => !!((p.inspecao && v === 'sim') || (p.defeito && v === 'nao'));
 
 // Peça que vem em par (microfones, clipes, ímãs): faltou → voltou um ou nenhum? Fica em `faltando` como "1 clipe" ou "2 clipes".
 export const opcoesPar = item => ({ um: '1 ' + item.replace(/s$/, ''), nenhum: '2 ' + item });
@@ -107,7 +118,7 @@ export function marcacoesFinais(t, r) {
   if (m.nosso === 'nao') return { nosso: 'nao', nosso_obs: (m.nosso_obs || '').trim() };
   if (!(t.inspecao || []).length) return temCaixa(t.kit) ? Object.fromEntries(Object.entries(m).filter(([k]) => !PERGUNTAS_DA_CAIXA.includes(k))) : m;
   const out = m.nosso ? { nosso: m.nosso } : {};
-  for (const p of perguntas(t.grupo, t.inspecao, r, t.kit)) for (const k of [p.id, p.id + '_opc', p.id + '_obs']) if (m[k] !== undefined) out[k] = m[k];
+  for (const p of perguntas(t.grupo, t.inspecao, r, t.kit)) for (const k of [p.id, ...(abreDetalhe(p, m[p.id]) ? [p.id + '_opc', p.id + '_obs'] : [])]) if (m[k] !== undefined) out[k] = m[k];
   if (t.inspecao.some(i => i.teste) && (PERGUNTAS[t.grupo] || PERGUNTAS.defeito).some(p => p.id === 'funciona')) {
     out.funciona = t.inspecao.filter(i => i.teste).every(i => out[i.id] === 'sim') ? 'sim' : 'nao';
   }
@@ -207,7 +218,7 @@ export function podeEnviar(ticket, r) {
   const par = (ticket.kit_pares || []).find(x => (r.faltando || []).includes(x));
   if (par) return nao('diga quantos voltaram: ' + par);
   if (perguntas(ticket.grupo, ticket.inspecao, r, ticket.kit).some(p => !['sim', 'nao'].includes((r.marcacoes || {})[p.id]))) return nao('responda todas as perguntas');
-  const semOpcao = perguntas(ticket.grupo, ticket.inspecao, r, ticket.kit).find(p => (p.opcoes || []).length && (r.marcacoes || {})[p.id] === 'sim'
+  const semOpcao = perguntas(ticket.grupo, ticket.inspecao, r, ticket.kit).find(p => (p.opcoes || []).length && abreDetalhe(p, (r.marcacoes || {})[p.id])
     && !((r.marcacoes || {})[p.id + '_opc'] || []).length);
   if (semOpcao) return nao('marque pelo menos uma opção em: ' + semOpcao.texto);
   if (!['sim', 'nao'].includes(r.estoque)) return nao('marque para onde vai: volta ao estoque ou troca com fornecedor');
@@ -216,6 +227,20 @@ export function podeEnviar(ticket, r) {
   const resto = falta.filter(x => !['caixa', 'plástico interno', 'plastico interno'].includes(x));
   if (ticket.plataforma === 'tiktok' && falta.length && !resto.length && !(r.outro || '').trim()) return nao(TIKTOK_CAIXA);
   return { ok: true };
+}
+
+// Provas do Renato (operador 11/12). Shopee (operador 14/12): 3 por disputa, uma em cada campo guiado (vídeo do pacote, problema
+// mais grave, problema menor); a 4ª ("mais uma") só no Mercado Livre e no TikTok, até serem mapeados.
+const PROVAS = ['video_abertura', 'foto_close', 'foto_menor', 'foto_extra'];
+export const camposDaPlataforma = plataforma => plataforma === 'shopee' ? PROVAS.slice(0, 3) : PROVAS.slice();
+// Nova captura na Shopee troca a do campo (uma por campo); nas outras plataformas soma.
+export const trocarNoCampo = (arquivos, campo, plataforma) => plataforma === 'shopee' ? (arquivos || []).filter(a => a.campo !== campo) : (arquivos || []).slice();
+// O que vai na resposta: só os enviados; na Shopee, só os 3 campos e o mais novo de cada (rascunho antigo podia ter a 4ª).
+export function evidenciasQueVao(arquivos, plataforma) {
+  const ok = (arquivos || []).filter(a => a.estado === 'ok');
+  if (plataforma !== 'shopee') return ok;
+  const campos = camposDaPlataforma(plataforma);
+  return ok.filter((a, i) => campos.includes(a.campo) && !ok.slice(i + 1).some(b => b.campo === a.campo));
 }
 
 const PADRAO = [['foto_close', 'a imagem do problema mais grave']];  // etiqueta e mesa aparecem no vídeo (operador 11/12)
