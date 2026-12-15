@@ -25,3 +25,10 @@ export function pesquisaTratada(c, nv) {
   if (depois(c.situacao_desde) || depois(c.pergunta_desde) || depois(c.nota && c.nota.em)) return true;
   return (c.perguntas_hist || []).some(x => depois(x.em));
 }
+
+// Aviso unificado do pedido (operador 14/12; o Mac junta em `unificar_avisos`): contador e a lista de cada notificação.
+export const contadorAviso = a => (a && a.n > 1 ? `×${a.n}` : '');
+export function historicoAviso(a) {
+  const hora = em => (em ? `${em.slice(8, 10)}/${em.slice(5, 7)} ${em.slice(11, 16)}` : '—');
+  return ((a && a.n > 1 && a.itens) || []).map(i => `${hora(i.em)} · ${i.codigo ? `#${i.codigo} ` : ''}notificou: ${i.texto}`);
+}

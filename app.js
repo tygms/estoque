@@ -1,6 +1,6 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
-import { pesquisaNovas, pesquisaNovidade, pesquisaPerguntas, abaPesquisa, lembretePesquisa, gruposMargem, gruposPrioridade, LEMBRETE_PESQ, itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas, pendentesEntrada, idPendente, destinoNaoMesmo, ABA_DO_STATUS, ABA_DA_SITUACAO, tituloVinculado, similarDireto, reperguntarEm, somarDias, ESTOQUE_DIAS, pdfAnalise } from './regras.js?v=202612141941';
-import { categoriaPacote, CATS_PACOTE, TITULO_PACOTE, pesquisaTratada } from './pendencias.js?v=202612141941';
+import { pesquisaNovas, pesquisaNovidade, pesquisaPerguntas, abaPesquisa, lembretePesquisa, gruposMargem, gruposPrioridade, LEMBRETE_PESQ, itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas, pendentesEntrada, idPendente, destinoNaoMesmo, ABA_DO_STATUS, ABA_DA_SITUACAO, tituloVinculado, similarDireto, reperguntarEm, somarDias, ESTOQUE_DIAS, pdfAnalise } from './regras.js?v=202612142156';
+import { categoriaPacote, CATS_PACOTE, TITULO_PACOTE, pesquisaTratada, historicoAviso, contadorAviso } from './pendencias.js?v=202612142156';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbx7lL3V6Q-HZq0x0SKEjXfhGTDTtnn78f8CTotzV72eD95AcAV9WBo2lKE6rrjoS-PbUw/exec';
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: backend/teste/servidor.mjs (Code.gs no simulador)
@@ -108,15 +108,23 @@ function abrirSinoVictor() {
   const fechar = abrirModal(h('b', {}, '🔔 Pendências'), h('p', { class: 'sub' }, 'Toque na bolinha verde (ok / já resolvi) e a pendência some.'), lista);
   irSino = a => { fechar(); setTimeout(() => { empilhar(); a.abrir(); }, 0); };
 }
+// Aviso unificado do pedido (operador 14/12): contador vermelho; tocar abre cada notificação com o horário (a mais nova em cima)
+function textoAviso(a) {
+  const hist = historicoAviso(a), lista = h('div', { class: 'hist-aviso', hidden: true }, ...hist.map(t => h('div', { class: 'sub' }, t)));
+  return h('span', hist.length ? { class: 'unif', onclick: () => { lista.hidden = !lista.hidden; } } : {},
+    a.codigo ? h('b', { class: 'cod-aviso' }, `#${a.codigo} `) : null, hist.length ? h('b', { class: 'cont-aviso' }, contadorAviso(a)) : null,
+    hist.length ? ' ' : '', a.importante ? '⚠️ ' : '', a.texto, lista);
+}
 function abrirSino() {
   if (!admin()) return abrirSinoVictor();
   const lista = h('div', {});
   const pintar = () => { const av = avisosSino();
     lista.replaceChildren(...(av.length ? av.map(a => h('div', { class: 'aviso-sino' + (a.importante ? ' imp' : '') },
       h('button', { class: 'ok-verde', 'aria-label': 'Confirmar', onclick: async e => { e.currentTarget.disabled = true;
+        // 14/12: no unificado o Mac fecha o grupo inteiro do pedido
         try { await post('pv_controle', { chave: 'aviso_ok', valor: a.chave }); confirmados.add(a.chave); pintar(); pintarSino(); }
         catch (err) { e.currentTarget.disabled = false; } } }, '✓'),
-      h('span', {}, a.codigo ? h('b', { class: 'cod-aviso' }, `#${a.codigo} `) : null, a.importante ? '⚠️ ' : '', a.texto))) : [h('p', { class: 'sub' }, 'Nenhum aviso. Tudo em dia.')])); };
+      textoAviso(a))) : [h('p', { class: 'sub' }, 'Nenhum aviso. Tudo em dia.')])); };
   pintar();
   abrirModal(h('b', {}, '🔔 Avisos'), h('p', { class: 'sub' }, 'Toque na bolinha verde quando resolver: o aviso some. Para mandar uma anotação, cite o código (#A…).'), lista);
 }
