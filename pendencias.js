@@ -122,3 +122,131 @@ export function topicosPesquisaParada(p) {
   return { problema: x.problema || x.motivo || '', produto, anuncios, busca,
     referencia: juntar(x.referencia, x.margem && `margem ${x.margem}`), decidir: x.decidir || '', opcoes: x.opcoes || [] };
 }
+
+// ---------- O que conta (operador 15/12: "81 pendências e eu travo") ----------
+// O número das Pendências conta só o que o operador PODE e PRECISA resolver agora. Cada categoria declara aqui, num lugar só,
+// o seu tipo; categoria que não está aqui conta (nada some sem querer). Regra também em
+// .claude/skills/posvenda-orquestrador/references/devolucoes-renato-pagina.md ("Pendências do operador").
+export const TIPOS_PEND = {
+  acionavel: 'Acionável agora (conta)',
+  agendada: 'Agendada (aparece e conta numa data)',
+  automatica: 'Automática (não conta, só informa)',
+  informativa: 'Informativa (não conta)',
+};
+export const DIAS_DESFECHO = 7;  // desfecho automático parado além disso sem a validação do Renato passa a contar
+export const ANTES_FECHAMENTO = 2;  // descontos da equipe aparecem 2 dias antes do último dia do mês (fechamento)
+export const REGRAS_PEND = {
+  perguntas: { tipo: 'acionavel', regra: 'pergunta do admin ao Victor' },
+  pesquisa: { tipo: 'acionavel', regra: 'decisão do operador; a decisão tira na hora' },
+  descontos: { tipo: 'agendada', regra: `aparece e conta a partir de ${ANTES_FECHAMENTO} dias antes do último dia do mês (fechamento); de mês passado conta já` },
+  pagar: { tipo: 'acionavel', regra: 'conhecido: o "visto" tira do número; volta a contar quando muda' },
+  atrasados: { tipo: 'acionavel', regra: 'compra que passou da data' },
+  trocas: { tipo: 'acionavel', regra: 'troca com fornecedor a resolver' },
+  cores: { tipo: 'acionavel', regra: 'cor negativa no estoque' },
+  renato: { tipo: 'acionavel', regra: 'devolução do Renato sem item' },
+  outros: { tipo: 'acionavel', regra: 'compra "Outro" sem item' },
+  'pac-lacrada': { tipo: 'acionavel', regra: 'plataforma conta como 1 item ("tratar com a Shopee/ML num dia"); motoboys é automática (cobrança diária da Yasmin, chamado nº); chamado da plataforma já aberto é informativo' },
+  'pac-extravio': { tipo: 'acionavel', regra: 'extravio que a plataforma não pagou' },
+  'pac-naoachado': { tipo: 'acionavel', regra: 'pacote não achado há 15 dias: abrir chamado' },
+  'pac-desfecho': { tipo: 'informativa', regra: `a plataforma fechou sozinha; falta o Renato validar. Conta só parado há mais de ${DIAS_DESFECHO} dias` },
+  'pac-naoretorna': { tipo: 'acionavel', regra: 'falar com a loja; pedido que também é lacrada aparece só nas lacradas' },
+  'pac-full': { tipo: 'agendada', regra: 'aparece e conta quando o produto chega ao Full (o ML abre a retirada)' },
+  'pac-sempedido': { tipo: 'acionavel', regra: 'pacote sem pedido' },
+  'pac-pesqparada': { tipo: 'acionavel', regra: 'decisão do operador na pesquisa; a decisão tira na hora' },
+  'pac-outros': { tipo: 'acionavel', regra: 'pacote devolvido sem categoria' },
+};
+export const regraPend = chave => REGRAS_PEND[chave] || { tipo: 'acionavel', regra: '' };
+
+const dia = s => String(s || '').slice(0, 10);
+const dm = s => (s ? `${s.slice(8, 10)}/${s.slice(5, 7)}` : '');
+const diasEntre = (a, b) => Math.round((Date.UTC(+b.slice(0, 4), +b.slice(5, 7) - 1, +b.slice(8, 10)) - Date.UTC(+a.slice(0, 4), +a.slice(5, 7) - 1, +a.slice(8, 10))) / 864e5);
+const somar = (d, n) => new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10) + n)).toISOString().slice(0, 10);
+export const diaFechamento = hoje => new Date(Date.UTC(+hoje.slice(0, 4), +hoje.slice(5, 7), 0)).toISOString().slice(0, 10);
+export const inicioDescontos = hoje => somar(diaFechamento(hoje), -ANTES_FECHAMENTO);
+const fullPronta = p => !!(p && (p.chegou_full_em || p.prazo_iso || (p.full && Number(p.full.nao_aptas) > 0)));
+
+export function tipoItemPend(chave, item, hoje, escolhidos = {}) {
+  const x = item || {};
+  if (chave === 'pac-lacrada') {
+    if (x.tipo === 'lote') return x.lado === 'motoboys' ? 'automatica' : 'informativa';
+    return ladoLacrada(x, escolhidos) === 'motoboys' ? 'automatica' : 'acionavel';
+  }
+  if (chave === 'pac-desfecho') return x.em && diasEntre(dia(x.em), hoje) > DIAS_DESFECHO ? 'acionavel' : 'informativa';
+  if (chave === 'pac-full') return fullPronta(x) ? 'acionavel' : 'agendada';
+  if (chave === 'descontos')
+    return hoje >= inicioDescontos(hoje) || (x.linhas || []).some(l => dia(l.em).slice(0, 7) < hoje.slice(0, 7)) ? 'acionavel' : 'agendada';
+  return regraPend(chave).tipo;
+}
+// Por que o item ainda não conta (agendada/informativa): a data em que passa a contar.
+export function quandoContaPend(chave, item, hoje) {
+  const x = item || {};
+  if (chave === 'pac-desfecho') return x.em ? `conta a partir de ${dm(somar(dia(x.em), DIAS_DESFECHO + 1))} se o Renato não validar` : '';
+  if (chave === 'pac-full') return `aparece quando o produto chegar ao Full (a caminho desde ${dm(dia(x.em))}; o robô confere o Controle de estoque todo dia)`;
+  if (chave === 'descontos') return `aparece em ${dm(inicioDescontos(hoje))} (fechamento do mês em ${dm(diaFechamento(hoje))})`;
+  return '';
+}
+
+// Lacrada dos motoboys: o chamado diário da mensagem da Yasmin (posvenda/yasmin.py `abrir_chamado`) e quantas vezes já cobrou.
+export function textoCobranca(p, pacs) {
+  const lote = (pacs || []).find(l => l.tipo === 'lote' && l.lado === 'motoboys' && (l.pedidos || []).some(x => x.caso === p.caso && x.status === 'aberto'));
+  if (!lote) return 'em cobrança automática — entra no chamado da próxima mensagem da Yasmin';
+  const x = lote.pedidos.find(y => y.caso === p.caso), n = Number(x.cobrancas) || 1, ult = (x.cobrado_em || []).slice(-1)[0];
+  return `em cobrança automática — chamado nº ${lote.numero || lote.chamado}, cobrado ${n} ${n === 1 ? 'vez' : 'vezes'}`
+    + (ult ? ` (${n === 1 ? '' : 'última '}${dm(ult)})` : '');
+}
+// Pedido que é lacrada (solta ou num chamado) e também "produto que não retorna": fica só nas lacradas.
+export function semRepetirLacradas(ps) {
+  const lac = new Set();
+  for (const p of ps || []) {
+    if (p.tipo === 'lote') (p.pedidos || []).forEach(x => lac.add(x.caso));
+    else if (categoriaPacote(p) === 'lacrada') lac.add(p.caso);
+  }
+  return (ps || []).filter(p => !(categoriaPacote(p) === 'naoretorna' && lac.has(p.caso)));
+}
+
+// "Visto" por item: id curto (FNV-1a) de categoria + item + o que, mudando, faz voltar a contar. "há N dias" não é mudança.
+export function idVisto(s) {
+  let h = 0x811c9dc5;
+  for (const ch of String(s)) { h ^= ch.codePointAt(0); h = Math.imul(h, 0x01000193) >>> 0; }
+  return h.toString(36);
+}
+function assinatura(item) {
+  const x = item || {};
+  if (x.g) return `g:${x.g.grupo}:${x.g.valor}`;
+  if (x.c) return `c:${x.c.id}:${x.c.valor}`;
+  if (x.pessoa && x.total != null) return `d:${x.pessoa}:${x.total}`;
+  if (x.tipo === 'lote') return `lote:${x.caso}:${(x.pedidos || []).filter(y => y.status === 'aberto').length}`;
+  if (x.caso) return `${x.tipo}:${x.caso}`;
+  return String(x.id || x.compra_id || x.grupo || JSON.stringify(x));
+}
+// O que conta da categoria: um item por pendência acionável; as lacradas da plataforma num item só.
+export function unidadesPend(chave, itens, hoje, assin = assinatura, escolhidos = {}) {
+  const conta = (itens || []).filter(x => tipoItemPend(chave, x, hoje, escolhidos) === 'acionavel');
+  if (chave === 'pac-lacrada') {
+    if (!conta.length) return [];
+    const casos = conta.map(p => p.caso).sort();
+    return [{ id: idVisto(`${chave}|${casos.join(',')}`), itens: conta,
+      titulo: `🏢 ${conta.length} lacrada${conta.length > 1 ? 's' : ''} da plataforma — tratar com a Shopee/ML num dia` }];
+  }
+  return conta.map(x => ({ id: idVisto(`${chave}|${assin(x)}`), itens: [x] }));
+}
+export function contagemPend(cats, vistos, hoje, escolhidos = {}) {
+  return (cats || []).map(c => { const contam = unidadesPend(c.chave, c.itens, hoje, c.assin || assinatura, escolhidos);
+    return { ...c, contam, novas: contam.filter(u => !vistos.has(u.id)) }; });
+}
+export const totalNovas = cs => (cs || []).reduce((a, c) => a + c.novas.length, 0);
+export function rotuloContador(c) {
+  if (c.novas.length) return `+${c.novas.length} nova${c.novas.length > 1 ? 's' : ''}`;
+  if (c.contam.length) return `${c.contam.length} vista${c.contam.length > 1 ? 's' : ''}`;
+  return `${c.itens.length} · não conta`;
+}
+// Para o Mac (pv_controle aviso_ok, até 200 caracteres): "visto:id1,id2,…"; o Mac devolve em robos.pend_vistos.
+export function lotesVisto(ids) {
+  const out = []; let cur = [];
+  for (const id of ids) {
+    if (cur.length && `visto:${[...cur, id].join(',')}`.length > 200) { out.push(`visto:${cur.join(',')}`); cur = []; }
+    cur.push(id);
+  }
+  if (cur.length) out.push(`visto:${cur.join(',')}`);
+  return out;
+}

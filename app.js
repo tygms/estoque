@@ -1,6 +1,6 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
 import { pesquisaNovas, pesquisaNovidade, pesquisaPerguntas, abaPesquisa, lembretePesquisa, gruposMargem, gruposPrioridade, LEMBRETE_PESQ, itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas, pendentesEntrada, idPendente, destinoNaoMesmo, ABA_DO_STATUS, ABA_DA_SITUACAO, tituloVinculado, similarDireto, reperguntarEm, somarDias, ESTOQUE_DIAS, pdfAnalise, simulacaoRenegociacao } from './regras.js?v=202612141941';
-import { categoriaPacote, CATS_PACOTE, TITULO_PACOTE, pesquisaTratada, ladoLacrada, topicosLacradas, idChamado, STATUS_CHAMADO, contarChamado, referenciaDesconto, pacoteChamado, LADOS, FILTROS_LACRADA, filtrarLacradas, historicoAviso, contadorAviso, topicosPesquisaParada } from './pendencias.js?v=202612150103';
+import { categoriaPacote, CATS_PACOTE, TITULO_PACOTE, pesquisaTratada, ladoLacrada, topicosLacradas, idChamado, STATUS_CHAMADO, contarChamado, referenciaDesconto, pacoteChamado, LADOS, FILTROS_LACRADA, filtrarLacradas, historicoAviso, contadorAviso, topicosPesquisaParada, REGRAS_PEND, TIPOS_PEND, tipoItemPend, quandoContaPend, textoCobranca, semRepetirLacradas, unidadesPend, contagemPend, totalNovas, rotuloContador, lotesVisto } from './pendencias.js?v=202612150123';
 import { errosAbertos, errosNovos, porSistema, vezesErro, historicoErro, ondeErro, quandoErro } from './erros.js?v=202612142330';
 import { FILTROS_MOTOBOY, contarMotoboys, filtrarMotoboys, tituloMotoboy, situacaoMotoboy, linhaTempoMotoboy, conciliacaoLacradas, avisoLacrada } from './motoboys.js?v=202612150017';
 
@@ -313,7 +313,9 @@ function cartaoLacrada(p) {
   const lado = ladoLacrada(p, ladoEscolhido), caixa = h('input', { type: 'checkbox', 'data-lado': lado, checked: selLacradas.has(p.caso),
     onchange: e => { e.target.checked ? selLacradas.add(p.caso) : selLacradas.delete(p.caso); } });
   const bLado = (l, txt) => h('button', { class: lado === l ? 'on' : 'sec', onclick: () => { ladoEscolhido[p.caso] = l; selLacradas.delete(p.caso); telaPendencias(); } }, txt);
-  return h('div', { class: 'card' }, h('label', { class: 'chk' }, caixa, ' ', h('b', {}, p.titulo)), h('div', { class: 'sub' }, p.texto),
+  return h('div', { class: 'card' }, h('label', { class: 'chk' }, caixa, ' ', h('b', {}, p.titulo)),
+    // 15/12: motoboys = cobrança automática da Yasmin (chamado nº, cobrado N vezes), fora do contador
+    lado === 'motoboys' && h('div', {}, h('span', { class: 'tag' }, `🤖 ${textoCobranca(p, dados.pacotes)}`)), h('div', { class: 'sub' }, p.texto),
     h('div', { class: 'sub' }, `Envio: ${p.envio || 'não identificado'} · sugerido: ${p.lado === 'motoboys' ? 'motoboys' : 'plataforma'}`),
     h('div', { class: 'filtros' }, bLado('motoboys', 'Responsabilidade motoboys'), bLado('plataforma', 'Responsabilidade plataforma')));
 }
@@ -321,7 +323,8 @@ function cartaoLote(p) {
   const n = contarChamado({ pedidos: (p.pedidos || []).map(x => ({ ...x, status: statusChamado[p.chamado + x.caso] || x.status })) });
   return h('div', { class: 'card' }, h('b', {}, `${p.titulo} · ${quando(p.em)}`),
     h('div', { class: 'sub' }, `${(p.pedidos || []).length} pedidos · ` + STATUS_CHAMADO.map(([k, t]) => `${t.toLowerCase()} ${n[k]}`).join(' · ')),
-    p.lado === 'motoboys' ? h('div', { class: 'sub' }, 'Cobrar dos motoboys até o pacote retornar.') : null,
+    p.lado === 'motoboys' ? h('div', { class: 'sub' }, '🤖 Em cobrança automática: a mensagem diária da Yasmin cobra até o pacote retornar (não conta nas pendências).')
+      : h('div', { class: 'sub' }, 'Chamado aberto na plataforma: aguardando a resposta (não conta nas pendências).'),
     (p.pedidos || []).map(x => { const msg = h('span', { class: 'sub' });
       const gravar = async (st, ref) => { s.disabled = true; msg.textContent = ' salvando…';
         try { await post('pv_gravar', { caso_id: x.caso, dados: { pacote: pacoteChamado(p.chamado, st, ref) } });
@@ -335,7 +338,8 @@ function cartaoLote(p) {
         if (st === 'descontou' && p.lado === 'motoboys') { ref_.hidden = false; msg.textContent = ''; fat.focus(); return; }
         ref_.hidden = true; gravar(st); } },
         STATUS_CHAMADO.map(([k, t]) => h('option', { value: k, selected: (statusChamado[p.chamado + x.caso] || x.status) === k }, t)));
-      return h('div', { class: 'linha' }, h('span', {}, `Pedido ${x.pedido}`), h('span', {}, s, ref_, msg)); }));
+      const cob = p.lado === 'motoboys' && x.cobrancas ? ` · cobrado ${x.cobrancas} ${Number(x.cobrancas) === 1 ? 'vez' : 'vezes'}` : '';  // 15/12
+      return h('div', { class: 'linha' }, h('span', {}, `Pedido ${x.pedido}${cob}`), h('span', {}, s, ref_, msg)); }));
 }
 // Pesquisa parada à espera do operador (14/12): a esteira seguiu; o Mac tira daqui quando ele decide ou o produto é retomado.
 // 15/12: em tópicos (problema, produto do fornecedor com a página do PDF, anúncios do ML com os links do ML e do Nubimetrics,
@@ -406,11 +410,24 @@ function botaoChegou(p, depois) {
 const cartaoPendEntrada = (p, depois) => h('div', { class: 'card' }, h('div', { class: 'linha' }, h('b', {}, nomeItem(porId()[p.item_id])), h('b', {}, `${p.qtd} un`)),
   h('div', { class: p.atrasado ? 'erro' : 'sub' }, `🔒 Pendente de entrada · chega ${dataBr(p.chega)}${p.atrasado ? ' · passou da data' : ''} · marcado ${quando(p.em)}`), botaoChegou(p, depois));
 
-const pendencias = () => categoriasPend().flatMap(c => c.itens);  // mesma conta da tela de Pendências (14/12)
+// 15/12 (operador: "81 e eu travo"): o número conta só o que é NOVO e precisa dele agora (pendencias.js REGRAS_PEND + "visto").
+// O visto fica no aparelho (localStorage) e vai ao Mac (pv_controle aviso_ok "visto:…"), que o devolve em robos.pend_vistos.
+const VISTO_LOCAL = 'pend_vistos';
+const vistosLocais = () => { try { const v = JSON.parse(guardado(VISTO_LOCAL) || '[]'); return Array.isArray(v) ? v : []; } catch (e) { return []; } };
+const vistosPend = () => new Set([...vistosLocais(), ...(((dados && dados.robos) || {}).pend_vistos || [])]);
+const novosAoAbrir = new Set();  // eram novos quando a categoria abriu: o cartão mostra "novo"
+function marcarVistos(ids) {
+  const ja = vistosPend(), novos = ids.filter(i => !ja.has(i));
+  if (!novos.length) return;
+  guardar(VISTO_LOCAL, JSON.stringify([...vistosLocais(), ...novos].slice(-1500)));
+  (async () => { for (const v of lotesVisto(novos)) { try { await post('pv_controle', { chave: 'aviso_ok', valor: v }); } catch (e) { return; } } })();
+}
+const contagemAgora = () => contagemPend(categoriasPend(), vistosPend(), hojeSP(), ladoEscolhido);
+const pendencias = () => totalNovas(contagemAgora());  // mesma conta da tela de Pendências
 
 function telaInicio() {
   const b = (txt, fn) => h('button', { onclick: fn }, txt);
-  const pend = pendencias().length;
+  const pend = pendencias();
   const bPend = b(`⚠️ Pendências${pend ? ` (${pend})` : ''}`, ir(() => { pendAberta = null; telaPendencias(); }));
   montar(cifrao(),
     // Victor (operador 09/12): ordem do dia a dia dele, Pendências por último. Admin: ordem do operador de 10/12.
@@ -996,7 +1013,7 @@ function categoriasPend() {
   const cartaoCor = i => h('div', { class: 'card' }, h('b', {}, `${nomeItem(i)} está em ${saldoAgora()[i.id]}`), h('div', { class: 'sub' }, 'Saiu outra cor no lugar?'),
     h('button', { class: 'enviar', onclick: ir(() => telaCorTrocada(i)) }, 'Dizer qual cor foi'));
   const cats = [];
-  const cat = (chave, titulo, itens, cartao, dica) => { if (itens.length) cats.push({ chave, titulo, itens, cartao, dica }); };
+  const cat = (chave, titulo, itens, cartao, dica, assin) => { if (itens.length) cats.push({ chave, titulo, itens, cartao, dica, assin }); };
   if (!admin()) {
     cat('perguntas', '❓ Pesquisa de produto: perguntas do admin', pesquisaPerguntas(dados.pesquisa), c => h('div', { class: 'card' }, h('b', {}, c.titulo),
       h('div', { class: 'pesq-pergunta' }, '❓ ', h('b', {}, c.pergunta)), h('button', { class: 'enviar', onclick: ir(() => telaPesquisa('abertos')) }, 'Responder na pesquisa')));
@@ -1004,7 +1021,7 @@ function categoriasPend() {
     cat('cores', '🎨 Cor negativa no estoque', negativas(), cartaoCor);
     return cats;
   }
-  cat('pesquisa', '🔎 Pesquisa de mercado: o Victor atualizou', novasPesquisa(), cartaoPesquisa);
+  cat('pesquisa', '🔎 Pesquisa de mercado: o Victor atualizou', novasPesquisa(), cartaoPesquisa, undefined, c => `${c.id}:${(pesquisaNovidade(c) || {}).id}`);
   // Descontos da equipe (operador 09/12): o Victor lança o item da equipe nas Compras, mas não vê esta pendência; só o admin.
   cat('descontos', '👥 Desconto da equipe', descontosEquipe(dados.compras), d => { let certo = false; const [bt, msg] = botaoSalvar(`Descontado de ${d.pessoa}`, async () => {
       if (!certo) { certo = true; msg.textContent = `Confirma ${reais(d.total)} descontado de ${d.pessoa}? Toque de novo para marcar.`; throw NAO; }  // toque duplo: não marca sem querer
@@ -1026,7 +1043,7 @@ function categoriasPend() {
     return h('div', { class: 'card' }, h('b', {}, `Pedido ${pedidoDaRef(m.ref) || '—'} · ainda fora do estoque`),
       h('div', { class: 'sub' }, `O Renato marcou: ${m.saldo === 'retorno' ? '↩️ volta ao estoque' : '🔁 troca com fornecedor'}`),
       h('div', { class: 'sub' }, `${m.motivo.replace(/^devolução conferida pelo Renato: /, '')} · ${m.qtd} un · ${quando(m.em)}`), s, bt, msg, foraDoEstoque(m)); });
-  const pacs = pacotesAbertos(), porCat = {};
+  const pacs = semRepetirLacradas(pacotesAbertos()), porCat = {};  // 15/12: pedido que é lacrada fica só nas lacradas
   pacs.forEach(p => { (porCat[categoriaPacote(p)] ||= []).push(p); });
   // 14/12: uma categoria só ("Chamados de lacradas"): filtro motoboys / plataforma / chamados abertos; os chamados (lote) em cima,
   // depois as lacradas soltas nos dois tópicos, com o lote de cada um no topo. Contagem = todas (o filtro só esconde).
@@ -1037,8 +1054,11 @@ function categoriasPend() {
     if (p.tipo === 'lote') return cartaoLote(p);
     const l = ladoLacrada(p, ladoEscolhido), ant = arr.slice(0, i).filter(x => x.tipo !== 'lote' && visiveis.has(x)).pop();
     return [!ant || ladoLacrada(ant, ladoEscolhido) !== l ? painelLote(l, vis.soltas.filter(x => ladoLacrada(x, ladoEscolhido) === l)) : null, cartaoLacrada(p)]; };
-  const dicaLac = h('div', { class: 'filtros' }, FILTROS_LACRADA.map(([k, t]) => h('button', { class: filtroLac === k ? 'on' : 'sec',
-    onclick: () => { filtroLac = k; telaPendencias(); } }, `${t} (${k === 'todas' ? lacTodas.length : k === 'chamados' ? lotes.length : filtrarLacradas(lacTodas, k, ladoEscolhido).soltas.length + filtrarLacradas(lacTodas, k, ladoEscolhido).lotes.length})`)));
+  const grupoPlat = unidadesPend('pac-lacrada', lacTodas, hojeSP(), undefined, ladoEscolhido)[0];
+  const dicaLac = [grupoPlat ? h('div', { class: 'card' }, novosAoAbrir.has(grupoPlat.id) && h('span', { class: 'tag' }, '🆕 novo'), h('b', {}, grupoPlat.titulo),
+      h('div', { class: 'sub' }, 'Conta como 1 pendência. As dos motoboys estão em cobrança automática (mensagem diária da Yasmin) e não contam.'))
+    : h('p', { class: 'sub' }, '🤖 Só lacradas dos motoboys, em cobrança automática (mensagem diária da Yasmin): não contam.'), h('div', { class: 'filtros' }, FILTROS_LACRADA.map(([k, t]) => h('button', { class: filtroLac === k ? 'on' : 'sec',
+    onclick: () => { filtroLac = k; telaPendencias(); } }, `${t} (${k === 'todas' ? lacTodas.length : k === 'chamados' ? lotes.length : filtrarLacradas(lacTodas, k, ladoEscolhido).soltas.length + filtrarLacradas(lacTodas, k, ladoEscolhido).lotes.length})`)))];
   [...CATS_PACOTE.map(([k]) => k), 'outros'].forEach(k => cat('pac-' + k, TITULO_PACOTE[k], porCat[k] || [], k === 'lacrada' ? cartaoLac : k === 'pesqparada' ? cartaoPesqParada : cartaoPacote, k === 'lacrada' ? dicaLac : undefined));
   cat('outros', '🧾 Compras "Outro" sem item', outrosSemItem(dados.compras), c => { const s = sel(); const [bt, msg] = botaoSalvar('Ligar a este item', async () => {
       if (!s.value) throw new Error('escolha o item'); await post('ligar', { compra_id: c.id, item_id: s.value }); await carregar(); telaPendencias(); });
@@ -1047,15 +1067,27 @@ function categoriasPend() {
   return cats;
 }
 function telaPendencias() {
-  const cats = categoriasPend(), total = cats.reduce((a, c) => a + c.itens.length, 0);
-  if (!cats.some(c => c.chave === pendAberta)) pendAberta = null;
+  // 15/12: em cima o que conta (acionável agora); embaixo "Não contam agora" (automática, informativa e agendada antes da data).
+  const hoje = hojeSP(), cs = contagemAgora(), total = totalNovas(cs);
+  if (!cs.some(c => c.chave === pendAberta)) pendAberta = null;
   const y = app.querySelector('.pend-cat') ? window.scrollY : 0;  // resolver/abrir dentro da tela: não volta ao topo
+  const nota = (c, x) => { const t = tipoItemPend(c.chave, x, hoje, ladoEscolhido); if (t === 'acionavel' || c.chave === 'pac-lacrada') return null;
+    return h('div', { class: 'sub' }, `${t === 'agendada' ? '🗓️' : 'ℹ️'} ${TIPOS_PEND[t]}${quandoContaPend(c.chave, x, hoje) ? ` · ${quandoContaPend(c.chave, x, hoje)}` : ''}`); };
+  const linha = c => { const aberta = c.chave === pendAberta, nNovas = c.novas.length;
+    const novoDe = new Map(c.contam.flatMap(u => u.itens.map(x => [x, u.id])));
+    return [h('button', { class: `pend-cat ${aberta ? 'on' : 'sec'}`, 'aria-expanded': aberta ? 'true' : 'false', onclick: () => {
+        if (!aberta) { c.novas.forEach(u => novosAoAbrir.add(u.id)); marcarVistos(c.contam.map(u => u.id)); }  // abriu = viu
+        pendAberta = aberta ? null : c.chave; telaPendencias(); } },
+      h('span', {}, `${aberta ? '▾' : '▸'} ${c.titulo}`), h('b', { class: nNovas ? 'pend-n' : 'pend-n pend-visto' }, rotuloContador(c))),
+      aberta && h('div', { class: 'pend-lista' }, c.dica, c.itens.map((x, i, arr) => { const k = c.cartao(x, i, arr); if (!k) return null;
+        const novo = c.chave !== 'pac-lacrada' && novosAoAbrir.has(novoDe.get(x));
+        return [novo ? h('span', { class: 'tag' }, '🆕 novo') : null, nota(c, x), k]; }))]; };
+  const contam = cs.filter(c => c.contam.length), info = cs.filter(c => !c.contam.length);
   montar(h('h2', {}, `⚠️ Pendências (${total})`),
-    cats.length ? h('p', { class: 'sub' }, 'Toque numa categoria para abrir a lista; toque de novo para fechar.') : h('p', { class: 'sub' }, 'Nenhuma pendência.'),
-    cats.map(c => { const aberta = c.chave === pendAberta;
-      return [h('button', { class: `pend-cat ${aberta ? 'on' : 'sec'}`, 'aria-expanded': aberta ? 'true' : 'false', onclick: () => { pendAberta = aberta ? null : c.chave; telaPendencias(); } },
-        h('span', {}, `${aberta ? '▾' : '▸'} ${c.titulo}`), h('b', { class: 'pend-n' }, String(c.itens.length))),
-        aberta && h('div', { class: 'pend-lista' }, c.dica, c.itens.map(c.cartao))]; }),
+    cs.length ? h('p', { class: 'sub' }, total ? 'O número conta só o que é novo e precisa de você agora. Abriu a categoria = visto: sai do número e continua lá dentro.'
+      : 'Nada novo para resolver agora. O que você já viu continua nas categorias.') : h('p', { class: 'sub' }, 'Nenhuma pendência.'),
+    contam.map(linha),
+    info.length ? [h('h3', {}, 'ℹ️ Não contam agora'), h('p', { class: 'sub' }, 'Automáticas, informativas e agendadas: aparecem aqui até a data ou o prazo; depois passam a contar.'), ...info.flatMap(linha)] : null,
     h('button', { class: 'sec enviar', onclick: voltarInicio }, 'Voltar'));
   if (y) window.scrollTo(0, y);
 }
