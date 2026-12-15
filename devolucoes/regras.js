@@ -304,12 +304,14 @@ function flexNaoRendeu(linhas, noPeriodo, soma) {
   for (const l of ls) { const m = String(l.data || '').slice(0, 7) || 'sem data', s = l.data ? segunda(l.data) : 'sem data';
     const g = meses[m] = meses[m] || { mes: m, linhas: [], semanas: {} }; g.linhas.push(l); (g.semanas[s] = g.semanas[s] || { ini: s, linhas: [] }).linhas.push(l); }
   const ord = (a, b) => String(b).localeCompare(String(a));
-  const moto = linhas.filter(l => l.card === 'compensacao' && l.origem === 'motoboys');
-  const freteCred = l => /Frete a creditar/i.test(l.detalhe || '');
+  // operador 14/12: só compensações de crédito e fretes a creditar (frete pago na fatura de pedido que não saiu); os ativos em trânsito
+  // ficam mais abaixo no painel. Um pedido num lugar só: a compensação vence; o mesmo pedido não repete.
+  const k = l => (l.loja || '') + ':' + l.pedido, vistos = new Set();
+  const unico = ls => ls.filter(l => !vistos.has(k(l)) && vistos.add(k(l)));
   const grupo = g => ({ linhas: g, total: soma(g) });
-  const fretes = [...moto.filter(freteCred), ...linhas.filter(l => l.card === 'flex_frete')];
-  const aReceber = { compensacoes: grupo(moto.filter(l => !freteCred(l))), transito: grupo(linhas.filter(l => l.card === 'motoboy')), fretes: grupo(fretes) };
-  aReceber.total = Math.round((aReceber.compensacoes.total + aReceber.transito.total + aReceber.fretes.total) * 100) / 100;
+  const compensacoes = grupo(unico(linhas.filter(l => l.card === 'compensacao' && l.origem === 'motoboys')));
+  const fretes = grupo(unico(linhas.filter(l => l.card === 'flex_frete')));
+  const aReceber = { compensacoes, fretes, total: Math.round((compensacoes.total + fretes.total) * 100) / 100 };
   return { linhas: ls, total: soma(ls), aReceber,
     meses: Object.keys(meses).sort(ord).map(k => ({ mes: k, linhas: meses[k].linhas, total: soma(meses[k].linhas),
       semanas: Object.keys(meses[k].semanas).sort(ord).map(w => ({ ini: w, linhas: meses[k].semanas[w].linhas, total: soma(meses[k].semanas[w].linhas) })) })) };

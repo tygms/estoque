@@ -1,7 +1,7 @@
 // Tela do Renato (design 03/12). Dados: backend Apps Script (CONTRATO.md). Nada de dado do comprador aqui.
 import { abrirCamera } from './camera.js?v=202612081800';
 import { lerCodigo } from './leitor.js?v=202612081800';
-import { abreDetalhe, camposDaPlataforma, trocarNoCampo, evidenciasQueVao, aba, ABAS, expandir, bonito, acharLido, acharPacote, candidatos, codigoNi, niDoCaso, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612142212';
+import { abreDetalhe, camposDaPlataforma, trocarNoCampo, evidenciasQueVao, aba, ABAS, expandir, bonito, acharLido, acharPacote, candidatos, codigoNi, niDoCaso, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612142227';
 import { haQuanto, QUEM, saidasPorDia, saidasReais, saldos } from '../regras.js?v=202612081800';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbxtEOzAMY1nbEFzHWWwwqafz8I38sEYDo7k69J7G4dbZhy1SGYMvHSwgcl8awXonbYz/exec';  // backend Apps Script
@@ -463,7 +463,7 @@ function telaDados() {
   const linhaPrej = l => {
     const semDev = l.custo && l.recebido != null, voltou = !l.custo, taxas = r2c((l.taxa || 0) + (l.taxa_venda || 0) - (l.frete || 0));
     const total = (l.valor || 0) + (l.taxa || 0) + (l.taxa_venda || 0);
-    return h('div', { class: 'aviso' }, cab(l, '', semDev && 'reembolso sem devolução', l.antesDaTriagem && 'antes da triagem', ...marcasData(l)), desc(l),
+    return h('div', { class: 'aviso' }, cab(l, '', semDev && 'reembolso sem devolução', l.antesDaTriagem && 'antes da triagem', l.frete_flex_fatura && 'frete já pago na fatura Flex', ...marcasData(l)), desc(l),
       item('Mercadoria voltou?', voltou ? 'Sim' : 'Não'),
       !voltou ? item('Prejuízo da mercadoria (custo)', l.valor == null ? 'falta o custo' : reais(l.valor)) : null,
       l.recebido ? item('Ficou na conta (já descontado)', reais(l.recebido)) : null,
@@ -498,10 +498,10 @@ function telaDados() {
       : [h('p', { class: 'sub' }, 'Nada no período.')]),
     h('div', { class: 'linha total' }, h('b', {}, 'Frete Flex que não rendeu no período'), h('b', {}, reais(f.total))),
     h('div', { class: 'secao-q' }, 'A receber dos motoboys (só evidência, sem abater)'),
-    ...[['Compensações de crédito (desconto na fatura)', f.aReceber.compensacoes, linhaComp], ['Ativos em trânsito a devolver', f.aReceber.transito, linhaEstoque],
-      ['Fretes a creditar da fatura Flex', f.aReceber.fretes, l => l.card === 'flex_frete' ? linhaFlex(l) : linhaComp(l)]].map(([t, g, fn]) =>
+    ...[['Compensações de crédito (desconto na fatura)', f.aReceber.compensacoes, linhaComp],
+      ['Fretes a creditar (frete pago na fatura de pedido que não saiu)', f.aReceber.fretes, linhaFlex]].map(([t, g, fn]) =>
       h('details', { class: 'grp fora' }, h('summary', {}, h('span', {}, `${t} (${g.linhas.length})`), h('b', {}, reais(g.total))), g.linhas.length ? g.linhas.map(fn) : h('p', { class: 'sub' }, 'Nada aqui.'))),
-    h('div', { class: 'linha sub' }, h('span', {}, 'Quando o cliente recebeu, usou e devolveu, e nós pagamos o Flex, não há crédito: é só prejuízo.')));
+    h('div', { class: 'linha sub' }, h('span', {}, 'Os ativos em trânsito com os motoboys estão mais abaixo. Um pedido aparece num lugar só. Quando o cliente recebeu, usou e devolveu, e nós pagamos o Flex, não há crédito: é só prejuízo.')));
   const pecas = c => `${c.pecas} ${c.pecas === 1 ? 'peça' : 'peças'}${c.semValor ? ` · ${c.semValor} sem valor (produto a identificar)` : ''}`;
   montar(voltar, h('h2', {}, '📊 Dados'),
     h('div', { class: 'filtros' }, bt('semana', 'Semana'), bt('mes', 'Mês'), bt('mes_passado', 'Mês passado'), bt('tudo', 'Tudo (desde ' + dia(p.desde) + ')'), bt('datas', 'Datas')),
