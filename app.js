@@ -1,7 +1,8 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
 import { pesquisaNovas, pesquisaNovidade, pesquisaPerguntas, abaPesquisa, lembretePesquisa, gruposMargem, gruposPrioridade, LEMBRETE_PESQ, itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas, pendentesEntrada, idPendente, destinoNaoMesmo, ABA_DO_STATUS, ABA_DA_SITUACAO, tituloVinculado, similarDireto, reperguntarEm, somarDias, ESTOQUE_DIAS, pdfAnalise, simulacaoRenegociacao } from './regras.js?v=202612141941';
 import { categoriaPacote, CATS_PACOTE, TITULO_PACOTE, pesquisaTratada, ladoLacrada, topicosLacradas, idChamado, STATUS_CHAMADO, contarChamado, LADOS, FILTROS_LACRADA, filtrarLacradas, historicoAviso, contadorAviso, linhasPesquisaParada } from './pendencias.js?v=202612142215';
-import { errosAbertos, errosNovos, porSistema, vezesErro, historicoErro, ondeErro, quandoErro } from './erros.js?v=202612142238';
+import { errosAbertos, errosNovos, porSistema, vezesErro, historicoErro, ondeErro, quandoErro } from './erros.js?v=202612142330';
+import { FILTROS_MOTOBOY, contarMotoboys, filtrarMotoboys, tituloMotoboy, situacaoMotoboy, linhaTempoMotoboy } from './motoboys.js?v=202612142258';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbx7lL3V6Q-HZq0x0SKEjXfhGTDTtnn78f8CTotzV72eD95AcAV9WBo2lKE6rrjoS-PbUw/exec';
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: backend/teste/servidor.mjs (Code.gs no simulador)
@@ -145,6 +146,32 @@ function telaErros() {
   montar(h('h2', {}, '🛠️ Erros do sistema'),
     h('p', { class: 'sub' }, 'Cada erro ou dificuldade de robô, rodada e agente, agrupado por sistema. Erro repetido é um só, com o contador: toque no texto para ver cada vez que aconteceu. Toque na bolinha verde quando mandar corrigir (o Mac marca em até 15 min; se voltar a acontecer, reabre). Para pedir a correção, cite o código (#E…).'),
     corpo, h('button', { class: 'sec', onclick: voltarInicio }, 'Voltar'));
+}
+// ---------- 🛵 Motoboys (operador 14/12): status de cada pedido da Entrega Direta; o Mac junta as leituras que já existem ----------
+const campoMotoboys = () => ((dados && dados.robos) || {}).motoboys || null;
+let filtroMoto = 'falha', buscaMoto = '';
+function telaMotoboys() {
+  const m = campoMotoboys(), cont = contarMotoboys(m), corpo = h('div', {});
+  const busca = h('input', { type: 'search', placeholder: 'Buscar pedido ou rastreio', value: buscaMoto,
+    oninput: e => { buscaMoto = e.target.value; pintar(); } });
+  const filtros = h('div', { class: 'filtros' });
+  const pintar = () => {
+    filtros.replaceChildren(...FILTROS_MOTOBOY.map(([k, t]) => h('button', { class: filtroMoto === k ? 'on' : 'sec',
+      onclick: () => { filtroMoto = k; pintar(); } }, `${t} (${cont[k] || 0})`)));
+    const lista = filtrarMotoboys(m, filtroMoto, buscaMoto);
+    corpo.replaceChildren(...(lista.length ? lista.map(p => {
+      const tempo = linhaTempoMotoboy(p), hist = h('div', { class: 'hist-aviso', hidden: true }, ...tempo.map(t => h('div', { class: 'sub' }, t)));
+      return h('div', { class: 'card' }, h('b', {}, tituloMotoboy(p)),
+        h('div', {}, p.marca ? h('b', { class: 'erro' }, p.marca) : situacaoMotoboy(p)),
+        ...(p.marcas || []).map(t => h('div', { class: 'sub' }, `• ${t}`)),
+        ...(p.fatura || []).map(t => h('div', { class: 'sub' }, `🧾 ${t}`)),
+        tempo.length ? h('button', { class: 'sec', onclick: () => { hist.hidden = !hist.hidden; } }, `Linha do tempo (${tempo.length})`) : null, hist);
+    }) : [h('p', { class: 'sub' }, m ? 'Nenhum pedido neste filtro.' : 'O Mac ainda não mandou o campo dos motoboys.')]));
+  };
+  pintar();
+  montar(h('h2', {}, '🛵 Motoboys'),
+    h('p', { class: 'sub' }, `Cada pedido da Entrega Direta (Shopee e ML Flex) acompanhado sozinho pelas leituras do robô (15h e 21h45), das exportações e das faturas. Falha na entrega aparece marcada; se depois constar entregue, a marca sai e fica na linha do tempo.${m ? ` ${m.total} pedidos acompanhados · atualizado ${quando(m.em)}.` : ''}${m && m.fora ? ` ${m.fora} pedido(s) não couberam: use a busca.` : ''}`),
+    filtros, busca, corpo, h('button', { class: 'sec', onclick: voltarInicio }, 'Voltar'));
 }
 function abrirSino() {
   if (!admin()) return abrirSinoVictor();
@@ -368,6 +395,7 @@ function telaInicio() {
       b('🔎 Pesquisa de produto', ir(telaPesquisa)), b('🛒 Compras', ir(telaComprei)), b('💸 Paguei um custo', ir(telaCusto)),
       b('📦 Estoque', ir(telaEstoque)), b('🔄 Enviado outra cor', ir(telaCorTrocada)), b('↩️ Devoluções', () => irDevolucoes()),
       b('📋 Contar estoque', ir(telaContar)), b('🧾 Compras lançadas', ir(telaCompras)), b('➕➖ Ajuste de estoque', ir(telaAjuste)),
+      b(`🛵 Motoboys${(contarMotoboys(campoMotoboys()).falha || 0) ? ` (${contarMotoboys(campoMotoboys()).falha} falhas)` : ''}`, ir(telaMotoboys)),
       b('⚙️ Controles', ir(telaControles)), b('🗂️ Base', ir(telaBase)), b('📊 Financeiro', ir(telaFinanceiro)),
       b(`🛠️ Erros do sistema${errosAbertos(listaErros(), errosResolvidos).length ? ` (${errosAbertos(listaErros(), errosResolvidos).length})` : ''}`, ir(telaErros)),
     ] : [
