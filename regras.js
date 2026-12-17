@@ -165,13 +165,16 @@ export function parcelaDoMes(valor, parcelas, mesInicio, mes) {
   return 0;
 }
 // A pagar (operador 05/12): uma pendência por compra; as cores lançadas juntas têm o mesmo grupo.
+// Revisão 17/12: em centavos por linha (Σ arredonda(qtd × preço × 100)), a mesma conta do servidor (pagarJunto_ no Code.gs);
+// preço com 3–4 casas (77,5515) não deixa a tela e o servidor com 1 centavo de diferença.
+export const centavosCompra = linhas => linhas.reduce((a, c) => a + Math.round(Number(c.qtd) * Number(c.preco) * 100), 0);
 export function comprasAPagar(compras) {
   const gs = new Map();
   for (const c of aPagar(compras)) { const k = c.grupo || c.id; if (!gs.has(k)) gs.set(k, { grupo: k, em: c.em, linhas: [], valor: 0, pago_parcial: 0 });
-    const g = gs.get(k); g.linhas.push(c); g.valor = r2(g.valor + Number(c.qtd) * Number(c.preco));
-    g.pago_parcial = Math.max(g.pago_parcial, Number(c.pago_parcial) || 0); }
+    const g = gs.get(k); g.linhas.push(c); g.pago_parcial = Math.max(g.pago_parcial, Number(c.pago_parcial) || 0); }
   // Compra parcial (07/12): a pendência é só o que falta pagar.
-  return [...gs.values()].map(g => ({ ...g, total: g.valor, valor: r2(g.valor - g.pago_parcial) }));
+  return [...gs.values()].map(g => { const t = centavosCompra(g.linhas);
+    return { ...g, total: t / 100, valor: (t - Math.round(g.pago_parcial * 100)) / 100 }; });
 }
 // Um comprovante para várias compras a prazo (operador 17/12): a soma das partes tem de bater com o valor do comprovante.
 export const reaisTxt = v => { const [i, d] = (Math.round((Number(v) || 0) * 100) / 100).toFixed(2).split('.'); return `R$ ${i.replace(/\B(?=(\d{3})+(?!\d))/g, '.')},${d}`; };
@@ -181,6 +184,18 @@ export function somaComprovante(valor, partes) {
   const texto = bate ? `Comprovante ${reaisTxt(v)} = ${lista} ✓`
     : `Comprovante ${reaisTxt(v)} ≠ ${lista} = ${reaisTxt(soma)} · ${dif < 0 ? 'faltam' : 'sobram'} ${reaisTxt(Math.abs(dif))} no comprovante`;
   return { soma, dif, bate, texto };
+}
+// Erro do pagar_junto (revisão 17/12) em português curto; recarregar: a lista estava velha (fechar e marcar de novo).
+const ERROS_JUNTO = { compra: 'Uma das compras já foi paga ou excluída. Feche e confira a lista.', custo: 'Um dos custos já foi pago ou excluído. Feche e confira a lista.',
+  repetida: 'A mesma conta entrou duas vezes. Feche e marque de novo.', partes: 'Marque pelo menos duas contas. Feche e marque de novo.' };
+export function erroPagarJunto(e, partes) {
+  const d = (e && e.dados) || {}, m = d.erro || (e && e.message);
+  if (m === 'valor_parte') { const p = partes.find(x => (x.grupo || x.custo_id) === d.ref);
+    return { texto: `O valor de ${p ? p.nome : 'uma das contas'} agora é ${reaisTxt(d.deve)}. Feche, confira a lista e marque de novo.`, recarregar: true }; }
+  if (ERROS_JUNTO[m]) return { texto: ERROS_JUNTO[m], recarregar: true };
+  if (m === 'valor') return { texto: 'Confira o valor do comprovante.', recarregar: false };
+  if (m === 'arquivo') return { texto: 'O comprovante não subiu. Toque de novo.', recarregar: false, reenviar: true };
+  return null;
 }
 // Coluna pago_junto (JSON {file_id, valor_total, em, partes:[{tipo, ref, nome, valor}]}) da compra ou do custo pago junto.
 export function pagoJunto(l) {
