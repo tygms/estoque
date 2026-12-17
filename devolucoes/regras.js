@@ -452,6 +452,18 @@ export function acharLido(lista, textos) {
   return { codigo: textos.flatMap(codigosLidos)[0] || '', achados: [] };
 }
 
+// Imagem colada pelo admin (operador 17/12): entre os códigos lidos, o que parece de devolução. Shopee BR…, Correios XX#########BR
+// e o 26… vêm antes; depois iMile (33 + 11 dígitos) e ML (11 dígitos); depois outro número; nada conhecido: o texto como veio.
+const PESO = c => /^(BR\d{12}[A-Z0-9]|[A-Z]{2}\d{9}BR|26\d{4}[A-Z0-9]{8,9})$/.test(c) ? 4 : /^(33\d{11}|\d{11})$/.test(c) ? 3 : 2;
+export function melhorLido(lidos) {
+  let melhor = null, peso = 0;
+  for (const { texto, formato } of lidos || []) {
+    const cods = codigosLidos(texto), bruto = String(texto || '').trim();
+    for (const [c, p] of cods.length ? cods.map(c => [c, PESO(c)]) : bruto ? [[bruto, 1]] : []) if (p > peso) { melhor = { codigo: c, formato }; peso = p; }
+  }
+  return melhor;
+}
+
 // Senha digitada vale 6 horas no aparelho, renovadas a cada uso (operador 04/12).
 export const SESSAO_MIN = 360;
 export function sessaoValida(desde, agora = Date.now()) {

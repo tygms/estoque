@@ -1,8 +1,8 @@
 // Tela do Renato (design 03/12). Dados: backend Apps Script (CONTRATO.md). Nada de dado do comprador aqui.
 import { abrirCamera } from './camera.js?v=202612081800';
-import { lerCodigo } from './leitor.js?v=202612081800';
-import { abreDetalhe, camposDaPlataforma, trocarNoCampo, evidenciasQueVao, aba, ABAS, expandir, bonito, acharLido, acharPacote, candidatos, codigoNi, niDoCaso, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612142227';
-import { haQuanto, QUEM, saidasPorDia, saidasReais, saldos } from '../regras.js?v=202612081800';
+import { lerCodigo, lerImagem } from './leitor.js?v=202612171546';
+import { abreDetalhe, camposDaPlataforma, trocarNoCampo, evidenciasQueVao, aba, ABAS, expandir, bonito, acharLido, melhorLido, acharPacote, candidatos, codigoNi, niDoCaso, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612171546';
+import { haQuanto, QUEM, saidasPorDia, saidasReais, saldos } from '../regras.js?v=202612171546';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbxtEOzAMY1nbEFzHWWwwqafz8I38sEYDo7k69J7G4dbZhy1SGYMvHSwgcl8awXonbYz/exec';  // backend Apps Script
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: servidor falso (scripts de teste)
@@ -65,13 +65,45 @@ document.addEventListener('touchend', e => {
   setTimeout(() => { if (ultimoPop < t0 && history.state && history.state.p) history.back(); }, 350);
 }, { passive: true });
 // Câmera saltando ao lado da barra (lupa e Chegou pacote, operador 10/12): lê o código da etiqueta e põe na barra.
-const botaoLer = (inp, lista, aoLer) => h('button', { class: 'ler', 'aria-label': 'Ler código com a câmera', onclick: async () => {
-  inp.blur(); empilhar();
-  const r = await lerCodigo(textos => acharLido(lista(), textos));
-  if (porVoltar) porVoltar = false; else desempilhar();
-  if (!r) return;
-  inp.value = r.codigo; aoLer(r);
-} }, '📷');
+const botaoLer = (inp, lista, aoLer) => {
+  const comCamera = async () => {
+    inp.blur(); empilhar();
+    const r = await lerCodigo(textos => acharLido(lista(), textos));
+    if (porVoltar) porVoltar = false; else desempilhar();
+    if (!r) return;
+    inp.value = r.codigo; aoLer(r);
+  };
+  const bt = h('button', { class: 'ler', 'aria-label': 'Ler código com a câmera', onclick: () => {
+    if (!ehAdmin()) return comCamera();  // Renato: igual a antes
+    const barra = bt.closest('.barra'), aberto = barra && barra.nextElementSibling;
+    if (aberto && aberto.classList.contains('teste-imagem')) return aberto.remove();
+    if (barra) barra.after(painelImagem(inp, lista, aoLer, comCamera)); else comCamera();
+  } }, '📷');
+  return bt;
+};
+// Teste do admin (operador 17/12): ler a etiqueta de uma imagem (print ou foto), sem a câmera do celular. Mesmo leitor (zxing).
+function painelImagem(inp, lista, aoLer, comCamera) {
+  const msg = h('p', { class: 'sub' }, 'Cole ou escolha a imagem da etiqueta.');
+  const ler = async blob => {
+    if (!blob || !/^image\//.test(blob.type)) { msg.textContent = 'Isto não é uma imagem.'; return; }
+    msg.textContent = 'Lendo a imagem…';
+    let lidos = [];
+    try { lidos = await lerImagem(blob); } catch (e) { msg.textContent = 'Não consegui abrir o leitor (' + e.message + ').'; return; }
+    const melhor = melhorLido(lidos);
+    if (!melhor) { msg.textContent = 'Não consegui ler nenhum código nesta imagem.'; return; }
+    const r = acharLido(lista(), lidos.map(l => l.texto)), codigo = r.codigo || melhor.codigo;
+    const formato = (lidos.find(l => String(l.texto).toUpperCase().replace(/[^A-Z0-9]/g, '').includes(codigo)) || melhor).formato;
+    msg.textContent = `Lido: ${codigo} (${formato})` + (lidos.length > 1 ? ` · ${lidos.length} códigos na imagem` : '');
+    inp.value = codigo; aoLer({ ...r, codigo });
+  };
+  const arquivo = h('input', { type: 'file', accept: 'image/*', hidden: '', onchange: () => { ler(arquivo.files[0]); arquivo.value = ''; } });
+  const colar = h('textarea', { rows: '2', placeholder: 'Toque aqui e cole a imagem da etiqueta', onpaste: e => {
+    e.preventDefault(); const it = [...(e.clipboardData ? e.clipboardData.items : [])].find(i => i.type.startsWith('image/'));
+    ler(it ? it.getAsFile() : null); } });
+  return h('div', { class: 'teste-imagem card' }, h('b', {}, 'Teste do leitor (só admin)'),
+    h('div', { class: 'filtros' }, h('button', { onclick: comCamera }, '📷 Câmera'), h('button', { class: 'sec', onclick: () => arquivo.click() }, '🖼️ Escolher imagem')),
+    h('p', { class: 'sub' }, 'Colar imagem da etiqueta:'), colar, arquivo, msg);
+}
 async function camera(modo) { empilhar(); const cap = await abrirCamera(modo); if (porVoltar) porVoltar = false; else desempilhar(); return cap; }
 const abrirTicket = t => { empilhar(); telaTicket(t); window.scrollTo(0, 0); };  // abre do topo (09/12: a confirmação do produto ficava escondida)
 const voltarLista = () => { desempilhar(); telaLista(); };

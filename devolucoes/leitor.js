@@ -8,13 +8,16 @@ const ESPERA = 2000;  // viu um código de devolução que não está na lista: 
 const ZXING = './zxing-3.1.8/';
 const FORMATOS_ZXING = ['Code128', 'QRCode', 'DataMatrix', 'PDF417', 'ITF', 'Code39', 'Codabar', 'EAN13'];
 let zxing;
-async function leitorZxing() {
+function carregarZxing() {
   if (!zxing) zxing = (async () => {
     const z = await import(`${ZXING}reader/index.js`);
     await z.prepareZXingModule({ overrides: { locateFile: f => new URL(`${ZXING}reader/${f}`, import.meta.url).href }, fireImmediately: true });
     return z;
   })().catch(e => { zxing = null; throw e; });
-  const z = await zxing, tela = document.createElement('canvas'), ctx = tela.getContext('2d', { willReadFrequently: true });
+  return zxing;
+}
+async function leitorZxing() {
+  const z = await carregarZxing(), tela = document.createElement('canvas'), ctx = tela.getContext('2d', { willReadFrequently: true });
   return { detect: async video => {
     const [l, a] = [video.videoWidth, video.videoHeight];
     if (!l || !a) return [];
@@ -78,4 +81,27 @@ export function lerCodigo(achar) {
     };
     olhar();
   });
+}
+
+// Teste do admin (operador 17/12): lê o código de uma imagem colada ou escolhida, com o mesmo zxing. Não achou de primeira:
+// tenta menor, maior e girada um pouco (foto torta). Devolve [{ texto, formato }] (vazio: não leu nada).
+export async function lerImagem(blob) {
+  const z = await carregarZxing(), foto = await createImageBitmap(blob);
+  const TENTATIVAS = [[1, 0], [0.5, 0], [2, 0], [1, 45], [1, -45], [1, 15], [1, -15]];
+  try {
+    for (const [escala, graus] of TENTATIVAS) {
+      const base = Math.min(escala, 2400 / Math.max(foto.width, foto.height) * escala);  // celular grande: não passa de ~2400 px
+      const l = Math.round(foto.width * base), a = Math.round(foto.height * base);
+      if (l < 20 || a < 20) continue;
+      const rad = graus * Math.PI / 180, cos = Math.abs(Math.cos(rad)), sen = Math.abs(Math.sin(rad));
+      const tela = document.createElement('canvas'); tela.width = Math.round(l * cos + a * sen); tela.height = Math.round(l * sen + a * cos);
+      const ctx = tela.getContext('2d', { willReadFrequently: true });
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, tela.width, tela.height);
+      ctx.translate(tela.width / 2, tela.height / 2); ctx.rotate(rad); ctx.drawImage(foto, -l / 2, -a / 2, l, a);
+      const r = (await z.readBarcodes(ctx.getImageData(0, 0, tela.width, tela.height),
+        { formats: FORMATOS_ZXING, tryHarder: true, tryRotate: true, tryInvert: true, tryDownscale: true, maxNumberOfSymbols: 8 })).filter(c => c.isValid);
+      if (r.length) return r.map(c => ({ texto: c.text, formato: c.format }));
+    }
+    return [];
+  } finally { foto.close && foto.close(); }
 }
