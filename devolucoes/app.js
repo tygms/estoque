@@ -1,8 +1,8 @@
 // Tela do Renato (design 03/12). Dados: backend Apps Script (CONTRATO.md). Nada de dado do comprador aqui.
 import { abrirCamera } from './camera.js?v=202612081800';
-import { lerCodigo, lerImagem, lerPonto } from './leitor.js?v=202612171925';
-import { abreDetalhe, camposDaPlataforma, trocarNoCampo, evidenciasQueVao, aba, ABAS, expandir, bonito, acharLido, juntarLidos, lidosComPedido, pareceJadlog, TRANSPORTADORAS, transportadora, acharPeloNumero, rotuloAchado, produtoDoAchado, produtoPedidoNi, ticketsDoAchado, niAchado, somarLeituras, listaLidos, textoLido, pontoNaImagem, recorteNoToque, lidoNoPonto, foiArrasto, areaMarcada, textoDaArea, acharPacote, candidatos, codigoNi, niDoCaso, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, contaComoRespondida, naoChegouDeOutro, nomeDoAutor, procurarSeNaoChegouDeOutro, tagNaoChegouDeOutro, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, skuDaResposta, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612171925';
-import { haQuanto, QUEM, saidasPorDia, saidasReais, saldos } from '../regras.js?v=202612171925';
+import { lerCodigo, lerImagem, lerPonto } from './leitor.js?v=202612171929';
+import { abreDetalhe, camposDaPlataforma, trocarNoCampo, evidenciasQueVao, aba, ABAS, expandir, bonito, acharLido, juntarLidos, lidosComPedido, pareceJadlog, TRANSPORTADORAS, transportadora, acharPeloNumero, rotuloAchado, produtoDoAchado, produtoPedidoNi, ticketsDoAchado, niAchado, somarLeituras, listaLidos, textoLido, pontoNaImagem, recorteNoToque, lidoNoPonto, foiArrasto, areaMarcada, textoDaArea, acharPacote, candidatos, codigoNi, niDoCaso, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, contaComoRespondida, naoChegouDeOutro, nomeDoAutor, procurarSeNaoChegouDeOutro, tagNaoChegouDeOutro, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, skuDaResposta, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta, linkDoTicket, cliqueSimples, uidDaUrl } from './regras.js?v=202612171929';
+import { haQuanto, QUEM, saidasPorDia, saidasReais, saldos } from '../regras.js?v=202612171929';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbxtEOzAMY1nbEFzHWWwwqafz8I38sEYDo7k69J7G4dbZhy1SGYMvHSwgcl8awXonbYz/exec';  // backend Apps Script
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: servidor falso (scripts de teste)
@@ -44,6 +44,7 @@ let porVoltar = false, ignorar = 0;
 const empilhar = () => history.pushState({ p: 1 }, '');
 const desempilhar = () => { if (history.state && history.state.p) { ignorar++; history.back(); } };
 let pacotePedido = new URLSearchParams(location.search).get('pacote');  // veio da pendência "Pacote sem pedido" do estoque (11/12)
+let ticketPedido = uidDaUrl(location.search);  // card aberto em nova aba no computador (?t=<uid>, operador 17/12)
 history.replaceState(null, '', location.pathname);
 window.addEventListener('popstate', () => {
   if (ignorar) { ignorar--; return; }
@@ -67,7 +68,7 @@ document.addEventListener('touchend', e => {
 // Câmera saltando ao lado da barra (lupa e Chegou pacote, operador 10/12): lê o código da etiqueta e põe na barra.
 // Operador 17/12: tudo o que a câmera viu desde o "Chegou pacote" vai junto no pacote sem pedido (`lidos`); o Mac acha o pedido por eles.
 let lidosDoPacote = [];
-// Operador 17/12: `naoAcho` (só no "Chegou pacote") põe na câmera o botão "Não acho o pedido", que abre a pergunta da transportadora.
+// Operador 17/12: `naoAcho` (Chegou pacote e lupa) põe na câmera o botão "Não acho o pedido", que abre a pergunta da transportadora.
 const botaoLer = (inp, lista, aoLer, naoAcho) => {
   const comCamera = async () => {
     inp.blur(); empilhar();
@@ -172,6 +173,11 @@ function painelImagem(inp, lista, aoLer, comCamera) {
 async function camera(modo) { empilhar(); const cap = await abrirCamera(modo); if (porVoltar) porVoltar = false; else desempilhar(); return cap; }
 const abrirTicket = t => { empilhar(); telaTicket(t); window.scrollTo(0, 0); };  // abre do topo (09/12: a confirmação do produto ficava escondida)
 const voltarLista = () => { desempilhar(); telaLista(); };
+// Operador 17/12: no computador o card é um link de verdade (botão do scroll, Ctrl/Cmd ou "abrir em nova aba");
+// clique normal e toque no celular seguem abrindo na mesma página, como antes.
+const cartao = (t, attrs, abrir, ...filhos) => { const href = linkDoTicket(t);
+  return h(href ? 'a' : 'div', { ...attrs, ...(href ? { href, class: (attrs.class || '') + ' link' } : {}),
+    onclick: e => { if (href && !cliqueSimples(e)) return; if (href) e.preventDefault(); abrir(); } }, ...filhos); };
 function abrirModal(...conteudo) {
   empilhar();
   const fechar = abrindo => { m.remove(); if (abrindo !== true) desempilhar(); };  // true: a tela que abre fica no lugar da janela no Voltar (10/12: saía do site)
@@ -209,6 +215,11 @@ async function carregar() {
     if (n) { empilhar(); telaNi(n); window.scrollTo(0, 0); }
     else if (dono) abrirTicket(dono);
     else status.textContent = 'Este pacote já saiu da lista.';
+  }
+  if (ticketPedido) {  // nova aba: abre a devolução com a lista embaixo (Voltar volta à lista, não ao início)
+    const t = dados.tickets.find(x => x.uid === ticketPedido);
+    ticketPedido = null;
+    if (t) abrirTicket(t); else status.textContent = 'Esta devolução já saiu da lista.';
   }
 }
 
@@ -251,15 +262,16 @@ function topo(ligado) {
   const n = chegaram().length, b = sino.querySelector('.badge');
   b.textContent = n; b.hidden = !n; sino.classList.toggle('tem', !!n);
   sino.onclick = () => { const fechar = abrirModal(h('b', {}, '🔔 Chegaram ontem'),
-    chegaram().length ? chegaram().map(t => h('div', { class: 'aviso', onclick: () => { fechar(true); abrirDoPacote(t); } },
+    chegaram().length ? chegaram().map(t => cartao(t, { class: 'aviso' }, () => { fechar(true); abrirDoPacote(t); },
       h('span', { class: 'ponto' }), `Pedido ${t.pedido} chegou`, h('div', { class: 'sub' }, `${NOMES[t.plataforma]} · ${skuDe(t)}`)))
       : h('p', { class: 'sub' }, 'Nenhum pacote novo de ontem.')); };
   lupa.onclick = () => {
+    lidosDoPacote = [];  // o que a câmera da lupa ler vai para o pacote sem pedido, se cair no "Não acho o pedido"
     const todos = () => [...dados.tickets, ...dados.nao_identificadas.map(comoTicket)];
     const procurar = () => {
       const achados = buscar(todos(), inp.value);
-      res.replaceChildren(...achados.slice(0, 20).map(t => h('div', { class: 'aviso', onclick: () => {
-        fechar(true); t.ni ? telaNi(t.ni) : abrirDoPacote(t); } },
+      res.replaceChildren(...achados.slice(0, 20).map(t => cartao(t, { class: 'aviso' }, () => {
+        fechar(true); t.ni ? telaNi(t.ni) : abrirDoPacote(t); },
         h('b', {}, t.pedido), ...etiquetas(t), h('div', { class: 'sub' }, t.ni ? [sobreNi(t.ni), skuDe(t)].filter(Boolean).join(' · ') : `${skuDe(t)} · ${NOMES[t.plataforma]} · ${respondida(t) ? 'respondida' : TAG[t.faixa]}`))));
       return achados.length;
     };
@@ -268,7 +280,7 @@ function topo(ligado) {
       res.replaceChildren();
       const n = procurar();
       res.prepend(n ? h('div', { class: 'achou' }, n > 1 ? `Achei ${n}. Toque no certo:` : '✓ Achei! Toque para abrir:') : h('div', { class: 'nao-achou' }, '✗ Não achei este código. Tente outro da etiqueta.'));
-    });
+    }, () => { fechar(true); telaPacote(inp.value.trim(), null, true); });  // operador 17/12: "Não acho o pedido" igual ao Chegou pacote
     const fechar = abrirModal(h('b', {}, '🔍 Buscar'), h('div', { class: 'barra' }, inp, ler), res);
     setTimeout(() => inp.focus(), 50);
   };
@@ -359,8 +371,8 @@ function telaLista() {
     ...dados.nao_identificadas.map(n => [n.em, comoTicket(n)])].sort((a, b) => String(b[0]).localeCompare(String(a[0]))).map(x => x[1]);
   const daAba = id => conferir.filter(t => aba(t) === id);
   const visiveis = daAba('conferir').filter(t => filtro === 'todos' || ['procurar', 'vencida'].includes(grupoDaFila(t)) || (filtro === 'amanha' ? ['urgente', 'nao_localizada', 'amanha'].includes(t.faixa) : t.faixa !== 'depois'));
-  const linha = t => h('div', { class: 'card' + (t.uid === saindo ? ' sai' : ''), 'data-uid': t.uid,
-      onclick: () => t.ni ? (empilhar(), telaNi(t.ni)) : abrirTicket(t) },
+  const linha = t => cartao(t, { class: 'card' + (t.uid === saindo ? ' sai' : ''), 'data-uid': t.uid },
+      () => t.ni ? (empilhar(), telaNi(t.ni)) : abrirTicket(t),
     h('div', {}, !t.ni && novidade(t.chegou_em) && !respondida(t) ? h('span', { class: 'ponto', title: 'chegou ontem' }) : null, h('b', {}, t.pedido), ...etiquetas(t),
       skuDe(t) ? h('div', { class: 'sku' }, skuDe(t)) : null, h('div', { class: 'sub' }, t.ni ? sobreNi(t.ni) : NOMES[t.plataforma]), t.ni ? null : fatal(t), !t.ni && naoChegouDeOutro(dados.respostas[t.uid]) ? h('div', { class: 'procurar' }, '🔎 ' + tagNaoChegouDeOutro(dados.respostas[t.uid]))
         : t.procurar && !respondida(t) ? h('div', { class: 'procurar' }, '🔎 Procurar o pacote de novo') : null, respondida(t) ? tagUni(t) : null,
@@ -866,14 +878,15 @@ async function acharNoIndice(codigo, lidos = []) {
 function blocoAchado(a, codigo, extra = {}) {
   const donos = ticketsDoAchado(dados.tickets, a);
   return [h('div', { class: 'achou' }, rotuloAchado(a, dados.itens)),
-    ...(donos.length ? donos.map(t => h('div', { class: 'card dono', onclick: () => abrirDoPacote(t) }, h('b', {}, t.pedido), h('div', { class: 'sku' }, skuDe(t)),
+    ...(donos.length ? donos.map(t => cartao(t, { class: 'card dono' }, () => abrirDoPacote(t), h('b', {}, t.pedido), h('div', { class: 'sku' }, skuDe(t)),
       h('div', { class: 'sub' }, [NOMES[t.plataforma], t.uid.startsWith('ida:') ? 'devolução lacrada' : '', respondida(t) ? 'já respondido' : ''].filter(Boolean).join(' · '))))
       : [h('p', { class: 'sub' }, 'Registre o pacote: ele já vai ligado a este pedido.'), h('button', { class: 'enviar', onclick: () => telaNaoIdentificada(codigo, { ...extra, achado: a }) }, 'Registrar este pacote')])];
 }
 
 // Não identificada: foto da caixa e do produto em campos próprios; depois de enviada fica no histórico (Respondidas).
 // Chegou pacote (operador 09/12): digita o código, o sistema acha o pedido; não achou → registra e vira pendência da administração.
-function telaPacote(inicial = '', achadosIniciais = null) {
+// naoAchou (lupa, 17/12): veio do "Não acho o pedido" da câmera; abre direto na pergunta da transportadora.
+function telaPacote(inicial = '', achadosIniciais = null, naoAchou = false) {
   atual = 'pacote';
   const inp = h('input', { type: 'text', class: 'codigo', autocapitalize: 'characters', autocomplete: 'off', placeholder: 'Pedido, devolução ou rastreio', value: inicial }), res = h('div', {});
   const naoAchei = txt => h('button', { class: 'sec enviar', onclick: () => telaNaoIdentificada(inp.value.trim()) }, txt);
@@ -882,7 +895,7 @@ function telaPacote(inicial = '', achadosIniciais = null) {
     if (q.replace(/[^a-z0-9]/gi, '').length < 5) busca++;
     if (q.replace(/[^a-z0-9]/gi, '').length < 5) return res.replaceChildren(h('p', { class: 'sub' }, 'Digite pelo menos 5 letras ou números.'), naoAchei('O pacote não tem código'));
     res.replaceChildren(...(achados.length ? [h('div', { class: 'achou' }, achados.length > 1 ? `Achei ${achados.length}. Toque no certo:` : '✓ Achei! Toque para conferir:'),
-      ...achados.map(t => h('div', { class: 'card dono', onclick: () => abrirDoPacote(t) }, h('b', {}, t.pedido), h('div', { class: 'sku' }, skuDe(t)),
+      ...achados.map(t => cartao(t, { class: 'card dono' }, () => abrirDoPacote(t), h('b', {}, t.pedido), h('div', { class: 'sku' }, skuDe(t)),
         h('div', { class: 'sub' }, [NOMES[t.plataforma], t.uid.startsWith('ida:') ? 'devolução lacrada' : '', respondida(t) ? 'já respondido' : ''].filter(Boolean).join(' · ')))),
       donoDoCodigo(dados.tickets, q) ? null : naoAchei('Nenhum destes')]
       // Operador 17/12: não achou → pergunta a transportadora e mostra onde está o número na etiqueta.
@@ -908,7 +921,9 @@ function telaPacote(inicial = '', achadosIniciais = null) {
   const ler = botaoLer(inp, () => dados.tickets, r => procurar(r.achados), naoAchoNaCamera);
   montar(h('button', { class: 'sec', onclick: () => voltarLista() }, '← Voltar'),
     h('div', { class: 'card' }, h('b', {}, '📦 Chegou pacote'), h('p', { class: 'sub' }, 'Toque na câmera para ler o código da etiqueta, ou digite.'), h('div', { class: 'barra' }, inp, ler), res));
-  procurar(achadosIniciais && achadosIniciais.length ? achadosIniciais : undefined); setTimeout(() => inp.focus(), 50); window.scrollTo(0, 0);
+  procurar(achadosIniciais && achadosIniciais.length ? achadosIniciais : undefined); if (naoAchou) naoAchoNaCamera();
+  else setTimeout(() => inp.focus(), 50);  // vindo da câmera, sem teclado por cima da pergunta
+  window.scrollTo(0, 0);
 }
 // Operador 17/12: exemplo pronto da etiqueta da transportadora, com a parte do número marcada; o Renato digita e procura.
 function telaTransportadora(id, codigo = '') {

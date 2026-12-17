@@ -27,6 +27,8 @@ button.sec{background:#e9e9e5;color:var(--txt)}button:disabled{opacity:.5}
 .badge{position:absolute;top:-2px;right:-2px;background:var(--verm);color:#fff;font-size:11px;font-weight:700;min-width:18px;height:18px;border-radius:9px;display:flex;align-items:center;justify-content:center;padding:0 4px}
 #sino.tem .badge{animation:pisca 1.4s ease-in-out infinite}
 .aviso{padding:10px 0;border-top:1px solid var(--linha)}
+/* card como link (nova aba no computador, 17/12): mesmo visual; :root body vence a cor de link do tema escuro; o display fica fraco para .lista .card seguir flex */
+a.link{display:block}:root body a.link{color:inherit;text-decoration:none}
 .lista .card{transition:transform .6s ease-in,opacity .6s ease-in}.lista .card.sai{animation:sai .65s ease-in forwards}
 @keyframes sai{to{transform:translateX(110%);opacity:0}}
 .filtros .pulsa{animation:pulsa .7s ease-out 2}@keyframes pulsa{50%{transform:scale(1.15);background:var(--verde);color:#fff}}
@@ -76,5 +78,5 @@ img.exemplo{display:block;width:100%;height:auto;border:1px solid var(--linha);b
 </head>
 <body><header><span class="marca"><img src="logo.png?v=202612081800" alt=""><b>Devoluções</b></span><span id="status" class="sub" style="color:#ccc"></span><span class="topo-bt"><button id="casa" aria-label="Estoque" hidden>🏠</button><button id="dados" aria-label="Dados" hidden>📊</button><button id="estoque" aria-label="Estoque" hidden>📦</button><button id="lupa" aria-label="Buscar" hidden>🔍</button><button id="sino" aria-label="Avisos" hidden>🔔<span class="badge" hidden></span></button></span></header>
 <main id="app"></main>
-<script type="module" src="app.js?v=202612171925"></script>
+<script type="module" src="app.js?v=202612171929"></script>
 </body></html>

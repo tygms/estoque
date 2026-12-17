@@ -390,6 +390,16 @@ export function niDoCaso(lista, caso) {
   const k = String(caso || '').split(':').pop();
   return /^NI\d{12}$/.test(k) ? lista.find(n => codigoNi(n) === k) || null : null;
 }
+// Operador 17/12: no computador cada card é um link (botão do scroll / Ctrl / Cmd abre em nova aba).
+// Ticket: ?t=<uid>; pacote sem pedido: ?pacote=<NI> (o mesmo link da pendência do estoque).
+export function linkDoTicket(t) {
+  if (!t) return null;
+  if (t.ni) { const k = codigoNi(t.ni); return /^NI\d{12}$/.test(k) ? '?pacote=' + encodeURIComponent(k) : null; }
+  return t.uid ? '?t=' + encodeURIComponent(t.uid) : null;
+}
+// Clique que fica na página (como antes): botão esquerdo sem Ctrl/Cmd/Shift/Alt; o resto o navegador abre em nova aba.
+export const cliqueSimples = e => !e.defaultPrevented && !e.button && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey;
+export const uidDaUrl = busca => new URLSearchParams(busca || '').get('t') || null;
 // De quem pode ser o pacote sem pedido: mesmo produto, ainda não conferido. Os que o Renato procura vêm primeiro.
 export function candidatos(tickets, item, conferido) {
   const peso = t => t.procurar ? 0 : ['urgente', 'nao_localizada'].includes(t.faixa) ? 1 : t.faixa === 'a_caminho' ? 3 : 2;
