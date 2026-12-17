@@ -1,8 +1,8 @@
 // Tela do Renato (design 03/12). Dados: backend Apps Script (CONTRATO.md). Nada de dado do comprador aqui.
 import { abrirCamera } from './camera.js?v=202612081800';
-import { lerCodigo, lerImagem } from './leitor.js?v=202612171546';
-import { abreDetalhe, camposDaPlataforma, trocarNoCampo, evidenciasQueVao, aba, ABAS, expandir, bonito, acharLido, melhorLido, acharPacote, candidatos, codigoNi, niDoCaso, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612171546';
-import { haQuanto, QUEM, saidasPorDia, saidasReais, saldos } from '../regras.js?v=202612171546';
+import { lerCodigo, lerImagem, lerPonto } from './leitor.js?v=202612171553';
+import { abreDetalhe, camposDaPlataforma, trocarNoCampo, evidenciasQueVao, aba, ABAS, expandir, bonito, acharLido, listaLidos, textoLido, pontoNaImagem, recorteNoToque, lidoNoPonto, acharPacote, candidatos, codigoNi, niDoCaso, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612171553';
+import { haQuanto, QUEM, saidasPorDia, saidasReais, saldos } from '../regras.js?v=202612171553';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbxtEOzAMY1nbEFzHWWwwqafz8I38sEYDo7k69J7G4dbZhy1SGYMvHSwgcl8awXonbYz/exec';  // backend Apps Script
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: servidor falso (scripts de teste)
@@ -82,19 +82,48 @@ const botaoLer = (inp, lista, aoLer) => {
   return bt;
 };
 // Teste do admin (operador 17/12): ler a etiqueta de uma imagem (print ou foto), sem a câmera do celular. Mesmo leitor (zxing).
+// 2ª versão (operador 17/12): mostra a imagem e TODOS os códigos dela; tocar num ponto lê só aquele código. Nada busca sozinho.
 function painelImagem(inp, lista, aoLer, comCamera) {
   const msg = h('p', { class: 'sub' }, 'Cole ou escolha a imagem da etiqueta.');
+  const area = h('div', {});
+  let url = null;  // a imagem anterior sai da memória
+  const buscarEste = l => {
+    const r = acharLido(lista(), [l.texto]), codigo = r.achados.length ? r.codigo : (l.codigo || l.texto);
+    inp.value = codigo; aoLer({ ...r, codigo });
+  };
+  const linha = l => h('div', { class: 'lido' }, h('b', {}, l.formato || 'Código'),
+    h('pre', {}, textoLido(l.texto)), l.codigo && l.codigo !== l.texto.toUpperCase() ? h('div', { class: 'sub' }, 'Busca: ' + l.codigo) : null,
+    h('button', { class: 'sec', onclick: () => buscarEste(l) }, 'Buscar este'));
   const ler = async blob => {
     if (!blob || !/^image\//.test(blob.type)) { msg.textContent = 'Isto não é uma imagem.'; return; }
-    msg.textContent = 'Lendo a imagem…';
-    let lidos = [];
-    try { lidos = await lerImagem(blob); } catch (e) { msg.textContent = 'Não consegui abrir o leitor (' + e.message + ').'; return; }
-    const melhor = melhorLido(lidos);
-    if (!melhor) { msg.textContent = 'Não consegui ler nenhum código nesta imagem.'; return; }
-    const r = acharLido(lista(), lidos.map(l => l.texto)), codigo = r.codigo || melhor.codigo;
-    const formato = (lidos.find(l => String(l.texto).toUpperCase().replace(/[^A-Z0-9]/g, '').includes(codigo)) || melhor).formato;
-    msg.textContent = `Lido: ${codigo} (${formato})` + (lidos.length > 1 ? ` · ${lidos.length} códigos na imagem` : '');
-    inp.value = codigo; aoLer({ ...r, codigo });
+    msg.textContent = 'Lendo a imagem…'; area.replaceChildren();
+    let todos = [];
+    try { todos = listaLidos(await lerImagem(blob)); } catch (e) { msg.textContent = 'Não consegui abrir o leitor (' + e.message + ').'; return; }
+    if (url) URL.revokeObjectURL(url);
+    const img = h('img', { src: url = URL.createObjectURL(blob), alt: 'Etiqueta' });
+    const caixa = h('div', { class: 'foto-teste' }, img), ponto = h('div', { class: 'sub' });
+    const pc = (v, t) => (v / t * 100) + '%';
+    img.onload = () => {
+      const L = img.naturalWidth, A = img.naturalHeight;
+      todos.forEach(l => { if (l.caixa) caixa.append(h('div', { class: 'caixa-lida', style:
+        `left:${pc(l.caixa.x, L)};top:${pc(l.caixa.y, A)};width:${pc(l.caixa.l, L)};height:${pc(l.caixa.a, A)}` })); });
+    };
+    let vez = 0;
+    caixa.onclick = async e => {
+      const L = img.naturalWidth, A = img.naturalHeight; if (!L || !A) return;
+      const p = pontoNaImagem(e.clientX, e.clientY, img.getBoundingClientRect(), L, A), rec = recorteNoToque(p, L, A);
+      caixa.querySelectorAll('.toque').forEach(x => x.remove());
+      caixa.append(h('div', { class: 'toque', style: `left:${pc(rec.x, L)};top:${pc(rec.y, A)};width:${pc(rec.lado, L)};height:${pc(rec.lado, A)}` }));
+      const naCaixa = lidoNoPonto(todos, p);
+      if (naCaixa) { ponto.replaceChildren(h('b', {}, 'Neste ponto:'), linha(naCaixa)); return; }
+      const minha = ++vez; ponto.replaceChildren('Lendo este ponto…');
+      let r = [];
+      try { r = listaLidos(await lerPonto(blob, rec)); } catch (e) {}
+      if (minha !== vez) return;  // tocou outro ponto antes de acabar
+      ponto.replaceChildren(...(r.length ? [h('b', {}, 'Neste ponto:'), ...r.map(linha)] : ['Nada lido neste ponto.']));
+    };
+    msg.textContent = todos.length ? `${todos.length} ${todos.length > 1 ? 'códigos' : 'código'} na imagem.` : 'Não li nenhum código na imagem inteira.';
+    area.replaceChildren(h('p', { class: 'sub' }, 'Toque no código que quer testar.'), caixa, ponto, ...todos.map(linha));
   };
   const arquivo = h('input', { type: 'file', accept: 'image/*', hidden: '', onchange: () => { ler(arquivo.files[0]); arquivo.value = ''; } });
   const colar = h('textarea', { rows: '2', placeholder: 'Toque aqui e cole a imagem da etiqueta', onpaste: e => {
@@ -102,7 +131,7 @@ function painelImagem(inp, lista, aoLer, comCamera) {
     ler(it ? it.getAsFile() : null); } });
   return h('div', { class: 'teste-imagem card' }, h('b', {}, 'Teste do leitor (só admin)'),
     h('div', { class: 'filtros' }, h('button', { onclick: comCamera }, '📷 Câmera'), h('button', { class: 'sec', onclick: () => arquivo.click() }, '🖼️ Escolher imagem')),
-    h('p', { class: 'sub' }, 'Colar imagem da etiqueta:'), colar, arquivo, msg);
+    h('p', { class: 'sub' }, 'Colar imagem da etiqueta:'), colar, arquivo, msg, area);
 }
 async function camera(modo) { empilhar(); const cap = await abrirCamera(modo); if (porVoltar) porVoltar = false; else desempilhar(); return cap; }
 const abrirTicket = t => { empilhar(); telaTicket(t); window.scrollTo(0, 0); };  // abre do topo (09/12: a confirmação do produto ficava escondida)

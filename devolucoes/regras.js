@@ -464,6 +464,56 @@ export function melhorLido(lidos) {
   return melhor;
 }
 
+// Teste do leitor (operador 17/12, 2ª versão): mostra todos os códigos da etiqueta para ver qual traz o pedido.
+// lidos: [{ texto, formato, pos? }] (pos = 4 cantos do zxing, já na imagem de verdade). Sem repetir pelo texto (fica o 1º lido);
+// o que parece de devolução primeiro, depois de cima para baixo. codigo = o código de devolução de dentro ('' se nenhum).
+const caixaDe = pos => {
+  const ps = pos ? [pos.topLeft, pos.topRight, pos.bottomRight, pos.bottomLeft].filter(p => p && isFinite(p.x) && isFinite(p.y)) : [];
+  if (!ps.length) return null;
+  const xs = ps.map(p => p.x), ys = ps.map(p => p.y), x = Math.min(...xs), y = Math.min(...ys);
+  return { x, y, l: Math.max(...xs) - x, a: Math.max(...ys) - y };
+};
+export function listaLidos(lidos) {
+  const vistos = new Map();
+  for (const { texto, formato, pos } of lidos || []) {
+    const t = String(texto || '').trim();
+    if (!t || vistos.has(t)) continue;
+    const cods = codigosLidos(t), peso = cods.length ? Math.max(...cods.map(PESO)) : 1;
+    vistos.set(t, { texto: t, formato, codigo: cods.sort((a, b) => PESO(b) - PESO(a))[0] || '', caixa: caixaDe(pos), peso });
+  }
+  return [...vistos.values()].sort((a, b) => b.peso - a.peso || (a.caixa ? a.caixa.y : 1e9) - (b.caixa ? b.caixa.y : 1e9))
+    .map(({ peso, ...l }) => l);
+}
+// QR com JSON ({"id":…}): mostra arrumado, uma chave por linha. O resto como veio.
+export function textoLido(texto) {
+  const t = String(texto == null ? '' : texto).trim();
+  if (/^[{[]/.test(t)) { try { return JSON.stringify(JSON.parse(t), null, 2); } catch (e) {} }
+  return t;
+}
+// Toque na imagem mostrada (rect = getBoundingClientRect) → ponto na imagem de verdade (tamanho natural).
+export function pontoNaImagem(cx, cy, rect, largura, altura) {
+  const lim = (v, max) => Math.min(max, Math.max(0, v));
+  return { x: lim((cx - rect.left) * largura / rect.width, largura), y: lim((cy - rect.top) * altura / rect.height, altura) };
+}
+// Quadrado em volta do toque: 35% do lado menor (entre 160 e 1200 px, nunca maior que a imagem), sem sair da imagem.
+export function recorteNoToque(p, largura, altura, fracao = 0.35) {
+  const menor = Math.min(largura, altura), lado = Math.round(Math.min(menor, Math.max(160, Math.min(1200, menor * fracao))));
+  const lim = (v, max) => Math.round(Math.min(max - lado, Math.max(0, v - lado / 2)));
+  return { x: lim(p.x, largura), y: lim(p.y, altura), lado };
+}
+// Ponto lido numa tentativa (imagem aumentada `base` e girada `graus`, tela W×H, imagem desenhada l×a, recorte em ox,oy)
+// → ponto na imagem de verdade. É o desenho do leitor ao contrário.
+export function pontoDeVolta(p, { base, graus, l, a, W, H, ox = 0, oy = 0 }) {
+  const rad = -graus * Math.PI / 180, dx = p.x - W / 2, dy = p.y - H / 2;
+  const vx = dx * Math.cos(rad) - dy * Math.sin(rad), vy = dx * Math.sin(rad) + dy * Math.cos(rad);
+  return { x: (vx + l / 2) / base + ox, y: (vy + a / 2) / base + oy };
+}
+// Tocou dentro da caixa de um código da lista: é ele (caixa dentro de caixa: a menor).
+export function lidoNoPonto(lista, p) {
+  const dentro = (lista || []).filter(l => l.caixa && p.x >= l.caixa.x && p.x <= l.caixa.x + l.caixa.l && p.y >= l.caixa.y && p.y <= l.caixa.y + l.caixa.a);
+  return dentro.sort((a, b) => a.caixa.l * a.caixa.a - b.caixa.l * b.caixa.a)[0] || null;
+}
+
 // Senha digitada vale 6 horas no aparelho, renovadas a cada uso (operador 04/12).
 export const SESSAO_MIN = 360;
 export function sessaoValida(desde, agora = Date.now()) {
