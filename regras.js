@@ -173,6 +173,26 @@ export function comprasAPagar(compras) {
   // Compra parcial (07/12): a pendência é só o que falta pagar.
   return [...gs.values()].map(g => ({ ...g, total: g.valor, valor: r2(g.valor - g.pago_parcial) }));
 }
+// Um comprovante para várias compras a prazo (operador 17/12): a soma das partes tem de bater com o valor do comprovante.
+export const reaisTxt = v => { const [i, d] = (Math.round((Number(v) || 0) * 100) / 100).toFixed(2).split('.'); return `R$ ${i.replace(/\B(?=(\d{3})+(?!\d))/g, '.')},${d}`; };
+export function somaComprovante(valor, partes) {
+  const v = Number(valor) || 0, soma = r2(partes.reduce((a, p) => a + (Number(p.valor) || 0), 0)), dif = r2(v - soma);
+  const lista = partes.map(p => `${p.nome} ${reaisTxt(p.valor)}`).join(' + '), bate = v > 0 && dif === 0;
+  const texto = bate ? `Comprovante ${reaisTxt(v)} = ${lista} ✓`
+    : `Comprovante ${reaisTxt(v)} ≠ ${lista} = ${reaisTxt(soma)} · ${dif < 0 ? 'faltam' : 'sobram'} ${reaisTxt(Math.abs(dif))} no comprovante`;
+  return { soma, dif, bate, texto };
+}
+// Coluna pago_junto (JSON {file_id, valor_total, em, partes:[{tipo, ref, nome, valor}]}) da compra ou do custo pago junto.
+export function pagoJunto(l) {
+  const t = l && l.pago_junto; if (!t) return null; if (typeof t === 'object') return t;
+  try { const o = JSON.parse(t); return o && Array.isArray(o.partes) ? o : null; } catch (e) { return null; }
+}
+export function tagPagoJunto(l, ref) {
+  const pj = pagoJunto(l); if (!pj) return null;
+  const p = pj.partes.find(x => x.ref === ref);
+  return p ? `Pago junto · esta parte ${reaisTxt(p.valor)} de ${reaisTxt(pj.valor_total)}` : `Pago junto · comprovante de ${reaisTxt(pj.valor_total)}`;
+}
+export const listaPagoJunto = l => { const pj = pagoJunto(l); return pj ? `Este comprovante pagou: ${pj.partes.map(p => `${p.nome} ${reaisTxt(p.valor)}`).join(' · ')}` : null; };
 // Quanto sai no mês (Financeiro): compra/custo parcelado entra 1/n por mês; o resto no mês em que foi lançado.
 export function valorNoMes(compras, custos, mes) {
   const c = compras.reduce((a, x) => a + parcelaDoMes(Number(x.qtd) * Number(x.preco), x.parcelas, mesDe(x.em), mes), 0);

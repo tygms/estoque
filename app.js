@@ -1,5 +1,5 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
-import { pesquisaNovas, pesquisaNovidade, pesquisaPerguntas, abaPesquisa, lembretePesquisa, gruposMargem, gruposPrioridade, LEMBRETE_PESQ, itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas, pendentesEntrada, idPendente, destinoNaoMesmo, ABA_DO_STATUS, ABA_DA_SITUACAO, tituloVinculado, similarDireto, reperguntarEm, somarDias, ESTOQUE_DIAS, pdfAnalise, simulacaoRenegociacao } from './regras.js?v=202612141941';
+import { pesquisaNovas, pesquisaNovidade, pesquisaPerguntas, abaPesquisa, lembretePesquisa, gruposMargem, gruposPrioridade, LEMBRETE_PESQ, itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas, pendentesEntrada, idPendente, destinoNaoMesmo, ABA_DO_STATUS, ABA_DA_SITUACAO, tituloVinculado, similarDireto, reperguntarEm, somarDias, ESTOQUE_DIAS, pdfAnalise, simulacaoRenegociacao, somaComprovante, tagPagoJunto, listaPagoJunto } from './regras.js?v=202612171430';
 import { categoriaPacote, CATS_PACOTE, TITULO_PACOTE, pesquisaTratada, ladoLacrada, topicosLacradas, idChamado, STATUS_CHAMADO, contarChamado, referenciaDesconto, pacoteChamado, LADOS, FILTROS_LACRADA, filtrarLacradas, historicoAviso, contadorAviso, topicosPesquisaParada, REGRAS_PEND, TIPOS_PEND, tipoItemPend, quandoContaPend, textoCobranca, semRepetirLacradas, unidadesPend, contagemPend, totalNovas, rotuloContador, lotesVisto } from './pendencias.js?v=202612150142';
 import { errosAbertos, errosNovos, porSistema, vezesErro, historicoErro, ondeErro, quandoErro } from './erros.js?v=202612142330';
 import { FILTROS_MOTOBOY, contarMotoboys, filtrarMotoboys, tituloMotoboy, situacaoMotoboy, linhaTempoMotoboy, conciliacaoLacradas, avisoLacrada } from './motoboys.js?v=202612150017';
@@ -772,6 +772,7 @@ function telaCompraAtual(compra) {
   montar(h('h2', {}, '✅ Compra salva'),
     h('div', {}, compra.prazo === 'sim' && h('span', { class: 'tag' }, Number(compra.pago_parcial) > 0
       ? `PARCIAL · pago ${reais(compra.pago_parcial)} · falta ${reais(total - Number(compra.pago_parcial))}` : 'A PRAZO · a pagar'), ' ', Number(compra.parcelas) > 1 && h('span', { class: 'tag' }, `${compra.parcelas}x no cartão`)),
+    tagJunto(ls[0] || {}, compra.grupo),
     h('div', { class: 'card' }, ls.map(c => h('div', { class: 'linha' },
         h('span', {}, c.item_id ? nomeItem(its[c.item_id]) : `Outro: ${c.outro_nome}${c.equipe === 'sim' ? ` · descontar de ${c.pessoa}` : ''}`, h('div', { class: 'sub' }, `${c.qtd} un × ${reais(c.preco)} · bonificação ${reais(c.bonif_total)}`)),
         h('b', {}, reais(Number(c.qtd) * Number(c.preco))))),
@@ -824,7 +825,7 @@ function custosLancados(mes) {
         h('div', { class: 'linha' }, h('b', {}, c.categoria), h('b', {}, reais(c.valor))),
         h('div', { class: 'sub' }, `${quando(c.em)} · ${c.quem}${c.motivo ? ' · ' + c.motivo : ''}`),
         Number(c.parcelas) > 1 && h('span', { class: 'tag' }, `${c.parcelas}x no cartão`),
-        c.prazo === 'sim' && h('span', { class: 'tag' }, c.pago_em ? `A prazo · pago em ${quando(c.pago_em)}` : 'A PRAZO · a pagar'),
+        c.prazo === 'sim' && h('span', { class: 'tag' }, c.pago_em ? `A prazo · pago em ${quando(c.pago_em)}` : 'A PRAZO · a pagar'), tagJunto(c, c.id),
         h('div', { class: 'opcoes' }, c.file_id && h('button', { class: 'sec', onclick: () => verComprovante(c.file_id) }, 'ver comprovante'),
           botaoExcluir('custos', c.id, () => telaCusto(mes)))))]
       : h('p', { class: 'sub' }, 'Nenhum custo no mês.'));
@@ -1006,6 +1007,33 @@ function cartaoPesquisa(c) {
 let pendAberta = null;
 const pesqVistos = new Set();  // "Abrir na pesquisa" conta como visto (some daqui antes de recarregar)
 const novasPesquisa = () => pesquisaNovas(dados.pesquisa).filter(c => !pesqVistos.has(c.id) && !pesquisaTratada(c, pesquisaNovidade(c)));
+// Um comprovante para várias compras a prazo (operador 17/12): marca na lista "A pagar", confere a soma e salva tudo de uma vez.
+const marcadasPag = new Map();
+const pintarJunto = () => document.querySelectorAll('.pag-junto').forEach(b => { b.hidden = marcadasPag.size < 2; });
+function pagarJunto() {
+  const partes = [...marcadasPag.values()];
+  const comp = campoComprovante(), valor = h('input', { type: 'text', inputmode: 'decimal' }), soma = h('p', {});
+  let fileId = null, certo = false;
+  // soma na tela (verde se bate; vermelha com a diferença); mudar o valor pede o 2º toque de novo
+  const conferir = () => { certo = false; if (bt) bt.textContent = 'Salvar pagamento';
+    const s = somaComprovante(numero(valor.value), partes); soma.textContent = valor.value.trim() ? s.texto : ''; soma.className = s.bate ? 'ok' : 'erro'; };
+  valor.oninput = conferir;
+  const [bt, msg] = botaoSalvar('Salvar pagamento', async () => {
+    if (!comp.arquivo()) throw new Error('cole ou escolha o comprovante do pagamento');
+    const v = numero(valor.value); if (!v) throw new Error('valor do comprovante');
+    const s = somaComprovante(v, partes);
+    if (!s.bate && !certo) { conferir(); certo = true; setTimeout(() => { bt.textContent = 'Salvar mesmo assim'; });
+      msg.textContent = 'A soma não bate com o comprovante. Confira o valor ou toque em "Salvar mesmo assim".'; throw NAO; }
+    if (!fileId) fileId = (await post('arquivo', await lerComprovante(comp.arquivo()))).file_id;
+    await post('pagar_junto', { file_id: fileId, valor: v, partes: partes.map(p => ({ grupo: p.grupo, custo_id: p.custo_id, valor: p.valor, nome: p.nome })) });
+    marcadasPag.clear(); fechar(); await carregar(); telaPendencias();
+  });
+  const fechar = abrirModal(h('b', {}, 'Um comprovante para as marcadas'),
+    partes.map(p => h('div', { class: 'linha' }, h('span', {}, p.nome), h('b', {}, reais(p.valor)))),
+    comp.el, h('label', {}, 'Valor do comprovante (R$)'), valor, soma, bt, msg);
+}
+// Pago junto (17/12): a tag da parte e, junto do comprovante, a lista do que ele pagou.
+const tagJunto = (l, ref) => { const t = tagPagoJunto(l, ref); return t ? [h('span', { class: 'tag' }, t), h('div', { class: 'sub' }, listaPagoJunto(l))] : null; };
 function categoriasPend() {
   const its = porId();
   const sel = () => h('select', {}, h('option', { value: '' }, 'Escolha o item…'), fisicos().map(i => h('option', { value: i.id }, nomeItem(i))));
@@ -1013,7 +1041,10 @@ function categoriasPend() {
   const anexarPag = (rot, corpo) => { const comp = campoComprovante(); const [bt, msg] = botaoSalvar('Anexar pagamento', async () => {
     if (!comp.arquivo()) throw new Error('cole ou escolha o comprovante do pagamento');
     const f = (await post('arquivo', await lerComprovante(comp.arquivo()))).file_id; await post('pagar', { grupo: corpo.grupo, custo_id: corpo.custo_id, file_id: f }); await carregar(); telaPendencias(); });
-    return h('div', { class: 'card' }, h('span', { class: 'tag' }, corpo.parcial ? 'PARCIAL · falta pagar' : 'A PRAZO · a pagar'), rot, comp.el, bt, msg); };
+    // 17/12: caixa para marcar e pagar várias com um comprovante só
+    const chk = h('input', { type: 'checkbox', onchange: () => { if (chk.checked) marcadasPag.set(corpo.parte.chave, corpo.parte); else marcadasPag.delete(corpo.parte.chave); pintarJunto(); } });
+    chk.checked = marcadasPag.has(corpo.parte.chave);
+    return h('div', { class: 'card' }, h('label', { class: 'chk' }, chk, ' Marcar'), h('span', { class: 'tag' }, corpo.parcial ? 'PARCIAL · falta pagar' : 'A PRAZO · a pagar'), rot, comp.el, bt, msg); };
   const cartaoTroca = t => h('div', { class: 'card' }, h('b', {}, `${t.codigo ? t.codigo + ' · ' : ''}${t.fornecedor || 'Fornecedor'}`), h('div', { class: 'sub' }, `Enviado pelo Renato em ${quando(t.em)}`),
     h('div', {}, t.linhas.map(l => `${l.qtd}× ${nomeItem(its[l.item_id])}`).join(' · ')), h('button', { class: 'enviar', onclick: () => resolverTroca(t) }, 'Resolver'));
   const cartaoCor = i => h('div', { class: 'card' }, h('b', {}, `${nomeItem(i)} está em ${saldoAgora()[i.id]}`), h('div', { class: 'sub' }, 'Saiu outra cor no lugar?'),
@@ -1036,11 +1067,18 @@ function categoriasPend() {
       d.linhas.map(c => h('div', { class: 'sub' }, `${quando(c.em)} · ${c.outro_nome} · ${c.qtd} un × ${reais(c.preco)} = ${reais(Number(c.qtd) * Number(c.preco))} · pedido #${String(c.grupo || c.id).slice(-6).toUpperCase()}`)),
       bt, msg); });
   // Uma pendência por compra (operador 05/12): as cores lançadas juntas pagam com um comprovante só.
-  cat('pagar', '💸 A pagar: compras e custos a prazo', [...comprasAPagar(dados.compras).map(g => ({ g })), ...custosAPagar().map(c => ({ c }))], ({ g, c }) => g
+  const aPagarLista = [...comprasAPagar(dados.compras).map(g => ({ g })), ...custosAPagar().map(c => ({ c }))];
+  const chavesPag = new Set(aPagarLista.map(({ g, c }) => g ? `g:${g.grupo}` : `k:${c.id}`));
+  [...marcadasPag.keys()].forEach(k => { if (!chavesPag.has(k)) marcadasPag.delete(k); });  // já paga ou excluída: sai da marcação
+  const btJunto = h('button', { class: 'enviar pag-junto', hidden: marcadasPag.size < 2, onclick: () => pagarJunto() }, 'Um comprovante para as marcadas');
+  cat('pagar', '💸 A pagar: compras e custos a prazo', aPagarLista, ({ g, c }) => g
     ? anexarPag([g.linhas.map(x => h('div', {}, h('b', {}, x.item_id ? nomeItem(its[x.item_id]) : `Outro: ${x.outro_nome}`),
         h('span', { class: 'sub' }, ` · ${x.qtd} un × ${reais(x.preco)}`))), h('div', { class: 'sub' }, g.pago_parcial ? `${quando(g.em)} · compra de ${reais(g.total)} · já pago ${reais(g.pago_parcial)} · falta ${reais(g.valor)}`
-        : `${quando(g.em)} · total ${reais(g.valor)}`)], { grupo: g.grupo, parcial: g.pago_parcial > 0 })
-    : anexarPag([h('div', {}, h('b', {}, `${c.categoria}: ${reais(c.valor)}`)), h('div', { class: 'sub' }, `${quando(c.em)} · ${c.motivo || ''}`)], { custo_id: c.id }));
+        : `${quando(g.em)} · total ${reais(g.valor)}`)], { grupo: g.grupo, parcial: g.pago_parcial > 0,
+        parte: { chave: `g:${g.grupo}`, grupo: g.grupo, valor: g.valor, nome: [...new Set(g.linhas.map(x => x.item_id ? nomeItem(its[x.item_id]) : x.outro_nome))].join(' + ') } })
+    : anexarPag([h('div', {}, h('b', {}, `${c.categoria}: ${reais(c.valor)}`)), h('div', { class: 'sub' }, `${quando(c.em)} · ${c.motivo || ''}`)],
+        { custo_id: c.id, parte: { chave: `k:${c.id}`, custo_id: c.id, valor: Number(c.valor), nome: c.motivo ? `${c.categoria}: ${c.motivo}` : c.categoria } }),
+    h('div', {}, h('p', { class: 'sub' }, 'Um pagamento para várias? Marque as que ele pagou.'), btJunto));
   cat('atrasados', '🔒 Compra que já devia ter chegado', atrasadosEntrada(), p => cartaoPendEntrada(p, telaPendencias));
   cat('trocas', '🔁 Trocas com fornecedor', trocas, cartaoTroca);
   cat('cores', '🎨 Cor negativa no estoque', negativas(), cartaoCor);
@@ -1713,6 +1751,7 @@ function telaCompras(mes = mesAgora()) {
       Number(c.pago_parcial) > 0 ? h('span', { class: 'tag' }, `Parcial · ${reais(c.pago_parcial)} pago na compra · ` +
           (c.pago_em ? `resto pago em ${quando(c.pago_em)}` : `falta ${reais(total - Number(c.pago_parcial))}`))
         : c.prazo && h('span', { class: 'tag' }, c.pago_em ? `A prazo · pago em ${quando(c.pago_em)}` : 'A PRAZO · a pagar'),
+      tagJunto(c, c.grupo || c.id),
       g.map(x => h('div', { class: 'linha-compra' },
         h('div', {}, h('b', {}, `${x.qtd} un · ${x.item_id ? nomeItem(its[x.item_id]) : `Outro: ${x.outro_nome}${x.equipe === 'sim' ? ` · descontar de ${x.pessoa}` : ''}`}`)),
         h('div', { class: 'sub' }, `${x.qtd} × ${reais(x.preco)} = ${reais(x.qtd * x.preco)} · bonificação ${reais(x.bonif_total)}` +
