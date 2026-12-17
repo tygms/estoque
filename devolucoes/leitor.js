@@ -1,7 +1,7 @@
 // Leitor de código da busca (operador 10/12): aponta a câmera para a etiqueta e devolve o código. Usa o leitor do próprio celular
 // (BarcodeDetector); no iPhone, que não tem, usa o zxing-wasm guardado aqui no site (a imagem não sai do celular). Sem câmera, a busca
 // digitada continua igual. O texto lido nunca vira HTML.
-import { pontoDeVolta } from './regras.js?v=202612171626';
+import { pontoDeVolta, escalaDaArea, giroDaArea, GIROS_IMAGEM, realcar } from './regras.js?v=202612171652';
 const FORMATOS = ['code_128', 'qr_code', 'data_matrix', 'pdf417', 'itf', 'code_39', 'codabar', 'ean_13'];
 const ESPERA = 2000;  // viu um código de devolução que não está na lista: ainda tenta os outros da etiqueta antes de desistir
 
@@ -88,7 +88,9 @@ export function lerCodigo(achar) {
 // jeitos (menor, maior, girada um pouco: foto torta) e junta tudo o que achou. Devolve [{ texto, formato, pos }] (pos = 4 cantos já na
 // imagem de verdade; pode repetir: a tela tira as repetições com listaLidos). Vazio: não leu nada.
 const LIMITE = 2400;  // celular grande: a tela do leitor não passa de ~2400 px
-async function tentativa(z, foto, escala, graus, rec) {
+// Teste do admin: todos os códigos de barras (AllLinear) e os 2D das etiquetas. A câmera do Renato segue com FORMATOS_ZXING.
+const FORMATOS_TESTE = ['AllLinear', 'QRCode', 'DataMatrix', 'PDF417', 'Aztec'];
+async function tentativa(z, foto, escala, graus, rec, realce) {
   const base = Math.min(escala, LIMITE / Math.max(rec.l, rec.a) * escala);
   const l = Math.round(rec.l * base), a = Math.round(rec.a * base);
   if (l < 20 || a < 20) return [];
@@ -96,28 +98,36 @@ async function tentativa(z, foto, escala, graus, rec) {
   const tela = document.createElement('canvas'); tela.width = Math.round(l * cos + a * sen); tela.height = Math.round(l * sen + a * cos);
   const ctx = tela.getContext('2d', { willReadFrequently: true });
   ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, tela.width, tela.height);
+  ctx.imageSmoothingQuality = 'high';
   ctx.translate(tela.width / 2, tela.height / 2); ctx.rotate(rad); ctx.drawImage(foto, rec.x, rec.y, rec.l, rec.a, -l / 2, -a / 2, l, a);
-  const r = (await z.readBarcodes(ctx.getImageData(0, 0, tela.width, tela.height),
-    { formats: FORMATOS_ZXING, tryHarder: true, tryRotate: true, tryInvert: true, tryDownscale: true, maxNumberOfSymbols: 20 })).filter(c => c.isValid);
+  const dados = ctx.getImageData(0, 0, tela.width, tela.height);
+  if (realce) realcar(dados.data);  // foto com brilho: cinza e contraste esticado
+  const r = (await z.readBarcodes(dados, { formats: FORMATOS_TESTE, tryHarder: true, tryRotate: true, tryInvert: true, tryDownscale: true,
+    tryDenoise: !!realce, maxNumberOfSymbols: 20 })).filter(c => c.isValid);
   const conta = { base, graus, l, a, W: tela.width, H: tela.height, ox: rec.x, oy: rec.y };
   const volta = p => p && pontoDeVolta(p, conta);
   return r.map(c => ({ texto: c.text, formato: c.format, pos: c.position && {
     topLeft: volta(c.position.topLeft), topRight: volta(c.position.topRight), bottomRight: volta(c.position.bottomRight), bottomLeft: volta(c.position.bottomLeft) } }));
 }
+// tentativas: [escala, graus, realce]. todas = false: para no primeiro giro que leu.
 async function lerEm(blob, rec, tentativas, todas) {
   const z = await carregarZxing(), foto = await createImageBitmap(blob), lidos = [];
   try {
     const r = rec || { x: 0, y: 0, l: foto.width, a: foto.height };
     const feitas = new Set();
-    for (const [escala, graus] of tentativas) {
-      const igual = Math.min(escala, LIMITE / Math.max(r.l, r.a) * escala) + '|' + graus;  // foto grande: 1x e 2x dão o mesmo
+    for (const [escala, graus, realce] of tentativas) {
+      const igual = Math.min(escala, LIMITE / Math.max(r.l, r.a) * escala) + '|' + graus + '|' + !!realce;  // foto grande: 1x e 2x dão o mesmo
       if (feitas.has(igual)) continue; feitas.add(igual);
-      lidos.push(...await tentativa(z, foto, escala, graus, r));
+      lidos.push(...await tentativa(z, foto, escala, graus, r, realce));
       if (lidos.length && !todas) break;
     }
     return lidos;
   } finally { foto.close && foto.close(); }
 }
-export const lerImagem = blob => lerEm(blob, null, [[1, 0], [0.5, 0], [2, 0], [1, 15], [1, -15], [1, 45], [1, -45]], true);
-// Só um pedaço da imagem (rec = { x, y, lado } da imagem de verdade): aumenta 2 vezes e tenta reto e girado 15° para cada lado.
-export const lerPonto = (blob, rec) => lerEm(blob, { x: rec.x, y: rec.y, l: rec.lado, a: rec.lado }, [[2, 0], [2, 15], [2, -15], [1, 0]], false);
+export const lerImagem = blob => lerEm(blob, null, GIROS_IMAGEM, true);
+// Só um pedaço da imagem (rec = { x, y, l, a } da imagem de verdade; o quadrado do toque vem com `lado`): aumenta até ~1000 px,
+// tenta reto, em pé, de cabeça para baixo e um pouco torto; depois tudo de novo com contraste. Para no primeiro que ler.
+export const lerPonto = (blob, rec) => {
+  const r = { x: rec.x, y: rec.y, l: rec.l || rec.lado, a: rec.a || rec.lado }, e = escalaDaArea(r.l, r.a);
+  return lerEm(blob, r, giroDaArea().map(t => [e, t.graus, t.realce]), false);
+};

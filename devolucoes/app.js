@@ -1,8 +1,8 @@
 // Tela do Renato (design 03/12). Dados: backend Apps Script (CONTRATO.md). Nada de dado do comprador aqui.
 import { abrirCamera } from './camera.js?v=202612081800';
-import { lerCodigo, lerImagem, lerPonto } from './leitor.js?v=202612171626';
-import { abreDetalhe, camposDaPlataforma, trocarNoCampo, evidenciasQueVao, aba, ABAS, expandir, bonito, acharLido, listaLidos, textoLido, pontoNaImagem, recorteNoToque, lidoNoPonto, acharPacote, candidatos, codigoNi, niDoCaso, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, contaComoRespondida, naoChegouDeOutro, nomeDoAutor, procurarSeNaoChegouDeOutro, tagNaoChegouDeOutro, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612171626';
-import { haQuanto, QUEM, saidasPorDia, saidasReais, saldos } from '../regras.js?v=202612171626';
+import { lerCodigo, lerImagem, lerPonto } from './leitor.js?v=202612171652';
+import { abreDetalhe, camposDaPlataforma, trocarNoCampo, evidenciasQueVao, aba, ABAS, expandir, bonito, acharLido, listaLidos, textoLido, pontoNaImagem, recorteNoToque, lidoNoPonto, foiArrasto, areaMarcada, textoDaArea, acharPacote, candidatos, codigoNi, niDoCaso, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, contaComoRespondida, naoChegouDeOutro, nomeDoAutor, procurarSeNaoChegouDeOutro, tagNaoChegouDeOutro, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612171652';
+import { haQuanto, QUEM, saidasPorDia, saidasReais, saldos } from '../regras.js?v=202612171652';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbxtEOzAMY1nbEFzHWWwwqafz8I38sEYDo7k69J7G4dbZhy1SGYMvHSwgcl8awXonbYz/exec';  // backend Apps Script
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: servidor falso (scripts de teste)
@@ -108,22 +108,46 @@ function painelImagem(inp, lista, aoLer, comCamera) {
       todos.forEach(l => { if (l.caixa) caixa.append(h('div', { class: 'caixa-lida', style:
         `left:${pc(l.caixa.x, L)};top:${pc(l.caixa.y, A)};width:${pc(l.caixa.l, L)};height:${pc(l.caixa.a, A)}` })); });
     };
-    let vez = 0;
-    caixa.onclick = async e => {
-      const L = img.naturalWidth, A = img.naturalHeight; if (!L || !A) return;
-      const p = pontoNaImagem(e.clientX, e.clientY, img.getBoundingClientRect(), L, A), rec = recorteNoToque(p, L, A);
-      caixa.querySelectorAll('.toque').forEach(x => x.remove());
-      caixa.append(h('div', { class: 'toque', style: `left:${pc(rec.x, L)};top:${pc(rec.y, A)};width:${pc(rec.lado, L)};height:${pc(rec.lado, A)}` }));
-      const naCaixa = lidoNoPonto(todos, p);
-      if (naCaixa) { ponto.replaceChildren(h('b', {}, 'Neste ponto:'), linha(naCaixa)); return; }
-      const minha = ++vez; ponto.replaceChildren('Lendo este ponto…');
-      let r = [];
-      try { r = listaLidos(await lerPonto(blob, rec)); } catch (e) {}
-      if (minha !== vez) return;  // tocou outro ponto antes de acabar
-      ponto.replaceChildren(...(r.length ? [h('b', {}, 'Neste ponto:'), ...r.map(linha)] : ['Nada lido neste ponto.']));
+    // 3ª versão (operador 17/12): arrastar marca a área (dedo ou mouse) e lê só ela; tocar lê um quadrado pequeno em volta.
+    let vez = 0, ini = null, marca = null;
+    const naImagem = e => pontoNaImagem(e.clientX, e.clientY, img.getBoundingClientRect(), img.naturalWidth, img.naturalHeight);
+    const desenhar = r => {
+      const L = img.naturalWidth, A = img.naturalHeight;
+      if (!marca || !marca.isConnected) caixa.append(marca = h('div', { class: 'toque' }));
+      marca.style.cssText = `left:${pc(r.x, L)};top:${pc(r.y, A)};width:${pc(r.l, L)};height:${pc(r.a, A)}`;
     };
+    const lerArea = async (r, p) => {
+      desenhar(r);
+      const naCaixa = p && lidoNoPonto(todos, p);  // tocou num código que a imagem inteira já leu
+      if (naCaixa) { ponto.replaceChildren(h('b', {}, textoDaArea([naCaixa])), linha(naCaixa)); return; }
+      const minha = ++vez; ponto.replaceChildren('Lendo esta área…');
+      let lidos = [];
+      try { lidos = listaLidos(await lerPonto(blob, r)); } catch (e) {}
+      if (minha !== vez) return;  // marcou outra área antes de acabar
+      ponto.replaceChildren(h('b', {}, textoDaArea(lidos)), ...lidos.map(linha));
+    };
+    caixa.style.touchAction = 'none';  // arrastar na foto não rola a página
+    caixa.onpointerdown = e => {
+      if (!img.naturalWidth || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      e.preventDefault(); caixa.setPointerCapture(e.pointerId);
+      ini = { cx: e.clientX, cy: e.clientY, p: naImagem(e), id: e.pointerId, arrastou: false };
+    };
+    caixa.onpointermove = e => {
+      if (!ini || e.pointerId !== ini.id) return;
+      e.preventDefault();
+      if (!ini.arrastou && !foiArrasto(e.clientX - ini.cx, e.clientY - ini.cy)) return;
+      ini.arrastou = true; desenhar(areaMarcada(ini.p, naImagem(e), img.naturalWidth, img.naturalHeight));
+    };
+    caixa.onpointerup = e => {
+      if (!ini || e.pointerId !== ini.id) return;
+      const L = img.naturalWidth, A = img.naturalHeight, comeco = ini; ini = null;
+      if (comeco.arrastou) return lerArea(areaMarcada(comeco.p, naImagem(e), L, A));
+      const q = recorteNoToque(comeco.p, L, A);
+      lerArea({ x: q.x, y: q.y, l: q.lado, a: q.lado }, comeco.p);
+    };
+    caixa.onpointercancel = () => { ini = null; };
     msg.textContent = todos.length ? `${todos.length} ${todos.length > 1 ? 'códigos' : 'código'} na imagem.` : 'Não li nenhum código na imagem inteira.';
-    area.replaceChildren(h('p', { class: 'sub' }, 'Toque no código que quer testar.'), caixa, ponto, ...todos.map(linha));
+    area.replaceChildren(h('p', { class: 'sub' }, 'Arraste em volta do código para marcar a área (ou toque nele).'), caixa, ponto, ...todos.map(linha));
   };
   const arquivo = h('input', { type: 'file', accept: 'image/*', hidden: '', onchange: () => { ler(arquivo.files[0]); arquivo.value = ''; } });
   const colar = h('textarea', { rows: '2', placeholder: 'Toque aqui e cole a imagem da etiqueta', onpaste: e => {

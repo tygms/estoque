@@ -513,11 +513,54 @@ export function pontoNaImagem(cx, cy, rect, largura, altura) {
   const lim = (v, max) => Math.min(max, Math.max(0, v));
   return { x: lim((cx - rect.left) * largura / rect.width, largura), y: lim((cy - rect.top) * altura / rect.height, altura) };
 }
-// Quadrado em volta do toque: 35% do lado menor (entre 160 e 1200 px, nunca maior que a imagem), sem sair da imagem.
-export function recorteNoToque(p, largura, altura, fracao = 0.35) {
-  const menor = Math.min(largura, altura), lado = Math.round(Math.min(menor, Math.max(160, Math.min(1200, menor * fracao))));
+// Quadrado em volta do toque: 18% do lado menor (entre 120 e 1200 px, nunca maior que a imagem), sem sair da imagem.
+// (Operador 17/12: o de 35% pegava a etiqueta quase toda e não lia o código de barras.)
+export function recorteNoToque(p, largura, altura, fracao = 0.18) {
+  const menor = Math.min(largura, altura), lado = Math.round(Math.min(menor, Math.max(120, Math.min(1200, menor * fracao))));
   const lim = (v, max) => Math.round(Math.min(max - lado, Math.max(0, v - lado / 2)));
   return { x: lim(p.x, largura), y: lim(p.y, altura), lado };
+}
+// Mexeu o dedo/mouse mais de 12 px na tela: está marcando uma área (não é um toque).
+export const foiArrasto = (dx, dy) => Math.hypot(dx, dy) > 12;
+// Área marcada arrastando (dois pontos já na imagem de verdade) → { x, y, l, a }. Lado no mínimo 40 px, sem sair da imagem.
+export function areaMarcada(p0, p1, largura, altura, minimo = 40) {
+  const eixo = (a, b, max) => {
+    const m = Math.min(minimo, max); let ini = Math.min(a, b), tam = Math.abs(a - b);
+    if (tam < m) { ini -= (m - tam) / 2; tam = m; }
+    ini = Math.min(max - tam, Math.max(0, ini));
+    return [Math.round(ini), Math.round(tam)];
+  };
+  const [x, l] = eixo(p0.x, p1.x, largura), [y, a] = eixo(p0.y, p1.y, altura);
+  return { x, y, l, a };
+}
+// Recorte pequeno: aumenta até ~1000 px no lado maior (o leitor não acha barras finas); grande demais: até 2400.
+export function escalaDaArea(l, a, alvo = 1000, limite = 2400) {
+  const maior = Math.max(l, a);
+  return maior > limite ? limite / maior : Math.max(1, alvo / maior);
+}
+// Giros para ler uma área: reto, em pé (código de barras vertical), de cabeça para baixo e um pouco tortos (foto de lado).
+// Primeiro todos na foto como veio; depois todos de novo com contraste (foto com brilho).
+const GIROS_AREA = [0, 90, 180, 270, 10, -10, 20, -20, 80, 100, 70, 110];
+export const giroDaArea = () => [false, true].flatMap(realce => GIROS_AREA.map(graus => ({ graus, realce })));
+// Imagem inteira: [escala, graus]. 90°: código de barras em pé.
+export const GIROS_IMAGEM = [[1, 0], [1, 90], [0.5, 0], [2, 0], [1, 15], [1, -15], [1, 45], [1, -45]];
+// Contraste para foto com brilho: deixa cinza e estica do mais escuro (1%) ao mais claro (99%) para 0…255. Mexe no próprio RGBA.
+export function realcar(d) {
+  const n = d.length / 4, cinza = new Uint8ClampedArray(n), hist = new Uint32Array(256);
+  for (let i = 0; i < n; i++) { const g = Math.round(0.299 * d[4 * i] + 0.587 * d[4 * i + 1] + 0.114 * d[4 * i + 2]); cinza[i] = g; hist[g]++; }
+  let lo = 0, hi = 255, soma = 0;
+  for (let g = 0; g < 256; g++) { soma += hist[g]; if (soma > n * 0.01) { lo = g; break; } }
+  soma = 0;
+  for (let g = 0; g < 256; g++) { soma += hist[g]; if (soma >= n * 0.99) { hi = g; break; } }
+  const k = hi > lo ? 255 / (hi - lo) : 1, base = hi > lo ? lo : 0;
+  for (let i = 0; i < n; i++) { const v = Math.round((cinza[i] - base) * k); d[4 * i] = d[4 * i + 1] = d[4 * i + 2] = v; }
+  return d;
+}
+// O que leu na área marcada (lista de listaLidos).
+export function textoDaArea(lista) {
+  const l = (lista || [])[0];
+  if (!l) return 'Nada lido nesta área — tente marcar só o código de barras';
+  return 'Neste ponto: ' + l.texto + (l.formato ? ' (' + l.formato + ')' : '');
 }
 // Ponto lido numa tentativa (imagem aumentada `base` e girada `graus`, tela W×H, imagem desenhada l×a, recorte em ox,oy)
 // → ponto na imagem de verdade. É o desenho do leitor ao contrário.
