@@ -408,6 +408,24 @@ export function grupoDaFila(t) {
   if (['urgente', 'nao_localizada'].includes(t.faixa)) return 'urgente';
   return t.faixa === 'vencida' ? 'vencida' : 'prazo';
 }
+// Operador 17/12: Respondidas é só o que o Renato respondeu e decidiu. "Não chegou" de outro (admin, sistema) não conta:
+// o pacote fica em Procurar para o Renato seguir procurando. Resposta antiga sem "por" é do Renato.
+export const autorDe = o => o ? o.por || 'renato' : '';
+export const naoChegouDeOutro = o => !!(o && o.nao_recebido && autorDe(o) !== 'renato');
+// Pacote não achado e disputa aberta (operador 09/12): a resposta "não chegou" de antes não vale; volta para ele procurar.
+export function contaComoRespondida(t, o) {
+  if (!o || naoChegouDeOutro(o)) return false;
+  return !(t.procurar && o.nao_recebido && new Date(o.em) < new Date(t.procurar.desde));
+}
+const NOME_AUTOR = { admin: 'admin', renato: 'Renato' };
+export const nomeDoAutor = o => NOME_AUTOR[autorDe(o)] || 'sistema';
+export const tagNaoChegouDeOutro = o => naoChegouDeOutro(o) ? `Não chegou (marcado pelo ${nomeDoAutor(o)}) — procurar` : '';
+// Ticket que o Mac pôs em Respondidas com o "não chegou" de outro: volta para Procurar (nada some da tela).
+export function procurarSeNaoChegouDeOutro(d) {
+  const r = d.respostas || {};
+  return { ...d, tickets: (d.tickets || []).map(t => t.faixa === 'respondida' && naoChegouDeOutro(r[t.uid])
+    ? { ...t, faixa: 'amanha', procurar: t.procurar || { desde: r[t.uid].em } } : t) };
+}
 export function situacao(o) {
   if (!o || o.nao_recebido) return ['⏳ Não chegou', 'semana'];
   if ((o.marcacoes || {}).nosso === 'nao' && !o.estoque) return ['❌ Prejuízo', 'urgente'];

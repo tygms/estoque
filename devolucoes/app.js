@@ -1,8 +1,8 @@
 // Tela do Renato (design 03/12). Dados: backend Apps Script (CONTRATO.md). Nada de dado do comprador aqui.
 import { abrirCamera } from './camera.js?v=202612081800';
-import { lerCodigo, lerImagem, lerPonto } from './leitor.js?v=202612171553';
-import { abreDetalhe, camposDaPlataforma, trocarNoCampo, evidenciasQueVao, aba, ABAS, expandir, bonito, acharLido, listaLidos, textoLido, pontoNaImagem, recorteNoToque, lidoNoPonto, acharPacote, candidatos, codigoNi, niDoCaso, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612171553';
-import { haQuanto, QUEM, saidasPorDia, saidasReais, saldos } from '../regras.js?v=202612171553';
+import { lerCodigo, lerImagem, lerPonto } from './leitor.js?v=202612171626';
+import { abreDetalhe, camposDaPlataforma, trocarNoCampo, evidenciasQueVao, aba, ABAS, expandir, bonito, acharLido, listaLidos, textoLido, pontoNaImagem, recorteNoToque, lidoNoPonto, acharPacote, candidatos, codigoNi, niDoCaso, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, contaComoRespondida, naoChegouDeOutro, nomeDoAutor, procurarSeNaoChegouDeOutro, tagNaoChegouDeOutro, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612171626';
+import { haQuanto, QUEM, saidasPorDia, saidasReais, saldos } from '../regras.js?v=202612171626';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbxtEOzAMY1nbEFzHWWwwqafz8I38sEYDo7k69J7G4dbZhy1SGYMvHSwgcl8awXonbYz/exec';  // backend Apps Script
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: servidor falso (scripts de teste)
@@ -165,7 +165,7 @@ function telaSenha(msg = '') {
 async function carregar() {
   status.textContent = 'Carregando…';
   const j = expandir(await post('listar', { v: 2 }));
-  dados = unificar({ respostas: {}, nao_identificadas: [], ...j, nao_identificadas: (j.nao_identificadas || []).filter(n => !(/^TESTE/i.test(n.rastreio || '') && Date.now() - new Date(n.em) > 864e5)) });  // teste some em 1 dia
+  dados = procurarSeNaoChegouDeOutro(unificar({ respostas: {}, nao_identificadas: [], ...j, nao_identificadas: (j.nao_identificadas || []).filter(n => !(/^TESTE/i.test(n.rastreio || '') && Date.now() - new Date(n.em) > 864e5)) }));  // teste some em 1 dia
   status.textContent = ''; topo(true); telaLista();
   if (pacotePedido) {
     const n = niDoCaso(dados.nao_identificadas, pacotePedido), dono = n ? null : dados.tickets.find(t => niDoCaso([(dados.respostas[t.uid] || {}).unificado || {}], pacotePedido));
@@ -181,7 +181,8 @@ const TAG = { nao_localizada: 'URGENTE', urgente: 'URGENTE', amanha: 'Para amanh
   vencida: 'Vencida', ida: 'Devolução lacrada', extravio: 'Extraviada', respondida: 'Respondida', antes_central: 'Antes da central', fora: 'Devolução' };
 const SIMPLES = ['vencida', 'ida', 'extravio', 'antes_central', 'fora'];  // etiqueta sem contador
 // Pacote não achado e disputa aberta (operador 09/12): a resposta "não chegou" de antes não vale; volta para ele procurar.
-const respondida = t => !!dados.respostas[t.uid] && !(t.procurar && dados.respostas[t.uid].nao_recebido && new Date(dados.respostas[t.uid].em) < new Date(t.procurar.desde));
+// Operador 17/12: "não chegou" marcado por outro (admin, sistema) não conta como respondida; fica em Procurar.
+const respondida = t => contaComoRespondida(t, dados.respostas[t.uid]);
 // Urgente (operador 04/12): o dia de folga do Renato já passou; o prazo que aparece é o da plataforma. Texto do operador,
 // para dar urgência à conferência.
 const FATAL = 'PRAZO FATAL · já passou o dia e foi pedido adiamento';
@@ -325,7 +326,9 @@ function telaLista() {
   const linha = t => h('div', { class: 'card' + (t.uid === saindo ? ' sai' : ''), 'data-uid': t.uid,
       onclick: () => t.ni ? (empilhar(), telaNi(t.ni)) : abrirTicket(t) },
     h('div', {}, !t.ni && novidade(t.chegou_em) && !respondida(t) ? h('span', { class: 'ponto', title: 'chegou ontem' }) : null, h('b', {}, t.pedido), ...etiquetas(t),
-      skuDe(t) ? h('div', { class: 'sku' }, skuDe(t)) : null, h('div', { class: 'sub' }, t.ni ? sobreNi(t.ni) : NOMES[t.plataforma]), t.ni ? null : fatal(t), t.procurar && !respondida(t) ? h('div', { class: 'procurar' }, '🔎 Procurar o pacote de novo') : null, respondida(t) ? tagUni(t) : null, t.ni && t.ni.vinculado && t.ni.pedido ? h('div', { class: 'unificado' }, `🔗 Pacote sem ID vinculado · ${t.ni.rastreio ? 'rastreio ' + t.ni.rastreio : 'sem rastreio'}`) : null),
+      skuDe(t) ? h('div', { class: 'sku' }, skuDe(t)) : null, h('div', { class: 'sub' }, t.ni ? sobreNi(t.ni) : NOMES[t.plataforma]), t.ni ? null : fatal(t), !t.ni && naoChegouDeOutro(dados.respostas[t.uid]) ? h('div', { class: 'procurar' }, '🔎 ' + tagNaoChegouDeOutro(dados.respostas[t.uid]))
+        : t.procurar && !respondida(t) ? h('div', { class: 'procurar' }, '🔎 Procurar o pacote de novo') : null, respondida(t) ? tagUni(t) : null,
+      dados.perfil === 'admin' && !t.ni && respondida(t) ? h('div', { class: 'sub' }, 'por ' + nomeDoAutor(dados.respostas[t.uid])) : null, t.ni && t.ni.vinculado && t.ni.pedido ? h('div', { class: 'unificado' }, `🔗 Pacote sem ID vinculado · ${t.ni.rastreio ? 'rastreio ' + t.ni.rastreio : 'sem rastreio'}`) : null),
     t.ni ? h('span', { class: 'tag feito' }, t.ni.vinculado && t.ni.pedido ? '🔗 Vinculado' : '🔒 Sem ID')
       : respondida(t) ? h('span', { class: 'tag ' + situacao(dados.respostas[t.uid])[1] }, situacao(dados.respostas[t.uid])[0])
       : etiqueta(t));
@@ -682,7 +685,7 @@ function telaTicket(t, erro = '') {
   const sn = (obj, chave, redesenhar) => h('div', { class: 'sn' }, ...['sim', 'nao'].map(v =>
     h('button', { class: obj[chave] === v ? 'on' : 'sec', onclick: () => { obj[chave] = v; salvar(); redesenhar(); } }, v === 'sim' ? 'Sim' : 'Não')));
   const de_novo = () => telaTicket(t);
-  const concluir = payload => { dados.respostas[t.uid] = { ...payload, em: new Date().toISOString() };
+  const concluir = payload => { dados.respostas[t.uid] = { ...payload, por: dados.perfil || 'renato', em: new Date().toISOString() };
     if (!dados.respondidos.includes(t.uid)) dados.respondidos.push(t.uid);
     DESTRAVADOS.delete(t.uid); saindo = t.uid; voltarLista(); };
   const nUn = unidadesDe(t);
@@ -791,7 +794,7 @@ function telaSimples(t, erro = '') {
       estoque: voltou ? r.estoque : '', observacao: (r.observacao || '').trim(), arquivos: [], nomes: [],
       ...(voltou ? { produto: t.produto || '', variante: t.variante || '', quantidade: t.quantidade || 1, ...itemEscolhido(t, r),
         ...((t.produtos || []).length > 1 ? { unidades: t.produtos.map(p => ({ voltou: 'sim', estoque: r.estoque, item_id: p.item_id || '', item_nome: p.item_nome || p.rotulo })) } : {}) } : {}) };
-    try { await post('responder', payload); r.enviado_em = new Date().toISOString(); salvar(); dados.respostas[t.uid] = { ...payload, em: r.enviado_em };
+    try { await post('responder', payload); r.enviado_em = new Date().toISOString(); salvar(); dados.respostas[t.uid] = { ...payload, por: dados.perfil || 'renato', em: r.enviado_em };
       DESTRAVADOS.delete(t.uid); saindo = t.uid; voltarLista(); }
     catch (e) { if (e.message === 'senha' || e.message === 'bloqueado') telaSenha('Senha do dia mudou: digite a nova. O que você preencheu está salvo.');
       else telaSimples(t, 'Não enviou (' + e.message + '). Tente de novo.'); } } }, respondida(t) ? 'Salvar a correção' : 'Enviar');

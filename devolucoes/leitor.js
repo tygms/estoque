@@ -1,7 +1,7 @@
 // Leitor de código da busca (operador 10/12): aponta a câmera para a etiqueta e devolve o código. Usa o leitor do próprio celular
 // (BarcodeDetector); no iPhone, que não tem, usa o zxing-wasm guardado aqui no site (a imagem não sai do celular). Sem câmera, a busca
 // digitada continua igual. O texto lido nunca vira HTML.
-import { pontoDeVolta } from './regras.js?v=202612171553';
+import { pontoDeVolta } from './regras.js?v=202612171626';
 const FORMATOS = ['code_128', 'qr_code', 'data_matrix', 'pdf417', 'itf', 'code_39', 'codabar', 'ean_13'];
 const ESPERA = 2000;  // viu um código de devolução que não está na lista: ainda tenta os outros da etiqueta antes de desistir
 
