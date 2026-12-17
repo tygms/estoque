@@ -533,8 +533,16 @@ export const ticketsDoAchado = (lista, a) => !a ? [] : lista.filter(t => t.plata
 export const niAchado = (a, produtoPedido = '') => a ? { plataforma: a.plataforma, pedido: a.pedido, achado: true, codigo_achado: a.codigo,
   ...(produtoPedido ? { produto_pedido: produtoPedido } : {}) } : {};
 // Câmera do "Chegou pacote" (operador 17/12): leu e não achou → botão "Não acho o pedido"; ~6 s lendo sem achar → em destaque.
+// Botão "Não acho o pedido" (operador 17/12): primeiro a câmera tenta ler; o botão só aparece depois do tempo médio (mediana) de uma leitura
+// boa neste aparelho + 6 s. Sem medida ainda: 3 s + 6 s. Teto de 20 s.
 export const NAO_ACHO_MS = 6000;
-export const estadoNaoAcho = (desde, agora) => !desde ? '' : agora - desde >= NAO_ACHO_MS ? 'destaque' : 'normal';
+export function atrasoNaoAcho(tempos) {
+  const t = (tempos || []).filter(x => x > 0).sort((a, b) => a - b);
+  const mediana = t.length ? t[Math.floor((t.length - 1) / 2)] : 3000;
+  return Math.min(20000, mediana + NAO_ACHO_MS);
+}
+export const guardarTempo = (tempos, novo, max = 30) => [...(tempos || []), novo].slice(-max);
+export const estadoNaoAcho = (desde, agora, atraso = atrasoNaoAcho([])) => !desde ? '' : agora - desde >= atraso ? 'destaque' : '';
 // O "Pedido" impresso na etiqueta, digitado pelo Renato, vai junto nos lidos.
 export function lidosComPedido(lidos, pedido) {
   const p = String(pedido || '').trim();

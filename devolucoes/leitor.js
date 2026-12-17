@@ -1,7 +1,7 @@
 // Leitor de código da busca (operador 10/12): aponta a câmera para a etiqueta e devolve o código. Usa o leitor do próprio celular
 // (BarcodeDetector); no iPhone, que não tem, usa o zxing-wasm guardado aqui no site (a imagem não sai do celular). Sem câmera, a busca
 // digitada continua igual. O texto lido nunca vira HTML.
-import { pontoDeVolta, escalaDaArea, giroDaArea, GIROS_IMAGEM, realcar, juntarLidos, estadoNaoAcho } from './regras.js?v=202612171900';
+import { atrasoNaoAcho, guardarTempo, pontoDeVolta, escalaDaArea, giroDaArea, GIROS_IMAGEM, realcar, juntarLidos, estadoNaoAcho } from './regras.js?v=202612171904';
 const FORMATOS = ['code_128', 'qr_code', 'data_matrix', 'pdf417', 'itf', 'code_39', 'codabar', 'ean_13'];
 const ESPERA = 2000;  // viu um código de devolução que não está na lista: ainda tenta os outros da etiqueta antes de desistir
 
@@ -56,7 +56,10 @@ export function lerCodigo(achar, opcoes = {}) {
     topo.append(document.createElement('span'), x); el.append(video, mira, topo, msg);
     const naoAcho = opcoes.naoAcho ? document.createElement('button') : null;
     if (naoAcho) { naoAcho.className = 'leitor-naoacho'; naoAcho.textContent = opcoes.naoAcho; naoAcho.hidden = true; el.append(naoAcho); }
-    const pintarNaoAcho = () => { if (!naoAcho) return; const e = estadoNaoAcho(semAchar, Date.now()); naoAcho.hidden = !e; naoAcho.classList.toggle('destaque', e === 'destaque'); };
+    const TEMPOS = 'tempos_leitura';  // 17/12: quanto uma leitura boa leva neste aparelho (para o atraso do botão)
+    const tempos = (() => { try { return JSON.parse(localStorage.getItem(TEMPOS) || '[]'); } catch (e) { return []; } })();
+    const atraso = atrasoNaoAcho(tempos);
+    const pintarNaoAcho = () => { if (!naoAcho) return; const e = estadoNaoAcho(semAchar, Date.now(), atraso); naoAcho.hidden = !e; naoAcho.classList.toggle('destaque', e === 'destaque'); };
     document.body.append(el);
     const sair = v => { if (parou) return; parou = true; if (stream) stream.getTracks().forEach(t => t.stop()); el.remove(); resolve(v && { ...v, lidos: vistos }); };
     x.onclick = () => sair(vistos.length ? { codigo: '', achados: [], fechou: true } : null);
@@ -73,7 +76,7 @@ export function lerCodigo(achar, opcoes = {}) {
     leitor = await pronto;
     if (parou) return;
     if (!leitor) return aviso('Não consegui carregar o leitor. Veja a internet e tente de novo, ou feche e digite o código.');
-    semAchar = Date.now();  // 17/12 (operador): o botão aparece já com a câmera aberta, mesmo sem ler nada; ~6 s depois fica em destaque
+    semAchar = Date.now();  // 17/12 (operador): conta da câmera pronta; o botão aparece depois do tempo médio de leitura + 6 s, mesmo sem ler nada
     const olhar = async () => {
       if (parou) return;
       let textos = [];
@@ -82,7 +85,7 @@ export function lerCodigo(achar, opcoes = {}) {
       if (textos.length) {
         vistos = juntarLidos(vistos, textos);
         const r = achar(textos);
-        if (r.achados.length) { if (navigator.vibrate) navigator.vibrate(120); return sair(r); }
+        if (r.achados.length) { if (navigator.vibrate) navigator.vibrate(120); try { if (semAchar) localStorage.setItem(TEMPOS, JSON.stringify(guardarTempo(tempos, Date.now() - semAchar))); } catch (e) {} return sair(r); }
         if (r.codigo) { melhor = r.codigo; desde = desde || Date.now(); msg.textContent = 'Lendo…'; }
         else if (!desde) msg.textContent = 'Este não é o código do pedido. Tente outro da etiqueta.';
       }
