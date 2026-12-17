@@ -137,6 +137,14 @@ export function skuDaVenda(t, itens = []) {
   if ((t.sku_confirmar || {}).sku) return `❓ ${comUn(t.sku_confirmar.sku, t.sku_confirmar.un)} (confirmar)`;
   return '❓ ' + comUn([t.produto, t.variante].filter(Boolean).join(' ') || 'Produto a confirmar', unidadesDe(t));
 }
+// Respondida sem SKU na tabela (o que o Renato disse): o SKU curto do item da resposta; sem item, o `produto` dela (aplicarSku
+// já grava os SKUs; a não identificada juntada também, em `unificar`). Nunca o título do anúncio (operador 17/12).
+export const skuDoItem = (itens, id) => (id && ((itens || []).find(i => i.id === id) || {}).sku) || '';
+export function skuDaResposta(t, o, itens = []) {
+  const nome = o && !o.nao_recebido && o.item_nome ? skuDoItem(itens, o.item_id) || o.produto : '';
+  if (!nome) return skuDaVenda(t, itens);
+  return `${nome} · ${(o.unidades || []).length || (o.unificado ? Math.max(1, Number(o.quantidade) || 1) : 1)} un.`;
+}
 // Sem SKU na tabela (operador 09/12): o Renato confirma a sugestão ou diz o que voltou (um ou mais produtos, com as unidades; "Outro" =
 // escreve o modelo); só então abre a ficha de cada peça. `lista` = [{ item_id, un, modelo, sug }]. Sugestão confirmada (`sug`) vai direto
 // ao estoque; o que ele escolheu vai sem item: vira pendência do admin na Central (app do estoque) e não mexe no saldo até lá.
@@ -401,7 +409,9 @@ export function unificar(d) {
     if (!t || /^(ida|extravio):/.test(t.uid)) { soltas.push(n); continue; }
     const o = respostas[t.uid], vale = o && !o.nao_recebido && o.estoque;
     respostas[t.uid] = vale ? { ...o, unificado: n, arquivos: [...(o.arquivos || []), ...(n.arquivos || [])], nomes: [...(o.nomes || []), ...(n.nomes || [])] }
-      : { marcacoes: { nosso: 'sim' }, faltando: [], outro: '', estoque: n.estoque, observacao: n.descricao || '', produto: t.produto, variante: t.variante,
+      : { marcacoes: { nosso: 'sim' }, faltando: [], outro: '', estoque: n.estoque, observacao: n.descricao || '', variante: '',
+        // operador 17/12: o SKU curto do item escolhido; senão os SKUs da venda; senão vazio (skuDaVenda decide). Nunca o título.
+        produto: skuDoItem(d.itens, n.item_id) || (t.skus || []).map(s => s.sku).join(' + '),
         item_id: n.item_id || '', item_nome: n.item_nome || '', quantidade: n.quantidade || 1, arquivos: n.arquivos || [], nomes: n.nomes || [], em: n.em,
         unificado: n, antes: o || null };
   }
@@ -507,11 +517,12 @@ const LOJA = { shopee: 'Shopee', tiktok: 'TikTok', mercadolivre: 'Mercado Livre'
 // Operador 17/12: o índice traz o produto do pedido quando é certo; só vale item da base (o formulário o deixa marcado).
 export function produtoDoAchado(a, itens = []) {
   const i = a && a.item_id ? (itens || []).find(x => x.id === a.item_id) : null;
-  return i ? { item_id: i.id, nome: i.nome || a.item_nome || i.id, quantidade: Math.max(1, Math.floor(Number(a.quantidade) || 1)) } : null;
+  // operador 17/12: o nome é o SKU curto do item (dados.itens); o `n` do índice só se a base não tiver o SKU
+  return i ? { item_id: i.id, nome: i.sku || a.item_nome || i.nome || i.id, quantidade: Math.max(1, Math.floor(Number(a.quantidade) || 1)) } : null;
 }
 export const rotuloAchado = (a, itens = []) => {
-  const p = produtoDoAchado(a, itens);
-  return `✓ Encontrado: pedido ${a.pedido} (${LOJA[a.plataforma] || a.plataforma})` + (p ? ` — produto: ${p.nome} · ${p.quantidade} un` : '');
+  const p = produtoDoAchado(a, itens) || (a.item_nome ? { nome: a.item_nome, quantidade: Math.max(1, Math.floor(Number(a.quantidade) || 1)) } : null);
+  return `✓ Encontrado: pedido ${a.pedido} (${LOJA[a.plataforma] || a.plataforma})` + (p ? ` — ${p.nome} · ${p.quantidade} un` : '');
 };
 // O Renato manteve o produto do pedido ("confere") ou trocou pelo "Não é este produto" ("outro"); sem produto no índice, nada.
 export const produtoPedidoNi = (prod, itemId) => !prod ? '' : prod.item_id === itemId ? 'confere' : 'outro';
