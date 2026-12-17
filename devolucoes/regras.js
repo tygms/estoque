@@ -357,10 +357,17 @@ export function resumoPainel(linhas, ini = '', fim = '', compras = [], base = {}
 // Onde está a mercadoria de uma devolução respondida (aba Respondidas).
 // De qual pedido é este código? Número do pedido, da devolução ou rastreio (o Mac manda em `codigos`; operador 09/12).
 const norma = x => String(x || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-export function donoDoCodigo(tickets, codigo) {
+function donoExato(tickets, codigo) {
   const k = norma(codigo);
   return k.length < 8 ? null : tickets.find(t => !/^(ida|extravio):/.test(t.uid) && [t.pedido, ...(t.codigos || [])].some(x => norma(x) === k))
     || tickets.find(t => norma(t.pedido) === k) || null;
+}
+// Operador 17/12 (Jadlog): "Pedido 639946979" (texto da etiqueta) também acha pelo número de dentro.
+export function donoDoCodigo(tickets, codigo) {
+  const d = donoExato(tickets, codigo);
+  if (d || !PEDIDO_NO_TEXTO.test(String(codigo || ''))) return d;
+  for (const c of codigosLidos(codigo)) { const x = donoExato(tickets, c); if (x) return x; }
+  return null;
 }
 // O Renato digita o código do pacote: exato primeiro; senão, quem contém o pedaço digitado (5 letras ou mais).
 export function acharPacote(tickets, codigo) {
@@ -453,11 +460,14 @@ export function buscar(lista, termo) {
 
 // Leitor da busca (operador 10/12): o que a câmera leu → códigos de devolução. CEP, site e pedaço de código não valem.
 const RASTREIO = /BR\d{12}[A-Z0-9](?![A-Z0-9])|[A-Z]{2}\d{9}BR|26\d{4}[A-Z0-9]{8,9}(?![A-Z0-9])/g;
+// Etiqueta da Jadlog (operador 17/12): "Pedido 639946979" é o rastreio da volta do TikTok.
+const PEDIDO_NO_TEXTO = /PEDIDO\W{0,3}[A-Z0-9]{9,20}(?![A-Z0-9])/i;
+const PEDIDOS_NO_TEXTO = /PEDIDO\W{0,3}([A-Z0-9]{9,20})(?![A-Z0-9])/g;
 export function codigosLidos(texto) {
   let t = String(texto || '').trim();
   if (t.startsWith('{')) { try { t = String(JSON.parse(t).id || ''); } catch (e) { return []; } }  // Mercado Livre: {"id":"<envio>"}
   t = t.toUpperCase();
-  return [...new Set([...(/^\d{9,20}$/.test(t) ? [t] : []), ...(t.match(RASTREIO) || [])])];
+  return [...new Set([...(/^\d{9,20}$/.test(t) ? [t] : []), ...(t.match(RASTREIO) || []), ...[...t.matchAll(PEDIDOS_NO_TEXTO)].map(m => m[1])])];
 }
 // Código inteiro igual. Mais de um pedido com o mesmo código: devolve todos, quem confere escolhe.
 export function acharLido(lista, textos) {
@@ -467,7 +477,35 @@ export function acharLido(lista, textos) {
     const achados = lista.filter(t => [t.pedido, t.rastreio, ...(t.codigos || [])].some(x => norma(x) === codigo));
     if (achados.length) return { codigo, achados };
   }
+  // Operador 17/12: QR com vários campos — o texto lido contém um código nosso (9+ letras/números). Só um código achado vale.
+  const dentro = new Map();
+  for (const t of textos.map(norma)) for (const x of lista) for (const c of [x.pedido, x.rastreio, ...(x.codigos || [])].map(norma))
+    if (c.length >= 9 && t.length > c.length && t.includes(c)) (dentro.get(c) || dentro.set(c, new Set()).get(c)).add(x);
+  if (dentro.size === 1) { const [[codigo, xs]] = dentro; return { codigo, achados: [...xs] }; }
   return { codigo: textos.flatMap(codigosLidos)[0] || '', achados: [] };
+}
+// Etiqueta da Jadlog (operador 17/12): rastreio de 14 números; a barra e o QR trazem "<14 números>$<números>" e não o pedido.
+export const pareceJadlog = x => /^\d{14}(\$\d+)?$/.test(String(x || '').trim());
+// O "Pedido" impresso na etiqueta, digitado pelo Renato, vai junto nos lidos.
+export function lidosComPedido(lidos, pedido) {
+  const p = String(pedido || '').trim();
+  return juntarLidos(lidos, p ? ['Pedido ' + p] : []);
+}
+// Teste do leitor do admin (operador 17/12): cada área lida soma na lista (barra e depois QR); o mesmo texto e formato não repete.
+export function somarLeituras(antes, novos) {
+  const out = [...(antes || [])];
+  for (const l of novos || []) if (l && !out.some(x => x.texto === l.texto && x.formato === l.formato)) out.push(l);
+  return out;
+}
+// Pacote sem pedido (operador 17/12): tudo o que a câmera leu vai junto, para o Mac achar o pedido por qualquer um. Sem repetir,
+// até 10 textos de até 200 letras.
+export function juntarLidos(antes, novos) {
+  const out = [...(antes || [])];
+  for (const x of novos || []) {
+    const t = String(x == null ? '' : x).trim().slice(0, 200);
+    if (t && !out.includes(t) && out.length < 10) out.push(t);
+  }
+  return out;
 }
 
 // Imagem colada pelo admin (operador 17/12): entre os códigos lidos, o que parece de devolução. Shopee BR…, Correios XX#########BR

@@ -1,7 +1,7 @@
 // Leitor de código da busca (operador 10/12): aponta a câmera para a etiqueta e devolve o código. Usa o leitor do próprio celular
 // (BarcodeDetector); no iPhone, que não tem, usa o zxing-wasm guardado aqui no site (a imagem não sai do celular). Sem câmera, a busca
 // digitada continua igual. O texto lido nunca vira HTML.
-import { pontoDeVolta, escalaDaArea, giroDaArea, GIROS_IMAGEM, realcar } from './regras.js?v=202612171652';
+import { pontoDeVolta, escalaDaArea, giroDaArea, GIROS_IMAGEM, realcar, juntarLidos } from './regras.js?v=202612171707';
 const FORMATOS = ['code_128', 'qr_code', 'data_matrix', 'pdf417', 'itf', 'code_39', 'codabar', 'ean_13'];
 const ESPERA = 2000;  // viu um código de devolução que não está na lista: ainda tenta os outros da etiqueta antes de desistir
 
@@ -39,10 +39,11 @@ async function fazerLeitor() {
   return leitorZxing();
 }
 
-// achar(textos) → { codigo, achados }. Devolve { codigo, achados } ou null (fechou).
+// achar(textos) → { codigo, achados }. Devolve { codigo, achados, lidos } ou null (fechou sem ler nada). lidos = todos os textos que a
+// câmera viu (operador 17/12: o pacote sem pedido leva todos). Fechou depois de ver algo: { codigo: '', achados: [], lidos, fechou: true }.
 export function lerCodigo(achar) {
   return new Promise(async resolve => {
-    let stream, parou = false, desde = 0, melhor = '';
+    let stream, parou = false, desde = 0, melhor = '', vistos = [];
     const el = document.createElement('div');
     el.className = 'cam leitor';
     const msg = document.createElement('div'); msg.className = 'leitor-msg'; msg.textContent = 'Aponte para o código da etiqueta';
@@ -52,8 +53,8 @@ export function lerCodigo(achar) {
     const x = document.createElement('button'); x.className = 'cam-fechar'; x.textContent = '✕'; x.setAttribute('aria-label', 'Fechar');
     topo.append(document.createElement('span'), x); el.append(video, mira, topo, msg);
     document.body.append(el);
-    const sair = v => { if (parou) return; parou = true; if (stream) stream.getTracks().forEach(t => t.stop()); el.remove(); resolve(v); };
-    x.onclick = () => sair(null);
+    const sair = v => { if (parou) return; parou = true; if (stream) stream.getTracks().forEach(t => t.stop()); el.remove(); resolve(v && { ...v, lidos: vistos }); };
+    x.onclick = () => sair(vistos.length ? { codigo: '', achados: [], fechou: true } : null);
     const aviso = t => { msg.textContent = t; mira.hidden = true; };
     let leitor;
     const pronto = fazerLeitor().catch(() => null);  // vai carregando enquanto a câmera abre
@@ -72,6 +73,7 @@ export function lerCodigo(achar) {
       try { if (video.readyState >= 2) textos = (await leitor.detect(video)).map(c => c.rawValue); } catch (e) {}
       if (parou) return;
       if (textos.length) {
+        vistos = juntarLidos(vistos, textos);
         const r = achar(textos);
         if (r.achados.length) { if (navigator.vibrate) navigator.vibrate(120); return sair(r); }
         if (r.codigo) { melhor = r.codigo; desde = desde || Date.now(); msg.textContent = 'Lendo…'; }

@@ -1,8 +1,8 @@
 // Tela do Renato (design 03/12). Dados: backend Apps Script (CONTRATO.md). Nada de dado do comprador aqui.
 import { abrirCamera } from './camera.js?v=202612081800';
-import { lerCodigo, lerImagem, lerPonto } from './leitor.js?v=202612171652';
-import { abreDetalhe, camposDaPlataforma, trocarNoCampo, evidenciasQueVao, aba, ABAS, expandir, bonito, acharLido, listaLidos, textoLido, pontoNaImagem, recorteNoToque, lidoNoPonto, foiArrasto, areaMarcada, textoDaArea, acharPacote, candidatos, codigoNi, niDoCaso, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, contaComoRespondida, naoChegouDeOutro, nomeDoAutor, procurarSeNaoChegouDeOutro, tagNaoChegouDeOutro, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612171652';
-import { haQuanto, QUEM, saidasPorDia, saidasReais, saldos } from '../regras.js?v=202612171652';
+import { lerCodigo, lerImagem, lerPonto } from './leitor.js?v=202612171707';
+import { abreDetalhe, camposDaPlataforma, trocarNoCampo, evidenciasQueVao, aba, ABAS, expandir, bonito, acharLido, juntarLidos, lidosComPedido, pareceJadlog, somarLeituras, listaLidos, textoLido, pontoNaImagem, recorteNoToque, lidoNoPonto, foiArrasto, areaMarcada, textoDaArea, acharPacote, candidatos, codigoNi, niDoCaso, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, contaComoRespondida, naoChegouDeOutro, nomeDoAutor, procurarSeNaoChegouDeOutro, tagNaoChegouDeOutro, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612171707';
+import { haQuanto, QUEM, saidasPorDia, saidasReais, saldos } from '../regras.js?v=202612171707';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbxtEOzAMY1nbEFzHWWwwqafz8I38sEYDo7k69J7G4dbZhy1SGYMvHSwgcl8awXonbYz/exec';  // backend Apps Script
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: servidor falso (scripts de teste)
@@ -65,12 +65,16 @@ document.addEventListener('touchend', e => {
   setTimeout(() => { if (ultimoPop < t0 && history.state && history.state.p) history.back(); }, 350);
 }, { passive: true });
 // Câmera saltando ao lado da barra (lupa e Chegou pacote, operador 10/12): lê o código da etiqueta e põe na barra.
+// Operador 17/12: tudo o que a câmera viu desde o "Chegou pacote" vai junto no pacote sem pedido (`lidos`); o Mac acha o pedido por eles.
+let lidosDoPacote = [];
 const botaoLer = (inp, lista, aoLer) => {
   const comCamera = async () => {
     inp.blur(); empilhar();
     const r = await lerCodigo(textos => acharLido(lista(), textos));
     if (porVoltar) porVoltar = false; else desempilhar();
     if (!r) return;
+    lidosDoPacote = juntarLidos(lidosDoPacote, r.lidos);
+    if (r.fechou) return;  // fechou sem achar: a barra fica como estava
     inp.value = r.codigo; aoLer(r);
   };
   const bt = h('button', { class: 'ler', 'aria-label': 'Ler código com a câmera', onclick: () => {
@@ -116,15 +120,21 @@ function painelImagem(inp, lista, aoLer, comCamera) {
       if (!marca || !marca.isConnected) caixa.append(marca = h('div', { class: 'toque' }));
       marca.style.cssText = `left:${pc(r.x, L)};top:${pc(r.y, A)};width:${pc(r.l, L)};height:${pc(r.a, A)}`;
     };
+    // Operador 17/12: cada área lida soma em "Leituras" (barra, depois QR…), com "Buscar este"; "Limpar" zera.
+    let leituras = [];
+    const listaLeituras = h('div', {});
+    const mostrarLeituras = () => listaLeituras.replaceChildren(...(leituras.length ? [h('div', { class: 'filtros' }, h('b', {}, 'Leituras:'),
+      h('button', { class: 'sec', onclick: () => { leituras = []; mostrarLeituras(); } }, 'Limpar')),
+      ...leituras.map((l, i) => h('div', {}, h('div', { class: 'sub' }, `${i + 1}) ${l.formato || 'Código'}`), linha(l)))] : []));
     const lerArea = async (r, p) => {
       desenhar(r);
       const naCaixa = p && lidoNoPonto(todos, p);  // tocou num código que a imagem inteira já leu
-      if (naCaixa) { ponto.replaceChildren(h('b', {}, textoDaArea([naCaixa])), linha(naCaixa)); return; }
+      if (naCaixa) { ponto.replaceChildren(h('b', {}, textoDaArea([naCaixa]))); leituras = somarLeituras(leituras, [naCaixa]); mostrarLeituras(); return; }
       const minha = ++vez; ponto.replaceChildren('Lendo esta área…');
       let lidos = [];
       try { lidos = listaLidos(await lerPonto(blob, r)); } catch (e) {}
       if (minha !== vez) return;  // marcou outra área antes de acabar
-      ponto.replaceChildren(h('b', {}, textoDaArea(lidos)), ...lidos.map(linha));
+      ponto.replaceChildren(h('b', {}, textoDaArea(lidos))); leituras = somarLeituras(leituras, lidos); mostrarLeituras();
     };
     caixa.style.touchAction = 'none';  // arrastar na foto não rola a página
     caixa.onpointerdown = e => {
@@ -147,7 +157,7 @@ function painelImagem(inp, lista, aoLer, comCamera) {
     };
     caixa.onpointercancel = () => { ini = null; };
     msg.textContent = todos.length ? `${todos.length} ${todos.length > 1 ? 'códigos' : 'código'} na imagem.` : 'Não li nenhum código na imagem inteira.';
-    area.replaceChildren(h('p', { class: 'sub' }, 'Arraste em volta do código para marcar a área (ou toque nele).'), caixa, ponto, ...todos.map(linha));
+    area.replaceChildren(h('p', { class: 'sub' }, 'Arraste em volta do código para marcar a área (ou toque nele).'), caixa, ponto, listaLeituras, ...todos.map(linha));
   };
   const arquivo = h('input', { type: 'file', accept: 'image/*', hidden: '', onchange: () => { ler(arquivo.files[0]); arquivo.value = ''; } });
   const colar = h('textarea', { rows: '2', placeholder: 'Toque aqui e cole a imagem da etiqueta', onpaste: e => {
@@ -367,7 +377,7 @@ function telaLista() {
   montar(
     h('div', { class: 'topo-acoes' }, h('button', { class: 'cor', onclick: () => { empilhar(); telaCor(); } }, '🔄 Enviado outra cor')),
     urgentes.length ? h('div', { class: 'card urgentes' }, h('b', {}, 'Urgentes: '), urgentes.map(t => t.pedido).join(', ')) : null,
-    h('div', { class: 'topo-acoes' }, h('button', { onclick: () => { empilhar(); telaPacote(); } }, '📦 Chegou pacote: ler ou digitar o código')),
+    h('div', { class: 'topo-acoes' }, h('button', { onclick: () => { empilhar(); lidosDoPacote = []; telaPacote(); } }, '📦 Chegou pacote: ler ou digitar o código')),
     h('div', { class: 'filtros abas' }, ABAS.map(abaBt)),
     abaAtual === 'respondidas'
       ? h('div', { class: 'lista' }, feitas.length ? feitas.map(linha) : h('p', { class: 'sub' }, 'Nada respondido ainda.'))
@@ -924,9 +934,16 @@ function telaNaoIdentificada(codigo = '') {
   const r = rascunho(t.uid); r.arquivos = r.arquivos || [];
   const rast = h('input', { type: 'text', placeholder: 'Rastreio ou nº do pedido (se tiver)', autocapitalize: 'characters', autocomplete: 'off', value: codigo });
   // operador 09/12: código de um pedido nosso → abre a conferência dele, não vira pacote solto
-  const dono = () => donoDoCodigo(dados.tickets, rast.value), aviso = h('div', { class: 'dono', hidden: '' });
+  // Operador 17/12 (Jadlog): a barra e o QR não trazem o pedido; o "Pedido" vem só impresso. Campo opcional, não trava o envio.
+  const pedEtq = h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'off', placeholder: 'Só os números, ex.: 3320162435620' });
+  const dicaJadlog = h('p', { class: 'sub', hidden: '' }, 'Etiqueta da Jadlog: o número vem escrito ao lado da palavra "Pedido".');
+  dicaJadlog.hidden = !(pareceJadlog(codigo) || lidosDoPacote.some(pareceJadlog));
+  const campoPedEtq = h('div', {}, h('b', {}, 'Número impresso na etiqueta (Pedido, Ref. ou Waybill), se tiver'), dicaJadlog, pedEtq);
+  const dono = () => donoDoCodigo(dados.tickets, rast.value) || donoDoCodigo(dados.tickets, pedEtq.value), aviso = h('div', { class: 'dono', hidden: '' });
   let semCodigo = false;
-  rast.addEventListener('input', () => { const d = dono(); aviso.hidden = !d;
+  pedEtq.addEventListener('input', () => rast.dispatchEvent(new Event('input')));
+  rast.addEventListener('input', () => { const d = dono(); aviso.hidden = !d; campoPedEtq.hidden = !!d && !pedEtq.value.trim();
+    dicaJadlog.hidden = !(pareceJadlog(rast.value) || lidosDoPacote.some(pareceJadlog));
     aviso.replaceChildren(...(d ? [h('b', {}, `✓ Este pacote é do pedido ${d.pedido}`), h('div', { class: 'sub' }, [skuDe(d), NOMES[d.plataforma], respondida(d) ? 'já respondido' : ''].filter(Boolean).join(' · ')),
       h('button', { class: 'enviar', onclick: () => telaTicket(d) }, 'Abrir este pedido')] : [])); });
   const desc = h('textarea', { rows: '3', placeholder: 'Como chegou e qual item é' });
@@ -955,14 +972,14 @@ function telaNaoIdentificada(codigo = '') {
     enviar.disabled = true; enviar.textContent = 'Enviando…';
     const n = { id, rastreio: rast.value.trim(), descricao: desc.value.trim(), item_id: item ? item.id : '',
       item_nome: item ? item.nome : prod.value === ITEM_OUTRO ? 'Outro produto (não é do estoque)' : '', quantidade: Number(qtd.value.trim()), estoque: destino,
-      arquivos: ok.map(a => a.file_id), nomes: ok.map(a => a.nome) };
-    try { await post('nao_identificada', n); dados.nao_identificadas.push({ ...n, em: new Date().toISOString() });
+      arquivos: ok.map(a => a.file_id), nomes: ok.map(a => a.nome), lidos: lidosComPedido(lidosDoPacote, pedEtq.value), pedido_etiqueta: pedEtq.value.trim() };
+    try { await post('nao_identificada', n); dados.nao_identificadas.push({ ...n, em: new Date().toISOString() }); lidosDoPacote = [];
       abaAtual = 'respondidas'; voltarLista(); }
     catch (e) { erro.textContent = 'Não enviou (' + e.message + '). Tente de novo.'; erro.hidden = false; enviar.disabled = false; enviar.textContent = 'Enviar'; } } }, 'Enviar');
   montar(h('button', { class: 'sec', onclick: () => telaPacote(rast.value) }, '← Voltar'),
     h('div', { class: 'card' }, h('b', {}, 'Devolução não identificada'), h('p', { class: 'sub' }, 'Não achei o pedido. Registre o pacote: a administração procura de quem é.'),
       h('b', {}, 'Código de rastreio ou nº do pedido'), h('p', { class: 'sub' }, 'Ajuda a conferir no Correio de onde veio.'),
-      h('div', { class: 'barra' }, rast, botaoLer(rast, () => dados.tickets, () => rast.dispatchEvent(new Event('input')))), aviso, campo('foto_caixa', 'Foto da caixa'), campo('foto_produto', 'Foto do produto'), desc, prod,
+      h('div', { class: 'barra' }, rast, botaoLer(rast, () => dados.tickets, () => rast.dispatchEvent(new Event('input')))), aviso, campoPedEtq, campo('foto_caixa', 'Foto da caixa'), campo('foto_produto', 'Foto do produto'), desc, prod,
       h('div', { class: 'campo' }, 'Quantidade', qtd), h('div', { class: 'campo' }, h('b', {}, 'Para onde vai?'), h('div', { class: 'sn' }, ...destinos)), erro, enviar));
 }
 
