@@ -486,6 +486,22 @@ export function acharLido(lista, textos) {
 }
 // Etiqueta da Jadlog (operador 17/12): rastreio de 14 números; a barra e o QR trazem "<14 números>$<números>" e não o pedido.
 export const pareceJadlog = x => /^\d{14}(\$\d+)?$/.test(String(x || '').trim());
+// Não achou a etiqueta (operador 17/12): o Renato diz a transportadora e vê um exemplo de onde está o número.
+export const TRANSPORTADORAS = [
+  { id: 'imile', nome: 'iMile', imagem: 'exemplos/imile.jpg', texto: 'Escreva aqui o número desta parte da etiqueta. Pode escrever só os números.' },
+  { id: 'jadlog', nome: 'Jadlog', imagem: 'exemplos/jadlog.jpg', texto: 'Escreva aqui o número desta parte da etiqueta. Pode escrever só os números.' },
+  { id: 'nenhuma', nome: 'Nenhuma dessas', imagem: '', texto: '', pular: true },
+];
+export const transportadora = id => TRANSPORTADORAS.find(t => t.id === id) || null;
+// Número digitado da etiqueta: acha como o leitor (pedido, rastreio, códigos); senão, um número inteiro dentro de um código
+// ("3320162435620" acha "Ref. 3320162435620-Return"). Pedaço de número não vale.
+export function acharPeloNumero(lista, numero) {
+  const n = String(numero || '').trim();
+  if (!n) return [];
+  const r = acharLido(lista, [n]).achados;
+  if (r.length || !/^\d{9,20}$/.test(n)) return r;
+  return lista.filter(t => [t.pedido, t.rastreio, ...(t.codigos || [])].some(x => (String(x || '').match(/\d+/g) || []).includes(n))).slice(0, 6);
+}
 // O "Pedido" impresso na etiqueta, digitado pelo Renato, vai junto nos lidos.
 export function lidosComPedido(lidos, pedido) {
   const p = String(pedido || '').trim();

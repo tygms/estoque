@@ -1,8 +1,8 @@
 // Tela do Renato (design 03/12). Dados: backend Apps Script (CONTRATO.md). Nada de dado do comprador aqui.
 import { abrirCamera } from './camera.js?v=202612081800';
-import { lerCodigo, lerImagem, lerPonto } from './leitor.js?v=202612171707';
-import { abreDetalhe, camposDaPlataforma, trocarNoCampo, evidenciasQueVao, aba, ABAS, expandir, bonito, acharLido, juntarLidos, lidosComPedido, pareceJadlog, somarLeituras, listaLidos, textoLido, pontoNaImagem, recorteNoToque, lidoNoPonto, foiArrasto, areaMarcada, textoDaArea, acharPacote, candidatos, codigoNi, niDoCaso, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, contaComoRespondida, naoChegouDeOutro, nomeDoAutor, procurarSeNaoChegouDeOutro, tagNaoChegouDeOutro, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612171707';
-import { haQuanto, QUEM, saidasPorDia, saidasReais, saldos } from '../regras.js?v=202612171707';
+import { lerCodigo, lerImagem, lerPonto } from './leitor.js?v=202612171727';
+import { abreDetalhe, camposDaPlataforma, trocarNoCampo, evidenciasQueVao, aba, ABAS, expandir, bonito, acharLido, juntarLidos, lidosComPedido, pareceJadlog, TRANSPORTADORAS, transportadora, acharPeloNumero, somarLeituras, listaLidos, textoLido, pontoNaImagem, recorteNoToque, lidoNoPonto, foiArrasto, areaMarcada, textoDaArea, acharPacote, candidatos, codigoNi, niDoCaso, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, contaComoRespondida, naoChegouDeOutro, nomeDoAutor, procurarSeNaoChegouDeOutro, tagNaoChegouDeOutro, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612171727';
+import { haQuanto, QUEM, saidasPorDia, saidasReais, saldos } from '../regras.js?v=202612171727';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbxtEOzAMY1nbEFzHWWwwqafz8I38sEYDo7k69J7G4dbZhy1SGYMvHSwgcl8awXonbYz/exec';  // backend Apps Script
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: servidor falso (scripts de teste)
@@ -852,7 +852,7 @@ function telaSimples(t, erro = '') {
 
 // Não identificada: foto da caixa e do produto em campos próprios; depois de enviada fica no histórico (Respondidas).
 // Chegou pacote (operador 09/12): digita o código, o sistema acha o pedido; não achou → registra e vira pendência da administração.
-function telaPacote(inicial = '') {
+function telaPacote(inicial = '', achadosIniciais = null) {
   atual = 'pacote';
   const inp = h('input', { type: 'text', class: 'codigo', autocapitalize: 'characters', autocomplete: 'off', placeholder: 'Pedido, devolução ou rastreio', value: inicial }), res = h('div', {});
   const naoAchei = txt => h('button', { class: 'sec enviar', onclick: () => telaNaoIdentificada(inp.value.trim()) }, txt);
@@ -863,14 +863,36 @@ function telaPacote(inicial = '') {
       ...achados.map(t => h('div', { class: 'card dono', onclick: () => abrirDoPacote(t) }, h('b', {}, t.pedido), h('div', { class: 'sku' }, skuDe(t)),
         h('div', { class: 'sub' }, [NOMES[t.plataforma], t.uid.startsWith('ida:') ? 'devolução lacrada' : '', respondida(t) ? 'já respondido' : ''].filter(Boolean).join(' · ')))),
       donoDoCodigo(dados.tickets, q) ? null : naoAchei('Nenhum destes')]
-      : [h('div', { class: 'nao-achou' }, '✗ Não achei este código'), h('p', { class: 'sub' }, 'Tente outro código da etiqueta ou confira se digitou certo. Se não tiver outro, registre: a administração acha o pedido.'),
-        naoAchei('Registrar sem pedido')]).filter(Boolean));
+      // Operador 17/12: não achou → pergunta a transportadora e mostra onde está o número na etiqueta.
+      : [h('div', { class: 'nao-achou' }, '✗ Não achei nenhum pedido com esta etiqueta. De qual transportadora é a etiqueta?'),
+        h('div', { class: 'transportadoras' }, TRANSPORTADORAS.map(tr => h('button', { onclick: () => telaTransportadora(tr.id, inp.value.trim()) }, tr.nome)))]).filter(Boolean));
   };
   inp.addEventListener('input', () => procurar());
   const ler = botaoLer(inp, () => dados.tickets, r => procurar(r.achados));
   montar(h('button', { class: 'sec', onclick: () => voltarLista() }, '← Voltar'),
     h('div', { class: 'card' }, h('b', {}, '📦 Chegou pacote'), h('p', { class: 'sub' }, 'Toque na câmera para ler o código da etiqueta, ou digite.'), h('div', { class: 'barra' }, inp, ler), res));
-  procurar(); setTimeout(() => inp.focus(), 50); window.scrollTo(0, 0);
+  procurar(achadosIniciais && achadosIniciais.length ? achadosIniciais : undefined); setTimeout(() => inp.focus(), 50); window.scrollTo(0, 0);
+}
+// Operador 17/12: exemplo pronto da etiqueta da transportadora, com a parte do número marcada; o Renato digita e procura.
+function telaTransportadora(id, codigo = '') {
+  const tr = transportadora(id);
+  if (!tr || tr.pular) return telaNaoIdentificada(codigo);  // Nenhuma dessas: igual a hoje, nada a mais
+  atual = 'transportadora';
+  const num = h('input', { type: 'text', class: 'codigo', inputmode: 'numeric', autocomplete: 'off', placeholder: 'Só os números' }), erro = h('p', { class: 'erro', hidden: '' });
+  const procurar = () => {
+    const n = num.value.trim();
+    if (!n) { erro.textContent = 'Escreva o número.'; erro.hidden = false; return; }
+    const achados = acharPeloNumero(dados.tickets, n);
+    if (achados.length) return telaPacote(n, achados);
+    telaNaoIdentificada(codigo, { transportadora: tr.id, pedido: n });
+  };
+  num.addEventListener('keydown', e => { if (e.key === 'Enter') procurar(); });
+  montar(h('button', { class: 'sec', onclick: () => telaPacote(codigo) }, '← Voltar'),
+    h('div', { class: 'card' }, h('b', {}, `Etiqueta ${tr.nome}`),
+      tr.imagem ? h('img', { class: 'exemplo', src: tr.imagem + '?v=202612172330', alt: `Exemplo de etiqueta ${tr.nome} com o número marcado` }) : null,
+      h('p', {}, tr.texto), num, erro, h('button', { class: 'enviar', onclick: procurar }, 'Procurar'),
+      h('button', { class: 'sec enviar', onclick: () => telaNaoIdentificada(codigo, { transportadora: tr.id }) }, 'Não tem este número')));
+  setTimeout(() => num.focus(), 50); window.scrollTo(0, 0);
 }
 const abrirDoPacote = t => { telaTicket(t); window.scrollTo(0, 0); };
 
@@ -927,7 +949,7 @@ function pintarCor(d, pediuId, aviso = '') {
     pediu ? [h('h2', {}, `Dias em que saiu ${nome(pediu)}`), dias.length ? dias.map(cartao) : h('p', { class: 'sub' }, 'Nenhuma saída dessa cor.')] : null);
 }
 
-function telaNaoIdentificada(codigo = '') {
+function telaNaoIdentificada(codigo = '', extra = {}) {
   const id = 'NI' + Date.now();
   atual = 'ni';
   const t = { uid: 'ni:' + id, plataforma: 'nao_identificadas', pedido: id };
@@ -935,13 +957,15 @@ function telaNaoIdentificada(codigo = '') {
   const rast = h('input', { type: 'text', placeholder: 'Rastreio ou nº do pedido (se tiver)', autocapitalize: 'characters', autocomplete: 'off', value: codigo });
   // operador 09/12: código de um pedido nosso → abre a conferência dele, não vira pacote solto
   // Operador 17/12 (Jadlog): a barra e o QR não trazem o pedido; o "Pedido" vem só impresso. Campo opcional, não trava o envio.
-  const pedEtq = h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'off', placeholder: 'Só os números, ex.: 3320162435620' });
+  const pedEtq = h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'off', placeholder: 'Só os números, ex.: 3320162435620', value: extra.pedido || '' });
   const dicaJadlog = h('p', { class: 'sub', hidden: '' }, 'Etiqueta da Jadlog: o número vem escrito ao lado da palavra "Pedido".');
   dicaJadlog.hidden = !(pareceJadlog(codigo) || lidosDoPacote.some(pareceJadlog));
-  const campoPedEtq = h('div', {}, h('b', {}, 'Número impresso na etiqueta (Pedido, Ref. ou Waybill), se tiver'), dicaJadlog, pedEtq);
+  const vaiProcurar = h('p', { class: 'sub', hidden: '' }, 'O sistema vai procurar o pedido por este número em até 15 minutos.');
+  const campoPedEtq = h('div', {}, h('b', {}, 'Número impresso na etiqueta (Pedido, Ref. ou Waybill), se tiver'), dicaJadlog, pedEtq, vaiProcurar);
+  vaiProcurar.hidden = !pedEtq.value.trim();
   const dono = () => donoDoCodigo(dados.tickets, rast.value) || donoDoCodigo(dados.tickets, pedEtq.value), aviso = h('div', { class: 'dono', hidden: '' });
   let semCodigo = false;
-  pedEtq.addEventListener('input', () => rast.dispatchEvent(new Event('input')));
+  pedEtq.addEventListener('input', () => { vaiProcurar.hidden = !pedEtq.value.trim(); rast.dispatchEvent(new Event('input')); });
   rast.addEventListener('input', () => { const d = dono(); aviso.hidden = !d; campoPedEtq.hidden = !!d && !pedEtq.value.trim();
     dicaJadlog.hidden = !(pareceJadlog(rast.value) || lidosDoPacote.some(pareceJadlog));
     aviso.replaceChildren(...(d ? [h('b', {}, `✓ Este pacote é do pedido ${d.pedido}`), h('div', { class: 'sub' }, [skuDe(d), NOMES[d.plataforma], respondida(d) ? 'já respondido' : ''].filter(Boolean).join(' · ')),
@@ -972,7 +996,7 @@ function telaNaoIdentificada(codigo = '') {
     enviar.disabled = true; enviar.textContent = 'Enviando…';
     const n = { id, rastreio: rast.value.trim(), descricao: desc.value.trim(), item_id: item ? item.id : '',
       item_nome: item ? item.nome : prod.value === ITEM_OUTRO ? 'Outro produto (não é do estoque)' : '', quantidade: Number(qtd.value.trim()), estoque: destino,
-      arquivos: ok.map(a => a.file_id), nomes: ok.map(a => a.nome), lidos: lidosComPedido(lidosDoPacote, pedEtq.value), pedido_etiqueta: pedEtq.value.trim() };
+      arquivos: ok.map(a => a.file_id), nomes: ok.map(a => a.nome), lidos: lidosComPedido(lidosDoPacote, pedEtq.value), pedido_etiqueta: pedEtq.value.trim(), transportadora: extra.transportadora || '' };
     try { await post('nao_identificada', n); dados.nao_identificadas.push({ ...n, em: new Date().toISOString() }); lidosDoPacote = [];
       abaAtual = 'respondidas'; voltarLista(); }
     catch (e) { erro.textContent = 'Não enviou (' + e.message + '). Tente de novo.'; erro.hidden = false; enviar.disabled = false; enviar.textContent = 'Enviar'; } } }, 'Enviar');
