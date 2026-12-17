@@ -498,7 +498,7 @@ export function acharLido(lista, textos) {
 export const pareceJadlog = x => /^\d{14}(\$\d+)?$/.test(String(x || '').trim());
 // Não achou a etiqueta (operador 17/12): o Renato diz a transportadora e vê um exemplo de onde está o número.
 export const TRANSPORTADORAS = [
-  { id: 'imile', nome: 'iMile', imagem: 'exemplos/imile.jpg', texto: 'Escreva aqui o número desta parte da etiqueta. Pode escrever só os números.' },
+  { id: 'imile', nome: 'iMile', imagem: 'exemplos/imile-inteira.jpg', texto: 'Escreva aqui o número desta parte da etiqueta. Pode escrever só os números.' },
   { id: 'jadlog', nome: 'Jadlog', imagem: 'exemplos/jadlog-inteira.jpg', texto: 'Escreva aqui o número desta parte da etiqueta. Pode escrever só os números.' },
   { id: 'nenhuma', nome: 'Nenhuma dessas', imagem: '', texto: '', pular: true },
 ];
