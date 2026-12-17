@@ -1,6 +1,6 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
-import { pesquisaNovas, pesquisaNovidade, pesquisaPerguntas, abaPesquisa, lembretePesquisa, gruposMargem, gruposPrioridade, LEMBRETE_PESQ, itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas, pendentesEntrada, idPendente, destinoNaoMesmo, ABA_DO_STATUS, ABA_DA_SITUACAO, tituloVinculado, similarDireto, reperguntarEm, somarDias, ESTOQUE_DIAS, pdfAnalise, simulacaoRenegociacao, somaComprovante, tagPagoJunto, listaPagoJunto, erroPagarJunto } from './regras.js?v=202612171559';
-import { categoriaPacote, CATS_PACOTE, TITULO_PACOTE, pesquisaTratada, ladoLacrada, topicosLacradas, idChamado, STATUS_CHAMADO, contarChamado, referenciaDesconto, pacoteChamado, LADOS, FILTROS_LACRADA, filtrarLacradas, historicoAviso, contadorAviso, topicosPesquisaParada, REGRAS_PEND, TIPOS_PEND, tipoItemPend, quandoContaPend, textoCobranca, semRepetirLacradas, unidadesPend, contagemPend, totalNovas, rotuloContador, lotesVisto } from './pendencias.js?v=202612150142';
+import { pesquisaNovas, pesquisaNovidade, pesquisaPerguntas, abaPesquisa, lembretePesquisa, gruposMargem, gruposPrioridade, LEMBRETE_PESQ, itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas, pendentesEntrada, idPendente, destinoNaoMesmo, ABA_DO_STATUS, ABA_DA_SITUACAO, tituloVinculado, similarDireto, reperguntarEm, somarDias, ESTOQUE_DIAS, pdfAnalise, simulacaoRenegociacao, somaComprovante, tagPagoJunto, listaPagoJunto, erroPagarJunto } from './regras.js?v=202612141941';
+import { categoriaPacote, CATS_PACOTE, TITULO_PACOTE, pesquisaTratada, ladoLacrada, topicosLacradas, idChamado, STATUS_CHAMADO, contarChamado, referenciaDesconto, pacoteChamado, LADOS, FILTROS_LACRADA, filtrarLacradas, historicoAviso, contadorAviso, linksAviso, topicosPesquisaParada, REGRAS_PEND, TIPOS_PEND, tipoItemPend, quandoContaPend, textoCobranca, semRepetirLacradas, unidadesPend, contagemPend, totalNovas, rotuloContador, lotesVisto } from './pendencias.js?v=202612172030';
 import { errosAbertos, errosNovos, porSistema, vezesErro, historicoErro, ondeErro, quandoErro } from './erros.js?v=202612142330';
 import { FILTROS_MOTOBOY, contarMotoboys, filtrarMotoboys, tituloMotoboy, situacaoMotoboy, linhaTempoMotoboy, conciliacaoLacradas, avisoLacrada } from './motoboys.js?v=202612150017';
 
@@ -115,7 +115,12 @@ function textoAviso(a) {
   const hist = historicoAviso(a), lista = h('div', { class: 'hist-aviso', hidden: true }, ...hist.map(t => h('div', { class: 'sub' }, t)));
   return h('span', hist.length ? { class: 'unif', onclick: () => { lista.hidden = !lista.hidden; } } : {},
     a.codigo ? h('b', { class: 'cod-aviso' }, `#${a.codigo} `) : null, hist.length ? h('b', { class: 'cont-aviso' }, contadorAviso(a)) : null,
-    hist.length ? ' ' : '', a.importante ? '⚠️ ' : '', a.texto, lista);
+    hist.length ? ' ' : '', a.importante ? '⚠️ ' : '', a.texto, lista, botoesAviso(a));
+}
+// Operador 17/12: no computador, abre o pedido na loja e a validação do Renato em aba nova (o clique não abre o histórico)
+function botoesAviso(a) {
+  const ls = linksAviso(a);
+  return ls.length ? h('div', { class: 'links-aviso' }, ...ls.map(l => h('a', { class: 'bt-link', href: l.url, target: '_blank', rel: 'noopener', onclick: e => e.stopPropagation() }, l.rotulo + ' ↗'))) : null;
 }
 // ---------- 🛠️ Erros do sistema (operador 14/12): o registro único do Mac; o sininho mostra só o contador dos novos ----------
 const errosResolvidos = new Set();

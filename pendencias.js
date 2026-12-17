@@ -30,6 +30,17 @@ export function pesquisaTratada(c, nv) {
   return (c.perguntas_hist || []).some(x => depois(x.em));
 }
 
+// Operador 17/12: o aviso do pedido leva botões para o pedido na loja e para a validação do Renato (nova aba). Só endereço
+// conhecido (o link vem do Mac, mas não abre nada fora da loja e da página do Renato).
+const HOSTS_AVISO = ['seller-br.tiktok.com', 'seller.shopee.com.br', 'vendedores.mercadolivre.com.br', 'www.mercadolivre.com.br', 'tygms.github.io'];
+const linkSeguro = u => { try { const x = new URL(u); return x.protocol === 'https:' && HOSTS_AVISO.includes(x.hostname) ? x.href : null; } catch (e) { return null; } };
+export function linksAviso(a) {
+  const out = [], loja = a && linkSeguro(a.link_loja), ren = a && linkSeguro(a.link_renato);
+  if (loja) out.push({ rotulo: `Ir para o ${a.loja || 'pedido'}`, url: loja });
+  if (ren) out.push({ rotulo: 'Validação do Renato', url: ren });
+  return out;
+}
+
 // Aviso unificado do pedido (operador 14/12; o Mac junta em `unificar_avisos`): contador e a lista de cada notificação.
 export const contadorAviso = a => (a && a.n > 1 ? `×${a.n}` : '');
 export function historicoAviso(a) {
