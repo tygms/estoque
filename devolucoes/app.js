@@ -1,8 +1,8 @@
 // Tela do Renato (design 03/12). Dados: backend Apps Script (CONTRATO.md). Nada de dado do comprador aqui.
 import { abrirCamera } from './camera.js?v=202612081800';
-import { lerCodigo, lerImagem, lerPonto } from './leitor.js?v=202612171929';
-import { abreDetalhe, camposDaPlataforma, trocarNoCampo, evidenciasQueVao, aba, ABAS, expandir, bonito, acharLido, juntarLidos, lidosComPedido, pareceJadlog, TRANSPORTADORAS, transportadora, acharPeloNumero, rotuloAchado, produtoDoAchado, produtoPedidoNi, ticketsDoAchado, niAchado, somarLeituras, listaLidos, textoLido, pontoNaImagem, recorteNoToque, lidoNoPonto, foiArrasto, areaMarcada, textoDaArea, acharPacote, candidatos, codigoNi, niDoCaso, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, contaComoRespondida, naoChegouDeOutro, nomeDoAutor, procurarSeNaoChegouDeOutro, tagNaoChegouDeOutro, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, skuDaResposta, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta, linkDoTicket, cliqueSimples, uidDaUrl } from './regras.js?v=202612171929';
-import { haQuanto, QUEM, saidasPorDia, saidasReais, saldos } from '../regras.js?v=202612171929';
+import { lerCodigo, lerImagem, lerPonto } from './leitor.js?v=202612180300';
+import { abreDetalhe, camposDaPlataforma, trocarNoCampo, evidenciasQueVao, aba, ABAS, expandir, bonito, acharLido, juntarLidos, lidosComPedido, pareceJadlog, TRANSPORTADORAS, transportadora, acharPeloNumero, rotuloAchado, produtoDoAchado, produtoPedidoNi, ticketsDoAchado, niAchado, somarLeituras, listaLidos, textoLido, pontoNaImagem, recorteNoToque, lidoNoPonto, foiArrasto, areaMarcada, textoDaArea, acharPacote, candidatos, codigoNi, niDoCaso, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, contaComoRespondida, naoChegouDeOutro, nomeDoAutor, procurarSeNaoChegouDeOutro, tagNaoChegouDeOutro, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, skuDaResposta, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta, linkDoTicket, cliqueSimples, uidDaUrl } from './regras.js?v=202612180300';
+import { haQuanto, QUEM, saidasPorDia, saidasReais, saldos } from '../regras.js?v=202612081800';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbxtEOzAMY1nbEFzHWWwwqafz8I38sEYDo7k69J7G4dbZhy1SGYMvHSwgcl8awXonbYz/exec';  // backend Apps Script
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: servidor falso (scripts de teste)
@@ -928,7 +928,7 @@ function telaPacote(inicial = '', achadosIniciais = null, naoAchou = false) {
 // Operador 17/12: exemplo pronto da etiqueta da transportadora, com a parte do número marcada; o Renato digita e procura.
 function telaTransportadora(id, codigo = '') {
   const tr = transportadora(id);
-  if (!tr || tr.pular) return telaNaoIdentificada(codigo);  // Nenhuma dessas: igual a hoje, nada a mais
+  if (!tr || tr.pular) return telaNaoIdentificada(codigo, { deTransportadora: true });  // Nenhuma dessas: igual a hoje; o Voltar volta à pergunta
   atual = 'transportadora';
   const num = h('input', { type: 'text', class: 'codigo', inputmode: 'numeric', autocomplete: 'off', placeholder: 'Só os números' }), erro = h('p', { class: 'erro', hidden: '' });
   const procurar = async () => {
@@ -946,11 +946,14 @@ function telaTransportadora(id, codigo = '') {
   };
   const bt = h('button', { class: 'enviar', onclick: procurar }, 'Procurar');
   num.addEventListener('keydown', e => { if (e.key === 'Enter') procurar(); });
-  montar(h('button', { class: 'sec', onclick: () => telaPacote(codigo) }, '← Voltar'),
+  // Operador 17/12: Voltar volta à pergunta da transportadora (trocar iMile ↔ Jadlog ↔ Nenhuma dessas), também no Voltar do celular.
+  const voltarPergunta = () => telaPacote(codigo, null, true);
+  montar(h('button', { class: 'sec', onclick: voltarPergunta }, '← Voltar'),
     h('div', { class: 'card' }, h('b', {}, `Etiqueta ${tr.nome}`),
       tr.imagem ? h('img', { class: 'exemplo', src: tr.imagem + '?v=202612180100', alt: `Exemplo de etiqueta ${tr.nome} com o número marcado` }) : null,
       h('p', {}, tr.texto), num, erro, bt,
       h('button', { class: 'sec enviar', onclick: () => telaNaoIdentificada(codigo, { transportadora: tr.id }) }, 'Não tem este número')));
+  volta = voltarPergunta;
   setTimeout(() => num.focus(), 50); window.scrollTo(0, 0);
 }
 const abrirDoPacote = t => { telaTicket(t); window.scrollTo(0, 0); };
@@ -1089,12 +1092,16 @@ function telaNaoIdentificada(codigo = '', extra = {}) {
       abaAtual = 'respondidas'; voltarLista(); }
     catch (e) { erro.textContent = 'Não enviou (' + e.message + '). Tente de novo.'; erro.hidden = false; enviar.disabled = false; enviar.textContent = 'Enviar'; } } }, 'Enviar');
   if (!extra.naoAchou) procurarNoIndice();
-  montar(h('button', { class: 'sec', onclick: () => telaPacote(rast.value) }, '← Voltar'),
+  // Operador 17/12: veio da pergunta da transportadora → Voltar volta para ela (ou para a etiqueta escolhida), não ao Chegou pacote vazio.
+  const voltarNi = extra.transportadora ? () => telaTransportadora(extra.transportadora, codigo)
+    : extra.deTransportadora ? () => telaPacote(codigo, null, true) : () => telaPacote(rast.value);
+  montar(h('button', { class: 'sec', onclick: voltarNi }, '← Voltar'),
     h('div', { class: 'card' }, faixaAchado, naoAchou, h('b', {}, achado ? 'Registrar o pacote' : 'Devolução não identificada'),
       h('p', { class: 'sub' }, achado ? 'Registre o pacote: ele já vai ligado a este pedido.' : 'Não achei o pedido. Registre o pacote: a administração procura de quem é.'),
       h('b', {}, 'Código de rastreio ou nº do pedido'), h('p', { class: 'sub' }, 'Ajuda a conferir no Correio de onde veio.'),
       h('div', { class: 'barra' }, rast, botaoLer(rast, () => dados.tickets, () => rast.dispatchEvent(new Event('input')))), aviso, campoPedEtq, campo('foto_caixa', 'Foto da caixa'), campo('foto_produto', 'Foto do produto'), desc, linhaProd, prod,
       h('div', { class: 'campo' }, 'Quantidade', qtd), h('div', { class: 'campo' }, h('b', {}, 'Para onde vai?'), h('div', { class: 'sn' }, ...destinos)), erro, enviar));
+  if (extra.transportadora || extra.deTransportadora) volta = voltarNi;  // Voltar do celular igual ao botão
 }
 
 // Lista de produtos da base, por família (não identificada: o Renato informa, o admin corrige).
