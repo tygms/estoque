@@ -1,8 +1,8 @@
 // Tela do Renato (design 03/12). Dados: backend Apps Script (CONTRATO.md). Nada de dado do comprador aqui.
 import { abrirCamera } from './camera.js?v=202612081800';
-import { lerCodigo, lerImagem, lerPonto } from './leitor.js?v=202612171759';
-import { abreDetalhe, camposDaPlataforma, trocarNoCampo, evidenciasQueVao, aba, ABAS, expandir, bonito, acharLido, juntarLidos, lidosComPedido, pareceJadlog, TRANSPORTADORAS, transportadora, acharPeloNumero, rotuloAchado, ticketsDoAchado, niAchado, somarLeituras, listaLidos, textoLido, pontoNaImagem, recorteNoToque, lidoNoPonto, foiArrasto, areaMarcada, textoDaArea, acharPacote, candidatos, codigoNi, niDoCaso, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, contaComoRespondida, naoChegouDeOutro, nomeDoAutor, procurarSeNaoChegouDeOutro, tagNaoChegouDeOutro, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612171759';
-import { haQuanto, QUEM, saidasPorDia, saidasReais, saldos } from '../regras.js?v=202612171759';
+import { lerCodigo, lerImagem, lerPonto } from './leitor.js?v=202612171812';
+import { abreDetalhe, camposDaPlataforma, trocarNoCampo, evidenciasQueVao, aba, ABAS, expandir, bonito, acharLido, juntarLidos, lidosComPedido, pareceJadlog, TRANSPORTADORAS, transportadora, acharPeloNumero, rotuloAchado, produtoDoAchado, produtoPedidoNi, ticketsDoAchado, niAchado, somarLeituras, listaLidos, textoLido, pontoNaImagem, recorteNoToque, lidoNoPonto, foiArrasto, areaMarcada, textoDaArea, acharPacote, candidatos, codigoNi, niDoCaso, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, contaComoRespondida, naoChegouDeOutro, nomeDoAutor, procurarSeNaoChegouDeOutro, tagNaoChegouDeOutro, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612171812';
+import { haQuanto, QUEM, saidasPorDia, saidasReais, saldos } from '../regras.js?v=202612171812';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbxtEOzAMY1nbEFzHWWwwqafz8I38sEYDo7k69J7G4dbZhy1SGYMvHSwgcl8awXonbYz/exec';  // backend Apps Script
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: servidor falso (scripts de teste)
@@ -865,7 +865,7 @@ async function acharNoIndice(codigo, lidos = []) {
 // Achou no índice: o pedido na lista abre a conferência; fora da lista, registra o pacote já ligado a ele.
 function blocoAchado(a, codigo, extra = {}) {
   const donos = ticketsDoAchado(dados.tickets, a);
-  return [h('div', { class: 'achou' }, rotuloAchado(a)),
+  return [h('div', { class: 'achou' }, rotuloAchado(a, dados.itens)),
     ...(donos.length ? donos.map(t => h('div', { class: 'card dono', onclick: () => abrirDoPacote(t) }, h('b', {}, t.pedido), h('div', { class: 'sku' }, skuDe(t)),
       h('div', { class: 'sub' }, [NOMES[t.plataforma], t.uid.startsWith('ida:') ? 'devolução lacrada' : '', respondida(t) ? 'já respondido' : ''].filter(Boolean).join(' · '))))
       : [h('p', { class: 'sub' }, 'Registre o pacote: ele já vai ligado a este pedido.'), h('button', { class: 'enviar', onclick: () => telaNaoIdentificada(codigo, { ...extra, achado: a }) }, 'Registrar este pacote')])];
@@ -1007,7 +1007,8 @@ function telaNaoIdentificada(codigo = '', extra = {}) {
   // Operador 17/12: o sistema procura na hora (índice do Mac); achou → o pacote vai ligado ao pedido; não achou → pacote sem pedido.
   let achado = extra.achado || null, busca = 0;
   const faixaAchado = h('div', { class: 'achou', hidden: '' }), naoAchou = h('p', { class: 'sub', hidden: '' }, 'Não achei: cadastre como pacote sem pedido.');
-  const pintarAchado = () => { faixaAchado.hidden = !achado; faixaAchado.textContent = achado ? rotuloAchado(achado) : ''; naoAchou.hidden = !!achado || !extra.naoAchou; };
+  let aplicarProduto = () => {};  // operador 17/12: o produto do pedido achado já vem marcado (definido depois do seletor)
+  const pintarAchado = () => { faixaAchado.hidden = !achado; faixaAchado.textContent = achado ? rotuloAchado(achado, dados.itens) : ''; naoAchou.hidden = !!achado || !extra.naoAchou; aplicarProduto(); };
   pintarAchado();
   const procurarNoIndice = () => {
     if (extra.achado) return;
@@ -1030,6 +1031,21 @@ function telaNaoIdentificada(codigo = '', extra = {}) {
   // operador 09/12: produto, quantidade e destino obrigatórios (o estoque dá entrada por aqui)
   const itens = dados.itens || [], prod = seletorItem();
   const qtd = h('input', { type: 'tel', inputmode: 'numeric', value: '1', 'aria-label': 'Quantidade', style: 'width:90px' });
+  // Operador 17/12: pacote achado fora da lista com o produto do pedido no índice → o produto e a quantidade já vêm marcados; o Renato
+  // confere com o pacote na mão. "Não é este produto" abre a lista normal (e o Mac fica sabendo que não confere).
+  let prodPedido = null, trocou = false, marcado = '';
+  const linhaProd = h('div', { class: 'campo', hidden: '' });
+  aplicarProduto = () => {
+    prodPedido = produtoDoAchado(achado, itens);
+    const usar = !!prodPedido && !trocou;
+    if (usar) { prod.value = marcado = prodPedido.item_id; qtd.value = String(prodPedido.quantidade); }
+    else if (marcado && prod.value === marcado && !trocou) { prod.value = marcado = ''; qtd.value = '1'; }
+    prod.hidden = usar; linhaProd.hidden = !usar;
+    linhaProd.replaceChildren(...(usar ? [h('span', {}, h('b', {}, 'Produto do pedido: '), `${prodPedido.nome} · ${prodPedido.quantidade} un`,
+      h('div', { class: 'sub' }, 'Confira com o pacote. Se for outro, toque em "Não é este produto".')),
+      h('button', { class: 'sec', onclick: () => { trocou = true; prod.value = marcado = ''; qtd.value = '1'; aplicarProduto(); prod.focus(); } }, 'Não é este produto')] : []));
+  };
+  aplicarProduto();
   let destino = '';
   const destinos = [['sim', 'Volta ao estoque'], ['nao', 'Troca com fornecedor']].map(([v, txt]) => { const b = h('button', { class: 'sec', onclick: () => {
     destino = v; destinos.forEach(x => { x.className = x === b ? 'on' : 'sec'; }); } }, txt); return b; });
@@ -1053,7 +1069,7 @@ function telaNaoIdentificada(codigo = '', extra = {}) {
     const n = { id, rastreio: rast.value.trim(), descricao: desc.value.trim(), item_id: item ? item.id : '',
       item_nome: item ? item.nome : prod.value === ITEM_OUTRO ? 'Outro produto (não é do estoque)' : '', quantidade: Number(qtd.value.trim()), estoque: destino,
       arquivos: ok.map(a => a.file_id), nomes: ok.map(a => a.nome), lidos: lidosComPedido(lidosDoPacote, pedEtq.value), pedido_etiqueta: pedEtq.value.trim(), transportadora: extra.transportadora || '',
-      ...niAchado(achado) };  // achado no índice (17/12): vai ligado ao pedido; o Mac abre/junta o caso no ciclo
+      ...niAchado(achado, produtoPedidoNi(prodPedido, item ? item.id : prod.value)) };  // achado no índice (17/12): vai ligado ao pedido; o Mac abre/junta o caso no ciclo
     try { await post('nao_identificada', n); dados.nao_identificadas.push({ ...n, em: new Date().toISOString(), ...(achado ? { vinculado: true } : {}) }); lidosDoPacote = [];
       abaAtual = 'respondidas'; voltarLista(); }
     catch (e) { erro.textContent = 'Não enviou (' + e.message + '). Tente de novo.'; erro.hidden = false; enviar.disabled = false; enviar.textContent = 'Enviar'; } } }, 'Enviar');
@@ -1062,7 +1078,7 @@ function telaNaoIdentificada(codigo = '', extra = {}) {
     h('div', { class: 'card' }, faixaAchado, naoAchou, h('b', {}, achado ? 'Registrar o pacote' : 'Devolução não identificada'),
       h('p', { class: 'sub' }, achado ? 'Registre o pacote: ele já vai ligado a este pedido.' : 'Não achei o pedido. Registre o pacote: a administração procura de quem é.'),
       h('b', {}, 'Código de rastreio ou nº do pedido'), h('p', { class: 'sub' }, 'Ajuda a conferir no Correio de onde veio.'),
-      h('div', { class: 'barra' }, rast, botaoLer(rast, () => dados.tickets, () => rast.dispatchEvent(new Event('input')))), aviso, campoPedEtq, campo('foto_caixa', 'Foto da caixa'), campo('foto_produto', 'Foto do produto'), desc, prod,
+      h('div', { class: 'barra' }, rast, botaoLer(rast, () => dados.tickets, () => rast.dispatchEvent(new Event('input')))), aviso, campoPedEtq, campo('foto_caixa', 'Foto da caixa'), campo('foto_produto', 'Foto do produto'), desc, linhaProd, prod,
       h('div', { class: 'campo' }, 'Quantidade', qtd), h('div', { class: 'campo' }, h('b', {}, 'Para onde vai?'), h('div', { class: 'sn' }, ...destinos)), erro, enviar));
 }
 

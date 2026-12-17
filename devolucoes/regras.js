@@ -504,12 +504,23 @@ export function acharPeloNumero(lista, numero) {
 }
 // Busca na hora (operador 17/12): o backend acha o pedido no índice do Mac ({plataforma, pedido, codigo}). Sem esperar o ciclo.
 const LOJA = { shopee: 'Shopee', tiktok: 'TikTok', mercadolivre: 'Mercado Livre' };
-export const rotuloAchado = a => `✓ Encontrado: pedido ${a.pedido} (${LOJA[a.plataforma] || a.plataforma})`;
+// Operador 17/12: o índice traz o produto do pedido quando é certo; só vale item da base (o formulário o deixa marcado).
+export function produtoDoAchado(a, itens = []) {
+  const i = a && a.item_id ? (itens || []).find(x => x.id === a.item_id) : null;
+  return i ? { item_id: i.id, nome: i.nome || a.item_nome || i.id, quantidade: Math.max(1, Math.floor(Number(a.quantidade) || 1)) } : null;
+}
+export const rotuloAchado = (a, itens = []) => {
+  const p = produtoDoAchado(a, itens);
+  return `✓ Encontrado: pedido ${a.pedido} (${LOJA[a.plataforma] || a.plataforma})` + (p ? ` — produto: ${p.nome} · ${p.quantidade} un` : '');
+};
+// O Renato manteve o produto do pedido ("confere") ou trocou pelo "Não é este produto" ("outro"); sem produto no índice, nada.
+export const produtoPedidoNi = (prod, itemId) => !prod ? '' : prod.item_id === itemId ? 'confere' : 'outro';
 // O pedido achado já está na lista: abre a conferência dele (o ticket normal antes da lacrada).
 export const ticketsDoAchado = (lista, a) => !a ? [] : lista.filter(t => t.plataforma === a.plataforma && norma(t.pedido) === norma(a.pedido))
   .sort((x, y) => /^(ida|extravio):/.test(x.uid) - /^(ida|extravio):/.test(y.uid));
 // Pacote sem pedido registrado já ligado ao pedido achado (o backend confere o código no índice).
-export const niAchado = a => a ? { plataforma: a.plataforma, pedido: a.pedido, achado: true, codigo_achado: a.codigo } : {};
+export const niAchado = (a, produtoPedido = '') => a ? { plataforma: a.plataforma, pedido: a.pedido, achado: true, codigo_achado: a.codigo,
+  ...(produtoPedido ? { produto_pedido: produtoPedido } : {}) } : {};
 // Câmera do "Chegou pacote" (operador 17/12): leu e não achou → botão "Não acho o pedido"; ~6 s lendo sem achar → em destaque.
 export const NAO_ACHO_MS = 6000;
 export const estadoNaoAcho = (desde, agora) => !desde ? '' : agora - desde >= NAO_ACHO_MS ? 'destaque' : 'normal';
