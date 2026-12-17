@@ -74,6 +74,12 @@ img.exemplo{display:block;width:100%;height:auto;border:1px solid var(--linha);b
 .grp>summary::-webkit-details-marker{display:none}
 .grp>summary>span:first-child::before{content:'▸ ';color:var(--sub,#666)}
 .grp[open]>summary>span:first-child::before{content:'▾ '}
+/* Operador 17/12 (Android): o topo (logo + botões + tema) passava da largura da tela e a página andava para o lado */
+html,body{max-width:100%;overflow-x:clip}img,video{max-width:100%}
+header{gap:6px;min-width:0}header .marca{min-width:0;flex:0 1 auto}header .marca b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.topo-bt{flex:none}
+@media (max-width:430px){header{padding:8px 10px}header .marca{gap:6px}header .marca img{width:24px;height:24px}header .marca b{font-size:15px}
+header{flex-wrap:wrap}#status:empty{display:none}#status{order:3;flex-basis:100%;font-size:12px}.topo-bt{gap:0}.topo-bt button{font-size:18px;padding:4px 5px}header .bt-tema{font-size:16px!important;padding:4px 4px!important}}
 </style><link rel="stylesheet" href="../tema.css?v=202612120037"><script src="../tema.js?v=202612120037"></script>
 </head>
 <body><header><span class="marca"><img src="logo.png?v=202612081800" alt=""><b>Devoluções</b></span><span id="status" class="sub" style="color:#ccc"></span><span class="topo-bt"><button id="casa" aria-label="Estoque" hidden>🏠</button><button id="dados" aria-label="Dados" hidden>📊</button><button id="estoque" aria-label="Estoque" hidden>📦</button><button id="lupa" aria-label="Buscar" hidden>🔍</button><button id="sino" aria-label="Avisos" hidden>🔔<span class="badge" hidden></span></button></span></header>
