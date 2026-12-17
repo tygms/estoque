@@ -1,8 +1,8 @@
 // Tela do Renato (design 03/12). Dados: backend Apps Script (CONTRATO.md). Nada de dado do comprador aqui.
 import { abrirCamera } from './camera.js?v=202612081800';
-import { lerCodigo, lerImagem, lerPonto } from './leitor.js?v=202612171727';
-import { abreDetalhe, camposDaPlataforma, trocarNoCampo, evidenciasQueVao, aba, ABAS, expandir, bonito, acharLido, juntarLidos, lidosComPedido, pareceJadlog, TRANSPORTADORAS, transportadora, acharPeloNumero, somarLeituras, listaLidos, textoLido, pontoNaImagem, recorteNoToque, lidoNoPonto, foiArrasto, areaMarcada, textoDaArea, acharPacote, candidatos, codigoNi, niDoCaso, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, contaComoRespondida, naoChegouDeOutro, nomeDoAutor, procurarSeNaoChegouDeOutro, tagNaoChegouDeOutro, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612171727';
-import { haQuanto, QUEM, saidasPorDia, saidasReais, saldos } from '../regras.js?v=202612171727';
+import { lerCodigo, lerImagem, lerPonto } from './leitor.js?v=202612171759';
+import { abreDetalhe, camposDaPlataforma, trocarNoCampo, evidenciasQueVao, aba, ABAS, expandir, bonito, acharLido, juntarLidos, lidosComPedido, pareceJadlog, TRANSPORTADORAS, transportadora, acharPeloNumero, rotuloAchado, ticketsDoAchado, niAchado, somarLeituras, listaLidos, textoLido, pontoNaImagem, recorteNoToque, lidoNoPonto, foiArrasto, areaMarcada, textoDaArea, acharPacote, candidatos, codigoNi, niDoCaso, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, contaComoRespondida, naoChegouDeOutro, nomeDoAutor, procurarSeNaoChegouDeOutro, tagNaoChegouDeOutro, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta } from './regras.js?v=202612171759';
+import { haQuanto, QUEM, saidasPorDia, saidasReais, saldos } from '../regras.js?v=202612171759';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbxtEOzAMY1nbEFzHWWwwqafz8I38sEYDo7k69J7G4dbZhy1SGYMvHSwgcl8awXonbYz/exec';  // backend Apps Script
 const API = location.hostname === 'localhost' ? '/api-teste' : API_REAL;  // teste local: servidor falso (scripts de teste)
@@ -67,13 +67,15 @@ document.addEventListener('touchend', e => {
 // Câmera saltando ao lado da barra (lupa e Chegou pacote, operador 10/12): lê o código da etiqueta e põe na barra.
 // Operador 17/12: tudo o que a câmera viu desde o "Chegou pacote" vai junto no pacote sem pedido (`lidos`); o Mac acha o pedido por eles.
 let lidosDoPacote = [];
-const botaoLer = (inp, lista, aoLer) => {
+// Operador 17/12: `naoAcho` (só no "Chegou pacote") põe na câmera o botão "Não acho o pedido", que abre a pergunta da transportadora.
+const botaoLer = (inp, lista, aoLer, naoAcho) => {
   const comCamera = async () => {
     inp.blur(); empilhar();
-    const r = await lerCodigo(textos => acharLido(lista(), textos));
+    const r = await lerCodigo(textos => acharLido(lista(), textos), naoAcho ? { naoAcho: 'Não acho o pedido' } : {});
     if (porVoltar) porVoltar = false; else desempilhar();
     if (!r) return;
     lidosDoPacote = juntarLidos(lidosDoPacote, r.lidos);
+    if (r.naoAcho && naoAcho) { if (r.codigo) inp.value = r.codigo; return naoAcho(r); }
     if (r.fechou) return;  // fechou sem achar: a barra fica como estava
     inp.value = r.codigo; aoLer(r);
   };
@@ -233,7 +235,7 @@ const chegaram = () => dados.tickets.filter(t => t.faixa !== 'fora' && novidade(
 // Operador 11/12: vinculado aparece pelo número do pedido (antes "Sem rastreio", não dava para achar); a busca acha pelo pedido,
 // pelo código da etiqueta e pelo NI da pendência.
 const nomeNi = n => n.vinculado && n.pedido ? n.pedido : n.rastreio || `Pacote sem código · ${quando(n.em)}`;
-const sobreNi = n => n.vinculado ? [NOMES[n.plataforma], n.pedido ? 'pacote vinculado à mão' : 'pacote sem pedido'].filter(Boolean).join(' · ') : 'Devolução não identificada';
+const sobreNi = n => n.vinculado ? [NOMES[n.plataforma], n.pedido ? (n.achado ? 'achado pelo código da etiqueta' : 'pacote vinculado à mão') : 'pacote sem pedido'].filter(Boolean).join(' · ') : 'Devolução não identificada';
 const comoTicket = n => ({ uid: 'ni:' + (n.id || n.em), pedido: nomeNi(n), rastreio: n.rastreio, codigos: [n.pedido, codigoNi(n)].filter(Boolean), ni: n });
 
 // Sino e lupa no topo (operador 03/12)
@@ -850,6 +852,25 @@ function telaSimples(t, erro = '') {
   if (retificando(t)) volta = () => cancelarRetificar(t);
 }
 
+// Busca na hora (operador 17/12): o backend acha o pedido no índice do Mac. Falhou (internet) = não achou; repete sem perguntar de novo.
+const ACHADOS = new Map();
+async function acharNoIndice(codigo, lidos = []) {
+  const k = JSON.stringify([codigo || '', lidos]);
+  if (ACHADOS.has(k)) return ACHADOS.get(k);
+  let a = null;
+  try { const j = await post('achar_codigo', { codigo: codigo || '', lidos }); a = j.nada || !j.pedido ? null : j; } catch (e) { return null; }
+  ACHADOS.set(k, a);
+  return a;
+}
+// Achou no índice: o pedido na lista abre a conferência; fora da lista, registra o pacote já ligado a ele.
+function blocoAchado(a, codigo, extra = {}) {
+  const donos = ticketsDoAchado(dados.tickets, a);
+  return [h('div', { class: 'achou' }, rotuloAchado(a)),
+    ...(donos.length ? donos.map(t => h('div', { class: 'card dono', onclick: () => abrirDoPacote(t) }, h('b', {}, t.pedido), h('div', { class: 'sku' }, skuDe(t)),
+      h('div', { class: 'sub' }, [NOMES[t.plataforma], t.uid.startsWith('ida:') ? 'devolução lacrada' : '', respondida(t) ? 'já respondido' : ''].filter(Boolean).join(' · '))))
+      : [h('p', { class: 'sub' }, 'Registre o pacote: ele já vai ligado a este pedido.'), h('button', { class: 'enviar', onclick: () => telaNaoIdentificada(codigo, { ...extra, achado: a }) }, 'Registrar este pacote')])];
+}
+
 // Não identificada: foto da caixa e do produto em campos próprios; depois de enviada fica no histórico (Respondidas).
 // Chegou pacote (operador 09/12): digita o código, o sistema acha o pedido; não achou → registra e vira pendência da administração.
 function telaPacote(inicial = '', achadosIniciais = null) {
@@ -858,17 +879,33 @@ function telaPacote(inicial = '', achadosIniciais = null) {
   const naoAchei = txt => h('button', { class: 'sec enviar', onclick: () => telaNaoIdentificada(inp.value.trim()) }, txt);
   const procurar = lidos => {
     const q = inp.value.trim(), achados = lidos || acharPacote(dados.tickets, q);
+    if (q.replace(/[^a-z0-9]/gi, '').length < 5) busca++;
     if (q.replace(/[^a-z0-9]/gi, '').length < 5) return res.replaceChildren(h('p', { class: 'sub' }, 'Digite pelo menos 5 letras ou números.'), naoAchei('O pacote não tem código'));
     res.replaceChildren(...(achados.length ? [h('div', { class: 'achou' }, achados.length > 1 ? `Achei ${achados.length}. Toque no certo:` : '✓ Achei! Toque para conferir:'),
       ...achados.map(t => h('div', { class: 'card dono', onclick: () => abrirDoPacote(t) }, h('b', {}, t.pedido), h('div', { class: 'sku' }, skuDe(t)),
         h('div', { class: 'sub' }, [NOMES[t.plataforma], t.uid.startsWith('ida:') ? 'devolução lacrada' : '', respondida(t) ? 'já respondido' : ''].filter(Boolean).join(' · ')))),
       donoDoCodigo(dados.tickets, q) ? null : naoAchei('Nenhum destes')]
       // Operador 17/12: não achou → pergunta a transportadora e mostra onde está o número na etiqueta.
-      : [h('div', { class: 'nao-achou' }, '✗ Não achei nenhum pedido com esta etiqueta. De qual transportadora é a etiqueta?'),
-        h('div', { class: 'transportadoras' }, TRANSPORTADORAS.map(tr => h('button', { onclick: () => telaTransportadora(tr.id, inp.value.trim()) }, tr.nome)))]).filter(Boolean));
+      : perguntaTransportadora()).filter(Boolean));
+    if (!achados.length) noIndice();
   };
+  // Operador 17/12: não achou na lista → pergunta ao sistema na hora (índice do Mac); achou, troca a pergunta pelo pedido.
+  let busca = 0, espera = null;
+  const perguntaTransportadora = () => [h('div', { class: 'nao-achou' }, '✗ Não achei nenhum pedido com esta etiqueta. De qual transportadora é a etiqueta?'),
+    h('div', { class: 'transportadoras' }, TRANSPORTADORAS.map(tr => h('button', { onclick: () => telaTransportadora(tr.id, inp.value.trim()) }, tr.nome)))];
+  const noIndice = () => {
+    const minha = ++busca, q = inp.value.trim(), lidos = [...lidosDoPacote];
+    clearTimeout(espera);
+    if (q.replace(/[^a-z0-9]/gi, '').length < 8 && !lidos.length) return;
+    espera = setTimeout(async () => {
+      const a = await acharNoIndice(q, lidos);
+      if (a && minha === busca && atual === 'pacote') res.replaceChildren(...blocoAchado(a, q));
+    }, 400);
+  };
+  // Câmera: "Não acho o pedido" fecha e abre a pergunta da transportadora com o que foi lido (operador 17/12).
+  const naoAchoNaCamera = () => { res.replaceChildren(...perguntaTransportadora()); noIndice(); };
   inp.addEventListener('input', () => procurar());
-  const ler = botaoLer(inp, () => dados.tickets, r => procurar(r.achados));
+  const ler = botaoLer(inp, () => dados.tickets, r => procurar(r.achados), naoAchoNaCamera);
   montar(h('button', { class: 'sec', onclick: () => voltarLista() }, '← Voltar'),
     h('div', { class: 'card' }, h('b', {}, '📦 Chegou pacote'), h('p', { class: 'sub' }, 'Toque na câmera para ler o código da etiqueta, ou digite.'), h('div', { class: 'barra' }, inp, ler), res));
   procurar(achadosIniciais && achadosIniciais.length ? achadosIniciais : undefined); setTimeout(() => inp.focus(), 50); window.scrollTo(0, 0);
@@ -879,18 +916,25 @@ function telaTransportadora(id, codigo = '') {
   if (!tr || tr.pular) return telaNaoIdentificada(codigo);  // Nenhuma dessas: igual a hoje, nada a mais
   atual = 'transportadora';
   const num = h('input', { type: 'text', class: 'codigo', inputmode: 'numeric', autocomplete: 'off', placeholder: 'Só os números' }), erro = h('p', { class: 'erro', hidden: '' });
-  const procurar = () => {
+  const procurar = async () => {
     const n = num.value.trim();
     if (!n) { erro.textContent = 'Escreva o número.'; erro.hidden = false; return; }
     const achados = acharPeloNumero(dados.tickets, n);
     if (achados.length) return telaPacote(n, achados);
-    telaNaoIdentificada(codigo, { transportadora: tr.id, pedido: n });
+    // Operador 17/12: pergunta ao sistema na hora (sem esperar 15 min)
+    bt.disabled = true; bt.textContent = 'Procurando…';
+    const a = await acharNoIndice(n, lidosDoPacote);
+    if (atual !== 'transportadora') return;
+    const donos = ticketsDoAchado(dados.tickets, a);
+    if (donos.length) return telaPacote(n, donos);
+    telaNaoIdentificada(codigo, { transportadora: tr.id, pedido: n, ...(a ? { achado: a } : { naoAchou: true }) });
   };
+  const bt = h('button', { class: 'enviar', onclick: procurar }, 'Procurar');
   num.addEventListener('keydown', e => { if (e.key === 'Enter') procurar(); });
   montar(h('button', { class: 'sec', onclick: () => telaPacote(codigo) }, '← Voltar'),
     h('div', { class: 'card' }, h('b', {}, `Etiqueta ${tr.nome}`),
-      tr.imagem ? h('img', { class: 'exemplo', src: tr.imagem + '?v=202612172330', alt: `Exemplo de etiqueta ${tr.nome} com o número marcado` }) : null,
-      h('p', {}, tr.texto), num, erro, h('button', { class: 'enviar', onclick: procurar }, 'Procurar'),
+      tr.imagem ? h('img', { class: 'exemplo', src: tr.imagem + '?v=202612180100', alt: `Exemplo de etiqueta ${tr.nome} com o número marcado` }) : null,
+      h('p', {}, tr.texto), num, erro, bt,
       h('button', { class: 'sec enviar', onclick: () => telaNaoIdentificada(codigo, { transportadora: tr.id }) }, 'Não tem este número')));
   setTimeout(() => num.focus(), 50); window.scrollTo(0, 0);
 }
@@ -960,16 +1004,28 @@ function telaNaoIdentificada(codigo = '', extra = {}) {
   const pedEtq = h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'off', placeholder: 'Só os números, ex.: 3320162435620', value: extra.pedido || '' });
   const dicaJadlog = h('p', { class: 'sub', hidden: '' }, 'Etiqueta da Jadlog: o número vem escrito ao lado da palavra "Pedido".');
   dicaJadlog.hidden = !(pareceJadlog(codigo) || lidosDoPacote.some(pareceJadlog));
-  const vaiProcurar = h('p', { class: 'sub', hidden: '' }, 'O sistema vai procurar o pedido por este número em até 15 minutos.');
-  const campoPedEtq = h('div', {}, h('b', {}, 'Número impresso na etiqueta (Pedido, Ref. ou Waybill), se tiver'), dicaJadlog, pedEtq, vaiProcurar);
-  vaiProcurar.hidden = !pedEtq.value.trim();
+  // Operador 17/12: o sistema procura na hora (índice do Mac); achou → o pacote vai ligado ao pedido; não achou → pacote sem pedido.
+  let achado = extra.achado || null, busca = 0;
+  const faixaAchado = h('div', { class: 'achou', hidden: '' }), naoAchou = h('p', { class: 'sub', hidden: '' }, 'Não achei: cadastre como pacote sem pedido.');
+  const pintarAchado = () => { faixaAchado.hidden = !achado; faixaAchado.textContent = achado ? rotuloAchado(achado) : ''; naoAchou.hidden = !!achado || !extra.naoAchou; };
+  pintarAchado();
+  const procurarNoIndice = () => {
+    if (extra.achado) return;
+    const minha = ++busca, cods = [rast.value.trim(), pedEtq.value.trim()].filter(x => x.replace(/[^a-z0-9]/gi, '').length >= 8);
+    if (!cods.length || dono()) { achado = null; return pintarAchado(); }
+    setTimeout(async () => { if (minha !== busca) return;
+      const a = await acharNoIndice(cods[0], [...cods.slice(1), ...lidosDoPacote]);
+      if (minha !== busca || atual !== 'ni') return;
+      achado = a && !ticketsDoAchado(dados.tickets, a).length ? a : null; pintarAchado(); }, 600);
+  };
+  const campoPedEtq = h('div', {}, h('b', {}, 'Número impresso na etiqueta (Pedido, Ref. ou Waybill), se tiver'), dicaJadlog, pedEtq);
   const dono = () => donoDoCodigo(dados.tickets, rast.value) || donoDoCodigo(dados.tickets, pedEtq.value), aviso = h('div', { class: 'dono', hidden: '' });
   let semCodigo = false;
-  pedEtq.addEventListener('input', () => { vaiProcurar.hidden = !pedEtq.value.trim(); rast.dispatchEvent(new Event('input')); });
+  pedEtq.addEventListener('input', () => rast.dispatchEvent(new Event('input')));
   rast.addEventListener('input', () => { const d = dono(); aviso.hidden = !d; campoPedEtq.hidden = !!d && !pedEtq.value.trim();
     dicaJadlog.hidden = !(pareceJadlog(rast.value) || lidosDoPacote.some(pareceJadlog));
     aviso.replaceChildren(...(d ? [h('b', {}, `✓ Este pacote é do pedido ${d.pedido}`), h('div', { class: 'sub' }, [skuDe(d), NOMES[d.plataforma], respondida(d) ? 'já respondido' : ''].filter(Boolean).join(' · ')),
-      h('button', { class: 'enviar', onclick: () => telaTicket(d) }, 'Abrir este pedido')] : [])); });
+      h('button', { class: 'enviar', onclick: () => telaTicket(d) }, 'Abrir este pedido')] : [])); procurarNoIndice(); });
   const desc = h('textarea', { rows: '3', placeholder: 'Como chegou e qual item é' });
   // operador 09/12: produto, quantidade e destino obrigatórios (o estoque dá entrada por aqui)
   const itens = dados.itens || [], prod = seletorItem();
@@ -996,12 +1052,15 @@ function telaNaoIdentificada(codigo = '', extra = {}) {
     enviar.disabled = true; enviar.textContent = 'Enviando…';
     const n = { id, rastreio: rast.value.trim(), descricao: desc.value.trim(), item_id: item ? item.id : '',
       item_nome: item ? item.nome : prod.value === ITEM_OUTRO ? 'Outro produto (não é do estoque)' : '', quantidade: Number(qtd.value.trim()), estoque: destino,
-      arquivos: ok.map(a => a.file_id), nomes: ok.map(a => a.nome), lidos: lidosComPedido(lidosDoPacote, pedEtq.value), pedido_etiqueta: pedEtq.value.trim(), transportadora: extra.transportadora || '' };
-    try { await post('nao_identificada', n); dados.nao_identificadas.push({ ...n, em: new Date().toISOString() }); lidosDoPacote = [];
+      arquivos: ok.map(a => a.file_id), nomes: ok.map(a => a.nome), lidos: lidosComPedido(lidosDoPacote, pedEtq.value), pedido_etiqueta: pedEtq.value.trim(), transportadora: extra.transportadora || '',
+      ...niAchado(achado) };  // achado no índice (17/12): vai ligado ao pedido; o Mac abre/junta o caso no ciclo
+    try { await post('nao_identificada', n); dados.nao_identificadas.push({ ...n, em: new Date().toISOString(), ...(achado ? { vinculado: true } : {}) }); lidosDoPacote = [];
       abaAtual = 'respondidas'; voltarLista(); }
     catch (e) { erro.textContent = 'Não enviou (' + e.message + '). Tente de novo.'; erro.hidden = false; enviar.disabled = false; enviar.textContent = 'Enviar'; } } }, 'Enviar');
+  if (!extra.naoAchou) procurarNoIndice();
   montar(h('button', { class: 'sec', onclick: () => telaPacote(rast.value) }, '← Voltar'),
-    h('div', { class: 'card' }, h('b', {}, 'Devolução não identificada'), h('p', { class: 'sub' }, 'Não achei o pedido. Registre o pacote: a administração procura de quem é.'),
+    h('div', { class: 'card' }, faixaAchado, naoAchou, h('b', {}, achado ? 'Registrar o pacote' : 'Devolução não identificada'),
+      h('p', { class: 'sub' }, achado ? 'Registre o pacote: ele já vai ligado a este pedido.' : 'Não achei o pedido. Registre o pacote: a administração procura de quem é.'),
       h('b', {}, 'Código de rastreio ou nº do pedido'), h('p', { class: 'sub' }, 'Ajuda a conferir no Correio de onde veio.'),
       h('div', { class: 'barra' }, rast, botaoLer(rast, () => dados.tickets, () => rast.dispatchEvent(new Event('input')))), aviso, campoPedEtq, campo('foto_caixa', 'Foto da caixa'), campo('foto_produto', 'Foto do produto'), desc, prod,
       h('div', { class: 'campo' }, 'Quantidade', qtd), h('div', { class: 'campo' }, h('b', {}, 'Para onde vai?'), h('div', { class: 'sn' }, ...destinos)), erro, enviar));

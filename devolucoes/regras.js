@@ -502,6 +502,17 @@ export function acharPeloNumero(lista, numero) {
   if (r.length || !/^\d{9,20}$/.test(n)) return r;
   return lista.filter(t => [t.pedido, t.rastreio, ...(t.codigos || [])].some(x => (String(x || '').match(/\d+/g) || []).includes(n))).slice(0, 6);
 }
+// Busca na hora (operador 17/12): o backend acha o pedido no índice do Mac ({plataforma, pedido, codigo}). Sem esperar o ciclo.
+const LOJA = { shopee: 'Shopee', tiktok: 'TikTok', mercadolivre: 'Mercado Livre' };
+export const rotuloAchado = a => `✓ Encontrado: pedido ${a.pedido} (${LOJA[a.plataforma] || a.plataforma})`;
+// O pedido achado já está na lista: abre a conferência dele (o ticket normal antes da lacrada).
+export const ticketsDoAchado = (lista, a) => !a ? [] : lista.filter(t => t.plataforma === a.plataforma && norma(t.pedido) === norma(a.pedido))
+  .sort((x, y) => /^(ida|extravio):/.test(x.uid) - /^(ida|extravio):/.test(y.uid));
+// Pacote sem pedido registrado já ligado ao pedido achado (o backend confere o código no índice).
+export const niAchado = a => a ? { plataforma: a.plataforma, pedido: a.pedido, achado: true, codigo_achado: a.codigo } : {};
+// Câmera do "Chegou pacote" (operador 17/12): leu e não achou → botão "Não acho o pedido"; ~6 s lendo sem achar → em destaque.
+export const NAO_ACHO_MS = 6000;
+export const estadoNaoAcho = (desde, agora) => !desde ? '' : agora - desde >= NAO_ACHO_MS ? 'destaque' : 'normal';
 // O "Pedido" impresso na etiqueta, digitado pelo Renato, vai junto nos lidos.
 export function lidosComPedido(lidos, pedido) {
   const p = String(pedido || '').trim();
