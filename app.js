@@ -1,6 +1,6 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
 import { pesquisaNovas, pesquisaNovidade, pesquisaPerguntas, abaPesquisa, lembretePesquisa, gruposMargem, gruposPrioridade, LEMBRETE_PESQ, itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas, pendentesEntrada, idPendente, destinoNaoMesmo, ABA_DO_STATUS, ABA_DA_SITUACAO, tituloVinculado, similarDireto, reperguntarEm, somarDias, ESTOQUE_DIAS, pdfAnalise, simulacaoRenegociacao, somaComprovante, tagPagoJunto, listaPagoJunto, erroPagarJunto } from './regras.js?v=202612141941';
-import { categoriaPacote, CATS_PACOTE, TITULO_PACOTE, pesquisaTratada, ladoLacrada, topicosLacradas, idChamado, STATUS_CHAMADO, contarChamado, referenciaDesconto, pacoteChamado, LADOS, FILTROS_LACRADA, filtrarLacradas, historicoAviso, contadorAviso, linksAviso, topicosPesquisaParada, REGRAS_PEND, TIPOS_PEND, tipoItemPend, quandoContaPend, textoCobranca, semRepetirLacradas, unidadesPend, contagemPend, totalNovas, rotuloContador, lotesVisto } from './pendencias.js?v=202612172030';
+import { categoriaPacote, CATS_PACOTE, TITULO_PACOTE, pesquisaTratada, ladoLacrada, topicosLacradas, idChamado, STATUS_CHAMADO, contarChamado, referenciaDesconto, pacoteChamado, LADOS, FILTROS_LACRADA, filtrarLacradas, historicoAviso, contadorAviso, linksAviso, letraOpcao, valorDecisao, topicosPesquisaParada, REGRAS_PEND, TIPOS_PEND, tipoItemPend, quandoContaPend, textoCobranca, semRepetirLacradas, unidadesPend, contagemPend, totalNovas, rotuloContador, lotesVisto } from './pendencias.js?v=202612172110';
 import { errosAbertos, errosNovos, porSistema, vezesErro, historicoErro, ondeErro, quandoErro } from './erros.js?v=202612142330';
 import { FILTROS_MOTOBOY, contarMotoboys, filtrarMotoboys, tituloMotoboy, situacaoMotoboy, linhaTempoMotoboy, conciliacaoLacradas, avisoLacrada } from './motoboys.js?v=202612150017';
 
@@ -369,8 +369,23 @@ function cartaoPesqParada(p) {
     t.busca && h('div', { style: 'margin-top:6px' }, '🔎 ', link(t.busca)),
     t.referencia && topico('Referência e margem', t.referencia),
     t.decidir && topico('O que decidir', t.decidir),
-    t.opcoes.length ? h('ul', {}, t.opcoes.map(o => h('li', {}, o))) : null,
-    h('div', { class: 'sub' }, `Responda a decisão no chat da pesquisa (ex.: "${p.id}: a"). Sai daqui quando a decisão for gravada ou o produto for retomado.`));
+    decisaoPesq(p, t.opcoes));
+}
+// Operador 17/12: escolher A, B, C (ou Outro, escrevendo) e salvar; sai daqui como respondida e o Claude olha depois.
+const pesqRespondidas = new Set();
+function decisaoPesq(p, opcoes) {
+  let letra = '', outro = false;
+  const txt = h('textarea', { rows: 3, placeholder: 'Escreva sua resposta (opcional nas letras, obrigatória no Outro)', hidden: true, style: 'width:100%;margin-top:6px' });
+  const bts = h('div', { class: 'opcoes', style: 'flex-direction:column;align-items:stretch' });
+  const pintar = () => { [...bts.children].forEach(b => { b.className = (b.dataset.l === letra && !outro) || (b.dataset.l === 'outro' && outro) ? 'on' : 'sec'; }); txt.hidden = !outro && !letra; };
+  (opcoes || []).forEach((o, i) => { const l = letraOpcao(o, i); bts.append(h('button', { 'data-l': l, class: 'sec', style: 'text-align:left', onclick: () => { letra = l; outro = false; pintar(); } }, o)); });
+  bts.append(h('button', { 'data-l': 'outro', class: 'sec', onclick: () => { letra = ''; outro = true; pintar(); setTimeout(() => txt.focus(), 0); } }, '✏️ Outro'));
+  const [bt, msg] = botaoSalvar('Salvar resposta', async () => {
+    const v = valorDecisao(p.id, outro ? '' : letra, txt.value);
+    if (!v) { msg.textContent = outro ? 'Escreva a resposta.' : 'Escolha uma opção.'; throw NAO; }
+    await post('pv_controle', { chave: 'pesq_decisao', valor: v });
+    pesqRespondidas.add(p.id); telaPendencias(); });
+  return h('div', { style: 'margin-top:8px' }, bts, txt, bt, msg);
 }
 function cartaoPacote(p) {
   const chamado = p.tipo === 'chamado', disputa = p.tipo === 'disputa', num = h('input', { type: 'text', placeholder: 'Número do chamado' });
@@ -1103,7 +1118,7 @@ function categoriasPend() {
       h('div', { class: 'sub' }, `O Renato marcou: ${m.saldo === 'retorno' ? '↩️ volta ao estoque' : '🔁 troca com fornecedor'}`),
       h('div', { class: 'sub' }, `${m.motivo.replace(/^devolução conferida pelo Renato: /, '')} · ${m.qtd} un · ${quando(m.em)}`), s, bt, msg, foraDoEstoque(m)); });
   const pacs = semRepetirLacradas(pacotesAbertos()), porCat = {};  // 15/12: pedido que é lacrada fica só nas lacradas
-  pacs.forEach(p => { (porCat[categoriaPacote(p)] ||= []).push(p); });
+  pacs.filter(p => !(p.tipo === 'pesquisa' && pesqRespondidas.has(p.id))).forEach(p => { (porCat[categoriaPacote(p)] ||= []).push(p); });  // 17/12: respondida some na hora
   // 14/12: uma categoria só ("Chamados de lacradas"): filtro motoboys / plataforma / chamados abertos; os chamados (lote) em cima,
   // depois as lacradas soltas nos dois tópicos, com o lote de cada um no topo. Contagem = todas (o filtro só esconde).
   const lacTodas = porCat.lacrada || [], lotes = lacTodas.filter(p => p.tipo === 'lote');

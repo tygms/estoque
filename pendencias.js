@@ -264,3 +264,11 @@ export function lotesVisto(ids) {
   if (cur.length) out.push(`visto:${cur.join(',')}`);
   return out;
 }
+
+// Pesquisa parada (operador 17/12): as opções (a)/(b)/(c) viram botões; "Outro" abre o texto. Salvar manda ao Mac
+// "<id>|<letra ou vazio>|<texto>" (pv_controle pesq_decisao) e o cartão sai como respondido.
+export const letraOpcao = (o, i) => ((/^\s*\(?([a-d])\)/i.exec(String(o || '')) || [])[1] || 'abcd'[i] || '').toLowerCase();
+export function valorDecisao(id, letra, texto) {
+  const t = String(texto || '').trim().slice(0, 1500), l = /^[a-d]$/.test(letra || '') ? letra : '';
+  return id && (l || t) ? `${id}|${l}|${t}` : null;
+}
