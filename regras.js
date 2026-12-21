@@ -39,17 +39,20 @@ export function agoraSP(ms = Date.now()) {
   return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:${p.second}.${String(((ms % 1000) + 1000) % 1000).padStart(3, '0')}`;
 }
 
-export function bonifUnit(item, preco, cfg) {
+// Compra acima da base (operador 21/12): a bonificação cai na proporção do que subiu, sem ficar negativa.
+// Até dez/2026 tira 10% do que subiu (regra da planilha); a partir de jan/2027, 30%.
+export function pctReducao(mes) { return String(mes || '') >= '2027-01' ? 0.30 : 0.10; }
+
+export function bonifUnit(item, preco, cfg, mes = mesDe(agoraSP())) {
   const cb = Number(item?.custo_base) || preco;  // sem custo base: a primeira compra vira o custo base (operador 04/12)
   if (!cb) return { base: 0, extra: 0, un: 0 };
-  if (preco > cb) return { base: 0, extra: 0, un: 0 };  // acima do preço base: sem bonificação (operador 04/12)
   const base = r4(cb * cfg.pct_base);
-  const extra = r4(cfg.pct_extra * Math.max(0, cb - preco));
-  return { base, extra, un: r4(base + extra) };
+  const extra = preco > cb ? -r4(pctReducao(mes) * (preco - cb)) : r4(cfg.pct_extra * (cb - preco));
+  return { base, extra, un: r4(Math.max(0, base + extra)) };
 }
 
-export function bonifCompra(item, qtd, preco, cfg) {
-  const u = bonifUnit(item, preco, cfg);
+export function bonifCompra(item, qtd, preco, cfg, mes) {
+  const u = bonifUnit(item, preco, cfg, mes);
   return { ...u, total: r2(u.un * qtd) };
 }
 
