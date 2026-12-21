@@ -229,6 +229,9 @@
     const termos = interno ? [] : Logica.termosProibidos(texto, p, PERFIS, naMediacao);
     const limite = Logica.limiteTexto(parte, p);
     const problemas = [];
+    // 21/12: o cliente escreveu depois da aprovação; este texto não responde a fala nova
+    if (parte.texto_antigo && parte.estado === "pendente" && texto.trim() === parte.texto_antigo.trim())
+      problemas.push("O cliente escreveu depois da aprovação: este texto não responde a fala nova. Edite antes de aprovar");
     if (termos.length) problemas.push("Termos proibidos: " + termos.join(", "));
     const msgs = Logica.mensagensDoTexto(texto), maior = Math.max(0, ...msgs.map(m => m.length));
     if (limite != null && maior > limite) problemas.push(msgs.length > 1 ? `Uma das mensagens passa de ${limite} caracteres` : `Passa do limite de ${limite} caracteres (separe em mensagens com uma linha ---)`);
