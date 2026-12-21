@@ -402,6 +402,15 @@
       detalhe.replaceChildren(el("p", {}, "Quantas unidades não foram enviadas?"), q,
         el("div", { class: "actions" }, el("button", { class: "btn primary", type: "button", onclick: () => responder({ resposta: "sim", como: "nao_enviado", qtd: Number(q.value) || 1 }) }, "Salvar")));
     };
+    // operador 21/12 (261213QC8FRQKD): "Faltando acessório" — o produto foi, faltou peça que o compõe (ex.: o cabo)
+    const acessorio = () => {
+      const peca = el("input", { type: "text", "aria-label": "Acessório que faltou", placeholder: "ex.: cabo", style: "width:12em" });
+      const q = qtd(), aviso2 = el("p", { class: "ref" }, "");
+      detalhe.replaceChildren(el("p", {}, "Qual acessório faltou, e quantos?"), peca, " Quantidade: ", q,
+        el("div", { class: "actions" }, el("button", { class: "btn primary", type: "button", onclick: () => {
+          if (!peca.value.trim()) { aviso2.textContent = "Diga qual acessório faltou."; return; }
+          responder({ resposta: "sim", como: "acessorio", acessorio: peca.value.trim(), qtd: Number(q.value) || 1 }); } }, "Salvar")), aviso2);
+    };
     // operador 14/12: "Cor errada" — mesmo produto, outra(s) cor(es): escolhe cada cor que foi e a quantidade de cada
     const corErrada = () => {
       const lista = ((extras.chaves || {}).itens_sku || []);
@@ -433,6 +442,7 @@
       el("button", { class: "btn", type: "button", onclick: itemDiferente }, "Item diferente"),
       el("button", { class: "btn", type: "button", onclick: corErrada }, "Cor errada"),
       el("button", { class: "btn", type: "button", onclick: naoEnviado }, "Não foi enviado"),
+      el("button", { class: "btn", type: "button", onclick: acessorio }, "Faltando acessório"),
       el("button", { class: "btn", type: "button", onclick: () => { escolhendo.delete(doc.id); detalhe.replaceChildren(); if (atrasado) pedirRender(); } }, "Cancelar"))));
     return el("div", { class: "pergunta" },
       el("div", {}, el("b", {}, "Erro nosso de despacho?"), e.tipo ? " " + String(e.tipo).replace(/_/g, " ") : ""),
