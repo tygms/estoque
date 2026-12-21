@@ -1,7 +1,7 @@
 // Tela do Renato (design 03/12). Dados: backend Apps Script (CONTRATO.md). Nada de dado do comprador aqui.
 import { abrirCamera } from './camera.js?v=202612081800';
 import { lerCodigo, lerImagem, lerPonto } from './leitor.js?v=202612180300';
-import { abreDetalhe, camposDaPlataforma, trocarNoCampo, evidenciasQueVao, aba, ABAS, expandir, bonito, acharLido, juntarLidos, lidosComPedido, pareceJadlog, TRANSPORTADORAS, transportadora, acharPeloNumero, rotuloAchado, produtoDoAchado, produtoPedidoNi, ticketsDoAchado, niAchado, somarLeituras, listaLidos, textoLido, pontoNaImagem, recorteNoToque, lidoNoPonto, foiArrasto, areaMarcada, textoDaArea, acharPacote, candidatos, codigoNi, niDoCaso, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, contaComoRespondida, naoChegouDeOutro, nomeDoAutor, procurarSeNaoChegouDeOutro, tagNaoChegouDeOutro, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, skuDaResposta, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta, linkDoTicket, cliqueSimples, uidDaUrl } from './regras.js?v=202612180300';
+import { abreDetalhe, camposDaPlataforma, trocarNoCampo, evidenciasQueVao, aba, ABAS, expandir, bonito, acharLido, juntarLidos, lidosComPedido, pareceJadlog, TRANSPORTADORAS, transportadora, acharPeloNumero, rotuloAchado, produtoDoAchado, produtoPedidoNi, ticketsDoAchado, niAchado, somarLeituras, listaLidos, textoLido, pontoNaImagem, recorteNoToque, lidoNoPonto, foiArrasto, areaMarcada, textoDaArea, acharPacote, candidatos, codigoNi, niDoCaso, donoDoCodigo, grupoDaFila, tagUnificado, unificar, buscar, campoDoNome, corDaVariante, entradaFalta, faltaItem, faltaNaNi, ITEM_OUTRO, juntar, contaComoRespondida, naoChegouDeOutro, nomeDoAutor, procurarSeNaoChegouDeOutro, tagNaoChegouDeOutro, marcacoesFinais, modoItem, PACOTE, periodo, podeEnviarTodas, produtoDe, rotuloProduto, skuDaVenda, skuDaResposta, aplicarSku, faltaSku, faltaNaLista, resumoPainel, situacao, unidadesDe, opcoesPar, novidade, PERGUNTAS_DA_CAIXA, rotuloItem, perguntas, podeEnviar, resumoArquivos, rotuloPrazo, sessaoValida, falta, linkDoTicket, cliqueSimples, uidDaUrl } from './regras.js?v=202612212040';
 import { haQuanto, QUEM, saidasPorDia, saidasReais, saldos } from '../regras.js?v=202612081800';
 
 const API_REAL = 'https://script.google.com/macros/s/AKfycbxtEOzAMY1nbEFzHWWwwqafz8I38sEYDo7k69J7G4dbZhy1SGYMvHSwgcl8awXonbYz/exec';  // backend Apps Script
@@ -223,7 +223,7 @@ async function carregar() {
   }
 }
 
-const NOMES = { shopee: 'Shopee', tiktok: 'TikTok', mercadolivre: 'Mercado Livre' };
+const NOMES = { shopee: 'Shopee', tiktok: 'TikTok', mercadolivre: 'Mercado Livre', kwai: 'Kwai' };
 const TAG = { nao_localizada: 'URGENTE', urgente: 'URGENTE', amanha: 'Para amanhã', semana: 'Esta semana', depois: 'Depois', a_caminho: 'A caminho',
   vencida: 'Vencida', ida: 'Devolução lacrada', extravio: 'Extraviada', respondida: 'Respondida', antes_central: 'Antes da central', fora: 'Devolução' };
 const SIMPLES = ['vencida', 'ida', 'extravio', 'antes_central', 'fora'];  // etiqueta sem contador
@@ -557,7 +557,7 @@ function telaDados() {
     : /disputa/i.test(l.detalhe || '') ? 'a receber: entra quando a plataforma creditar o valor' : 'a receber';
   const PAGOU = { 'SHP-COLETA': 'Shopee pagou (coleta)', 'SHP-FLEX': 'Motoboys pagaram (Shopee Flex)', 'SHP-TURBO': 'Shopee pagou (Turbo)', ML: 'Mercado Livre pagou (coleta)',
     'ML-FLEX': 'Motoboys pagaram (Mercado Livre Flex)', 'ML-FULL': 'Mercado Livre pagou (Full)', 'TTK-COLETA': 'TikTok pagou', 'KWAI-COLETA': 'Kwai pagou' };
-  const ROTULO = { shopee: 'Shopee', tiktok: 'TikTok', mercadolivre: 'Mercado Livre', 'SHP-COLETA': 'Shopee coleta', 'SHP-FLEX': 'Shopee Flex (motoboys)',
+  const ROTULO = { shopee: 'Shopee', tiktok: 'TikTok', mercadolivre: 'Mercado Livre', kwai: 'Kwai', 'SHP-COLETA': 'Shopee coleta', 'SHP-FLEX': 'Shopee Flex (motoboys)',
     'SHP-TURBO': 'Shopee Turbo', ML: 'Mercado Livre coleta', 'ML-FLEX': 'Mercado Livre Flex (motoboys)', 'ML-FULL': 'Mercado Livre Full', 'TTK-COLETA': 'TikTok coleta', 'KWAI-COLETA': 'Kwai coleta' };
   const CANAIS = ['SHP-COLETA', 'SHP-FLEX', 'SHP-TURBO', 'ML', 'ML-FLEX', 'ML-FULL', 'TTK-COLETA', 'KWAI-COLETA'];
   const comDados = g => [...CANAIS.filter(k => g[k]), ...Object.keys(g).filter(k => !CANAIS.includes(k))];

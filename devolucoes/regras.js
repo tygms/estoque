@@ -523,7 +523,7 @@ export function acharPeloNumero(lista, numero) {
   return lista.filter(t => [t.pedido, t.rastreio, ...(t.codigos || [])].some(x => (String(x || '').match(/\d+/g) || []).includes(n))).slice(0, 6);
 }
 // Busca na hora (operador 17/12): o backend acha o pedido no índice do Mac ({plataforma, pedido, codigo}). Sem esperar o ciclo.
-const LOJA = { shopee: 'Shopee', tiktok: 'TikTok', mercadolivre: 'Mercado Livre' };
+const LOJA = { shopee: 'Shopee', tiktok: 'TikTok', mercadolivre: 'Mercado Livre', kwai: 'Kwai' };
 // Operador 17/12: o índice traz o produto do pedido quando é certo; só vale item da base (o formulário o deixa marcado).
 export function produtoDoAchado(a, itens = []) {
   const i = a && a.item_id ? (itens || []).find(x => x.id === a.item_id) : null;
