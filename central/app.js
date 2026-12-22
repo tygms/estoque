@@ -544,6 +544,8 @@
     det.append(el("div", { class: "detalhes" },
       analises.length ? el("div", {}, el("div", { class: "label" }, "Análise"), analises) : null,
       e && e.status !== "perguntar" ? el("p", { class: "ref" }, `Erro de despacho: ${e.status}${e.tipo ? " · " + e.tipo : ""}${Array.isArray(e.enviados) ? " · foi " + e.enviados.map(x => x.qtd + "× " + ((((extras.chaves || {}).itens_sku || []).find(i => i.id === x.item) || {}).nome || x.item)).join(" + ") : ""}`) : null,
+      doc.compra_saida ? el("p", { class: "ref" }, "Compra × saída: " + doc.compra_saida.leitura +
+        (doc.compra_saida.comprado || []).map(c => ` · comprado: ${c.qtd}× ${c.variante || c.sku || ""}`).join("")) : null,  // 22/12
       partes.length ? el("div", {}, el("div", { class: "label" }, "Partes"), el("ul", { class: "hist" }, partes)) : null,
       el("div", {}, el("div", { class: "label" }, "Histórico"), hist.length ? el("ul", { class: "hist" }, hist) : el("p", { class: "ref" }, "Sem histórico."))));
     return det;
@@ -571,6 +573,8 @@
       Logica.seloReverificar(doc) && doc.etapa !== "encerrado" && el("span", { class: "pill warn" }, Logica.seloReverificar(doc)),
       Logica.seloEntrega(doc) && el("span", { class: "pill" }, Logica.seloEntrega(doc)),
       Logica.seloChance(doc) && doc.etapa !== "encerrado" && el("span", { class: "pill " + Logica.seloChance(doc).classe, title: Logica.seloChance(doc).dica }, Logica.seloChance(doc).texto),
+      doc.compra_saida && doc.compra_saida.confere === false && el("span", { class: "pill warn", title: doc.compra_saida.leitura }, "Saiu diferente do comprado"),
+      doc.compra_saida && doc.compra_saida.titulo_confunde && el("span", { class: "pill warn", title: doc.compra_saida.leitura }, "Título do anúncio confunde"),
       Logica.seloErro(doc) && el("span", { class: "pill" + (doc.erro_expedicao.status === "confirmado" ? " crit" : doc.erro_expedicao.status === "perguntar" ? " warn" : "") }, Logica.seloErro(doc)),
       el("span", { class: "spacer" }),
       extras.includes("orientar") && el("span", { class: "pill" + (urg || horaMediacao(agora) ? " crit" : "") }, "Mediação"),
