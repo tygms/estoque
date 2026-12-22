@@ -1764,6 +1764,21 @@ function anunciosPesq(c) {
 }
 
 // ---------- Compras lançadas (admin): a marca do preço alterado fica na própria compra ----------
+// Anexar comprovante numa compra já lançada (operador 22/12): a compra lançada pelo Mac (compra_mac) nunca passa pela
+// tela "Compra salva"; paga à vista, o comprovante entra aqui. A prazo continua em Pendências.
+function botaoAnexarCompra(c, depois) {
+  if (c.prazo === 'sim' || !admin()) return null;  // só admin (operador 22/12)
+  const grupo = c.grupo || c.id;
+  return h('button', { class: 'sec', onclick: () => {
+    const comp = campoComprovante();
+    const [bt, msg] = botaoSalvar('Anexar este comprovante', async () => {
+      if (!comp.arquivo()) throw new Error('cole ou escolha o comprovante');
+      const f = (await post('arquivo', await lerComprovante(comp.arquivo()))).file_id;
+      await post('compra_comprovante', { grupo, file_id: f }); fechar(); await carregar(); depois();
+    });
+    const fechar = abrirModal(h('b', {}, `Anexar comprovante · Pedido #${String(grupo).slice(-6).toUpperCase()}`), comp.el, bt, msg);
+  } }, '📎 Anexar comprovante');
+}
 function telaCompras(mes = mesAgora()) {
   const its = porId();
   const meses = [...new Set([mesAgora(), ...dados.compras.map(c => c.em.slice(0, 7))])].sort().reverse();
@@ -1792,6 +1807,7 @@ function telaCompras(mes = mesAgora()) {
       h('div', { class: 'sub' }, `Bonificação de ${c.mes_bonif ? nomeMes(c.mes_bonif) : ''}`),
       h('div', { class: 'opcoes' }, [...new Set(g.flatMap(x => [x.file_id, ...(x.comprovantes || [])]).filter(Boolean))].map((f, i, t) =>
           h('button', { class: 'sec', onclick: () => verComprovante(f) }, t.length > 1 ? `ver comprovante ${i + 1}` : 'ver comprovante')),
+        botaoAnexarCompra(c, () => telaCompras(mes)),
         botaoReceberDepois(g, () => telaCompras(mes))));
     })
       : h('p', { class: 'sub' }, 'Nenhuma compra no mês.'),
