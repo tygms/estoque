@@ -40,8 +40,8 @@ export function agoraSP(ms = Date.now()) {
 }
 
 // Compra acima da base (operador 21/12): a bonificação cai na proporção do que subiu, sem ficar negativa.
-// Até dez/2026 tira 10% do que subiu (regra da planilha); a partir de jan/2027, 30%.
-export function pctReducao(mes) { return String(mes || '') >= '2027-01' ? 0.30 : 0.10; }
+// Tira 10% do que subiu (regra da planilha), também em 2027 (operador 23/12: a ideia de 30% caiu).
+export function pctReducao(mes) { return 0.10; }
 
 export function bonifUnit(item, preco, cfg, mes = mesDe(agoraSP())) {
   const cb = Number(item?.custo_base) || preco;  // sem custo base: a primeira compra vira o custo base (operador 04/12)
