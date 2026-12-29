@@ -246,7 +246,8 @@ export function unidadesPend(chave, itens, hoje, assin = assinatura, escolhidos 
 }
 export function contagemPend(cats, vistos, hoje, escolhidos = {}) {
   return (cats || []).map(c => { const contam = unidadesPend(c.chave, c.itens, hoje, c.assin || assinatura, escolhidos);
-    return { ...c, contam, novas: contam.filter(u => !vistos.has(u.id)) }; });
+    const ja = c.jaViu ? c.jaViu(vistos) : () => false;  // 29/12: a pesquisa usa marca de hora
+    return { ...c, contam, novas: contam.filter(u => !vistos.has(u.id) && !ja(u.itens[0])) }; });
 }
 export const totalNovas = cs => (cs || []).reduce((a, c) => a + c.novas.length, 0);
 export function rotuloContador(c) {

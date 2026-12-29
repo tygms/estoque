@@ -1,6 +1,6 @@
 // Central de Estoque — tela (plano 04/12). Dados: backend Apps Script (backend/CONTRATO.md). Regras: regras.js.
 import { pesquisaNovas, pesquisaNovidade, pesquisaPerguntas, abaPesquisa, lembretePesquisa, gruposMargem, gruposPrioridade, LEMBRETE_PESQ, itemDoMotivo, movSemItem, baldes, aPagar, distribuirCaixa, podeContar, numero, inteiro, agoraSP, mesDe, bonifCompra, saldos, bonifMes, fechamento, sessaoValida, reduzirDims, pedidoDaRef, destinoDoPerfil, valorNoMes, comprasAPagar, descontosEquipe, outrosSemItem, saidasPorDia, saidasReais, haQuanto, QUEM, outrasCores, coresNegativas, pendentesEntrada, idPendente, destinoNaoMesmo, ABA_DO_STATUS, ABA_DA_SITUACAO, tituloVinculado, similarDireto, reperguntarEm, somarDias, ESTOQUE_DIAS, pdfAnalise, simulacaoRenegociacao, somaComprovante, tagPagoJunto, listaPagoJunto, erroPagarJunto } from './regras.js?v=202612211736';
-import { categoriaPacote, CATS_PACOTE, TITULO_PACOTE, pesquisaTratada, ladoLacrada, topicosLacradas, idChamado, STATUS_CHAMADO, contarChamado, referenciaDesconto, pacoteChamado, LADOS, FILTROS_LACRADA, filtrarLacradas, historicoAviso, contadorAviso, linksAviso, letraOpcao, valorDecisao, topicosPesquisaParada, REGRAS_PEND, TIPOS_PEND, tipoItemPend, quandoContaPend, textoCobranca, semRepetirLacradas, unidadesPend, contagemPend, totalNovas, rotuloContador, lotesVisto } from './pendencias.js?v=202612172110';
+import { categoriaPacote, CATS_PACOTE, TITULO_PACOTE, pesquisaTratada, ladoLacrada, topicosLacradas, idChamado, STATUS_CHAMADO, contarChamado, referenciaDesconto, pacoteChamado, LADOS, FILTROS_LACRADA, filtrarLacradas, historicoAviso, contadorAviso, linksAviso, letraOpcao, valorDecisao, topicosPesquisaParada, REGRAS_PEND, TIPOS_PEND, tipoItemPend, quandoContaPend, textoCobranca, semRepetirLacradas, unidadesPend, contagemPend, totalNovas, rotuloContador, lotesVisto, idVisto } from './pendencias.js?v=202612290404';
 import { errosAbertos, errosNovos, porSistema, vezesErro, historicoErro, ondeErro, quandoErro } from './erros.js?v=202612142330';
 import { FILTROS_MOTOBOY, contarMotoboys, filtrarMotoboys, tituloMotoboy, situacaoMotoboy, linhaTempoMotoboy, conciliacaoLacradas, avisoLacrada } from './motoboys.js?v=202612150017';
 
@@ -47,9 +47,12 @@ function abrirModal(...conteudo) {
   return fechar;
 }
 
-async function post(acao, corpo = {}) {
-  const r = await fetch(API, { method: 'POST', body: JSON.stringify({ acao, senha, dispositivo: DISP, ...corpo }) });
-  const j = await r.json();
+// limite (ms, opcional): desiste do pedido parado na internet lenta (AbortError), para a tela poder dizer que não foi
+async function post(acao, corpo = {}, limite = 0) {
+  const c = limite ? new AbortController() : null, relogio = c && setTimeout(() => c.abort(), limite);
+  let j;
+  try { j = await (await fetch(API, { method: 'POST', body: JSON.stringify({ acao, senha, dispositivo: DISP, ...corpo }), signal: c ? c.signal : undefined })).json(); }
+  finally { clearTimeout(relogio); }
   if (['senha', 'bloqueado', 'senha_vencida'].includes(j.erro)) { sair(); throw new Error(j.erro); }
   if (j.erro) throw Object.assign(new Error(j.erro), { dados: j });
   return j;
@@ -258,8 +261,9 @@ function telaEntrar(msg = '') {
 
 async function carregar() {
   status.textContent = 'carregando…';
-  dados = await post('listar', { v: 2 });
-  perfil = dados.perfil;
+  dados = await post('listar', { v: 3 });
+  perfil = dados.perfil; dados.bloco = dados.pacotes;
+  await Promise.race([pesqPronta, new Promise(r => setTimeout(r, 5000))]); juntarPesq();  // 29/12
   status.textContent = '';
   document.getElementById('sair').hidden = false;
   document.getElementById('devol').hidden = !admin();
@@ -369,24 +373,20 @@ function cartaoPesqParada(p) {
     t.busca && h('div', { style: 'margin-top:6px' }, '🔎 ', link(t.busca)),
     t.referencia && topico('Referência e margem', t.referencia),
     t.decidir && topico('O que decidir', t.decidir),
-    decisaoPesq(p, t.opcoes));
+    pesqLista.decisao(p, t.opcoes));
 }
-// Operador 17/12: escolher A, B, C (ou Outro, escrevendo) e salvar; sai daqui como respondida e o Claude olha depois.
-const pesqRespondidas = new Set();
-function decisaoPesq(p, opcoes) {
-  let letra = '', outro = false;
-  const txt = h('textarea', { rows: 3, placeholder: 'Escreva sua resposta (opcional nas letras, obrigatória no Outro)', hidden: true, style: 'width:100%;margin-top:6px' });
-  const bts = h('div', { class: 'opcoes', style: 'flex-direction:column;align-items:stretch' });
-  const pintar = () => { [...bts.children].forEach(b => { b.className = (b.dataset.l === letra && !outro) || (b.dataset.l === 'outro' && outro) ? 'on' : 'sec'; }); txt.hidden = !outro && !letra; };
-  (opcoes || []).forEach((o, i) => { const l = letraOpcao(o, i); bts.append(h('button', { 'data-l': l, class: 'sec', style: 'text-align:left', onclick: () => { letra = l; outro = false; pintar(); } }, o)); });
-  bts.append(h('button', { 'data-l': 'outro', class: 'sec', onclick: () => { letra = ''; outro = true; pintar(); setTimeout(() => txt.focus(), 0); } }, '✏️ Outro'));
-  const [bt, msg] = botaoSalvar('Salvar resposta', async () => {
-    const v = valorDecisao(p.id, outro ? '' : letra, txt.value);
-    if (!v) { msg.textContent = outro ? 'Escreva a resposta.' : 'Escolha uma opção.'; throw NAO; }
-    await post('pv_controle', { chave: 'pesq_decisao', valor: v });
-    pesqRespondidas.add(p.id); telaPendencias(); });
-  return h('div', { style: 'margin-top:8px' }, bts, txt, bt, msg);
-}
+// Pesquisa aguardando, sem limite (operador 29/12): a lista e a decisão moram em pesquisa_lista.js, carregado à parte. Se ele não
+// vier (arquivo que faltou, internet), só essa lista avisa; login e o resto do app seguem.
+let pesqLista = { juntar: (pacotes, indice) => [...(pacotes || []), ...(indice || []).map(x => ({ tipo: 'pesquisa', caso: `pesquisa:${x[0]}`, id: x[0] }))],
+  corpo: itens => [h('p', { class: 'erro' }, `${itens.length} pesquisas esperam você, mas a lista não abriu.`), h('button', { class: 'enviar', onclick: () => location.reload() }, 'Tentar de novo')],
+  decisao: () => null, respondida: () => false, marcas: () => [], limpar: () => {}, retomar: () => {}, doComeco: () => {} };
+const pesqPronta = import('./pesquisa_lista.js?v=202612290404').then(m => {
+  pesqLista = m.criarListaPesquisa({ h, post, dataBr: d => dataBr(d), cartaoInteiro: cartaoPesqParada, gruposMargem, letraOpcao, valorDecisao, idVisto, aoMudar: () => atualizarPend() });
+  if (dados) { juntarPesq(); if (document.getElementById('pend-total')) telaPendencias(); }  // chegou depois da tela
+}).catch(e => console.error('pesquisa_lista.js', e));
+const juntarPesq = () => { if (!admin()) return; dados.pacotes = pesqLista.juntar(dados.bloco, dados.pesq); pesqLista.limpar(); };
+window.addEventListener('online', () => pesqLista.retomar(true));
+window.addEventListener('scroll', () => pesqLista.retomar(), { passive: true });
 function cartaoPacote(p) {
   const chamado = p.tipo === 'chamado', disputa = p.tipo === 'disputa', num = h('input', { type: 'text', placeholder: 'Número do chamado' });
   let certo = false;
@@ -1078,7 +1078,7 @@ function categoriasPend() {
   const cartaoCor = i => h('div', { class: 'card' }, h('b', {}, `${nomeItem(i)} está em ${saldoAgora()[i.id]}`), h('div', { class: 'sub' }, 'Saiu outra cor no lugar?'),
     h('button', { class: 'enviar', onclick: ir(() => telaCorTrocada(i)) }, 'Dizer qual cor foi'));
   const cats = [];
-  const cat = (chave, titulo, itens, cartao, dica, assin) => { if (itens.length) cats.push({ chave, titulo, itens, cartao, dica, assin }); };
+  const cat = (chave, titulo, itens, cartao, dica, assin, mais) => { if (itens.length) cats.push({ chave, titulo, itens, cartao, dica, assin, ...mais }); };
   if (!admin()) {
     cat('perguntas', '❓ Pesquisa de produto: perguntas do admin', pesquisaPerguntas(dados.pesquisa), c => h('div', { class: 'card' }, h('b', {}, c.titulo),
       h('div', { class: 'pesq-pergunta' }, '❓ ', h('b', {}, c.pergunta)), h('button', { class: 'enviar', onclick: ir(() => telaPesquisa('abertos')) }, 'Responder na pesquisa')));
@@ -1118,7 +1118,7 @@ function categoriasPend() {
       h('div', { class: 'sub' }, `O Renato marcou: ${m.saldo === 'retorno' ? '↩️ volta ao estoque' : '🔁 troca com fornecedor'}`),
       h('div', { class: 'sub' }, `${m.motivo.replace(/^devolução conferida pelo Renato: /, '')} · ${m.qtd} un · ${quando(m.em)}`), s, bt, msg, foraDoEstoque(m)); });
   const pacs = semRepetirLacradas(pacotesAbertos()), porCat = {};  // 15/12: pedido que é lacrada fica só nas lacradas
-  pacs.filter(p => !(p.tipo === 'pesquisa' && pesqRespondidas.has(p.id))).forEach(p => { (porCat[categoriaPacote(p)] ||= []).push(p); });  // 17/12: respondida some na hora
+  pacs.filter(p => !(p.tipo === 'pesquisa' && pesqLista.respondida(p))).forEach(p => { (porCat[categoriaPacote(p)] ||= []).push(p); });  // 17/12: respondida some na hora
   // 14/12: uma categoria só ("Chamados de lacradas"): filtro motoboys / plataforma / chamados abertos; os chamados (lote) em cima,
   // depois as lacradas soltas nos dois tópicos, com o lote de cada um no topo. Contagem = todas (o filtro só esconde).
   const lacTodas = porCat.lacrada || [], lotes = lacTodas.filter(p => p.tipo === 'lote');
@@ -1133,13 +1133,22 @@ function categoriasPend() {
       h('div', { class: 'sub' }, 'Conta como 1 pendência. As dos motoboys estão em cobrança automática (mensagem diária da Yasmin) e não contam.'))
     : h('p', { class: 'sub' }, '🤖 Só lacradas dos motoboys, em cobrança automática (mensagem diária da Yasmin): não contam.'), h('div', { class: 'filtros' }, FILTROS_LACRADA.map(([k, t]) => h('button', { class: filtroLac === k ? 'on' : 'sec',
     onclick: () => { filtroLac = k; telaPendencias(); } }, `${t} (${k === 'todas' ? lacTodas.length : k === 'chamados' ? lotes.length : filtrarLacradas(lacTodas, k, ladoEscolhido).soltas.length + filtrarLacradas(lacTodas, k, ladoEscolhido).lotes.length})`)))];
-  [...CATS_PACOTE.map(([k]) => k), 'outros'].forEach(k => cat('pac-' + k, TITULO_PACOTE[k], porCat[k] || [], k === 'lacrada' ? cartaoLac : k === 'pesqparada' ? cartaoPesqParada : cartaoPacote, k === 'lacrada' ? dicaLac : undefined));
+  [...CATS_PACOTE.map(([k]) => k), 'outros'].forEach(k => cat('pac-' + k, TITULO_PACOTE[k], porCat[k] || [], k === 'lacrada' ? cartaoLac : k === 'pesqparada' ? cartaoPesqParada : cartaoPacote, k === 'lacrada' ? dicaLac : undefined, undefined,
+    k === 'pesqparada' ? { corpo: pesqLista.corpo, jaViu: pesqLista.jaViu, marcas: pesqLista.marcas } : undefined));
   cat('outros', '🧾 Compras "Outro" sem item', outrosSemItem(dados.compras), c => { const s = sel(); const [bt, msg] = botaoSalvar('Ligar a este item', async () => {
       if (!s.value) throw new Error('escolha o item'); await post('ligar', { compra_id: c.id, item_id: s.value }); await carregar(); telaPendencias(); });
     return h('div', { class: 'card' }, h('b', {}, c.outro_nome), h('div', { class: 'sub' }, `${quando(c.em)} · ${c.qtd} un · ${reais(c.preco)} · ${c.quem}`), s, bt, msg); },
     h('p', { class: 'sub' }, 'Produto que não está na Base: ligue a um item da Base, ou cadastre o item novo em Base e depois ligue.'));
   return cats;
 }
+// Só os números (29/12): responder um cartão não redesenha a lista. Acabou a categoria: aí sim, a tela inteira.
+function atualizarPend() {
+  const t = document.getElementById('pend-total'); if (!t) return;  // ele já saiu das Pendências
+  const cs = contagemAgora(); if (!cs.some(c => c.chave === 'pac-pesqparada')) { telaPendencias(); return; }
+  t.textContent = tituloPend(cs);
+  app.querySelectorAll('.pend-cat').forEach(b => { const c = cs.find(x => x.chave === b.dataset.cat); if (c) { b.lastChild.textContent = rotuloContador(c); } });
+}
+const tituloPend = cs => `⚠️ Pendências (${totalNovas(cs)})`;
 function telaPendencias() {
   // 15/12: em cima o que conta (acionável agora); embaixo "Não contam agora" (automática, informativa e agendada antes da data).
   const hoje = hojeSP(), cs = contagemAgora(), total = totalNovas(cs);
@@ -1149,15 +1158,15 @@ function telaPendencias() {
     return h('div', { class: 'sub' }, `${t === 'agendada' ? '🗓️' : 'ℹ️'} ${TIPOS_PEND[t]}${quandoContaPend(c.chave, x, hoje) ? ` · ${quandoContaPend(c.chave, x, hoje)}` : ''}`); };
   const linha = c => { const aberta = c.chave === pendAberta, nNovas = c.novas.length;
     const novoDe = new Map(c.contam.flatMap(u => u.itens.map(x => [x, u.id])));
-    return [h('button', { class: `pend-cat ${aberta ? 'on' : 'sec'}`, 'aria-expanded': aberta ? 'true' : 'false', onclick: () => {
-        if (!aberta) { c.novas.forEach(u => novosAoAbrir.add(u.id)); marcarVistos(c.contam.map(u => u.id)); }  // abriu = viu
+    return [h('button', { class: `pend-cat ${aberta ? 'on' : 'sec'}`, 'data-cat': c.chave, 'aria-expanded': aberta ? 'true' : 'false', onclick: () => {
+        if (!aberta) { c.novas.forEach(u => novosAoAbrir.add(u.id)); marcarVistos(c.marcas ? c.marcas(c.itens) : c.contam.map(u => u.id)); pesqLista.doComeco(); }  // abriu = viu
         pendAberta = aberta ? null : c.chave; telaPendencias(); } },
       h('span', {}, `${aberta ? '▾' : '▸'} ${c.titulo}`), h('b', { class: nNovas ? 'pend-n' : 'pend-n pend-visto' }, rotuloContador(c))),
-      aberta && h('div', { class: 'pend-lista' }, c.dica, c.itens.map((x, i, arr) => { const k = c.cartao(x, i, arr); if (!k) return null;
+      aberta && h('div', { class: 'pend-lista' }, c.dica, c.corpo ? c.corpo(c.itens, x => novosAoAbrir.has(novoDe.get(x))) : c.itens.map((x, i, arr) => { const k = c.cartao(x, i, arr); if (!k) return null;
         const novo = c.chave !== 'pac-lacrada' && novosAoAbrir.has(novoDe.get(x));
         return [novo ? h('span', { class: 'tag' }, '🆕 novo') : null, nota(c, x), k]; }))]; };
   const contam = cs.filter(c => c.contam.length), info = cs.filter(c => !c.contam.length);
-  montar(h('h2', {}, `⚠️ Pendências (${total})`),
+  montar(h('h2', { id: 'pend-total' }, tituloPend(cs)),
     cs.length ? h('p', { class: 'sub' }, total ? 'O número conta só o que é novo e precisa de você agora. Abriu a categoria = visto: sai do número e continua lá dentro.'
       : 'Nada novo para resolver agora. O que você já viu continua nas categorias.') : h('p', { class: 'sub' }, 'Nenhuma pendência.'),
     contam.map(linha),
