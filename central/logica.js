@@ -454,7 +454,8 @@
     linhas.push(["Volta ao estoque?", (r.marcacoes || {}).nosso === "nao" && !r.estoque ? "Nada (não é o nosso produto)" : r.estoque === "misto" ? "Uma parte (ver cada produto)" : r.estoque === "nao" ? "Não (troca)" : sn(r.estoque)]);
     if ((r.observacao || "").trim()) linhas.push(["Observação", r.observacao.trim()]);
     return { linhas: linhas, drive: "https://drive.google.com/drive/search?q=" + encodeURIComponent(pedido),
-             aviso: r.video_erro ? "O vídeo não converteu: conferir no Drive antes de aprovar" : null };
+             aviso: (r.faltou_arquivo || []).length ? "Faltou arquivo do Renato (" + r.faltou_arquivo.map(function (a) { return a.nome || "sem nome"; }).join(", ") + "): conferir no Drive antes de aprovar"
+               : r.video_erro ? "O vídeo não converteu: conferir no Drive antes de aprovar" : null };
   }
 
   // --- Anexos da disputa escolhidos pelo operador (14/12): Aprovado/Reprovado em cada foto ou vídeo; só os aprovados vão à
