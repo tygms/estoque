@@ -476,6 +476,19 @@
                sugerido: (parte.midia || []).indexOf(n) >= 0, file_id: ids[n] || null };
     });
   }
+  // Foto da entrega no cartão de anexar/reanexar (operador 29/12): o Mac manda `fotos` (nome, file_id no Drive, no_cartao, conferir).
+  // null = Mac antigo ou outro tipo de parte: a tela segue mostrando só o nome.
+  function fotosDaEntrega(parte) {
+    if (!parte || !Array.isArray(parte.fotos)) return null;
+    var fotos = parte.fotos.map(function (f) {
+      var a = [];
+      if (!f.file_id) a.push("A foto " + f.nome + " ainda não chegou aqui: espere uns minutos ou veja na conversa da assistente.");
+      if (f.conferir) a.push("O rastreio desta foto não deu para ler: confira se é deste pedido.");
+      if (!f.no_cartao) a.push("Esta foto está guardada, mas não vai junto com este cartão.");
+      return { nome: f.nome, file_id: f.file_id || null, aviso: a.join(" ") || null };
+    });
+    return { fotos: fotos, aviso: fotos.length ? null : "Não há foto guardada para mostrar. Veja na conversa da assistente antes de aprovar." };
+  }
   function ehDisputaComAnexos(doc, parte) { return anexosDaDisputa(doc, parte).length > 0; }
   function marcarAnexo(escolha, nome, valor, perfil) {
     var e = {}, max = maxAnexos(perfil); Object.keys(escolha || {}).forEach(function (k) { e[k] = escolha[k]; });
@@ -512,7 +525,7 @@
     botoesDoCaso: botoesDoCaso, contadores: contadores, podeRedesenhar: podeRedesenhar,
     decisaoAprovar: decisaoAprovar, decisaoFalha: decisaoFalha,
     extraAoAprovar: extraAoAprovar, decisoesDaEquipe: decisoesDaEquipe,
-    anexosDaDisputa: anexosDaDisputa, ehDisputaComAnexos: ehDisputaComAnexos, marcarAnexo: marcarAnexo, camposDosAnexos: camposDosAnexos,
+    fotosDaEntrega: fotosDaEntrega, anexosDaDisputa: anexosDaDisputa, ehDisputaComAnexos: ehDisputaComAnexos, marcarAnexo: marcarAnexo, camposDosAnexos: camposDosAnexos,
     bloqueioAnexos: bloqueioAnexos, escolhaDaDecisao: escolhaDaDecisao,
     conferenciaRenato: conferenciaRenato, seloConfianca: seloConfianca, parteDaConfianca: parteDaConfianca, desfechoSugestao: desfechoSugestao, resumoIA: resumoIA,
   };

@@ -381,7 +381,7 @@ function cartaoPesqParada(p) {
 let pesqLista = { juntar: (pacotes, indice) => [...(pacotes || []), ...(indice || []).map(x => ({ tipo: 'pesquisa', caso: `pesquisa:${x[0]}`, id: x[0] }))],
   corpo: itens => [h('p', { class: 'erro' }, `${itens.length} pesquisas esperam você, mas a lista não abriu.`), h('button', { class: 'enviar', onclick: () => location.reload() }, 'Tentar de novo')],
   decisao: () => null, respondida: () => false, marcas: () => [], limpar: () => {}, retomar: () => {}, doComeco: () => {} };
-const pesqPronta = import('./pesquisa_lista.js?v=202612290404').then(m => {
+const pesqPronta = import('./pesquisa_lista.js?v=202612292219').then(m => {
   pesqLista = m.criarListaPesquisa({ h, post, dataBr: d => dataBr(d), cartaoInteiro: cartaoPesqParada, gruposMargem, letraOpcao, valorDecisao, idVisto, aoMudar: () => atualizarPend() });
   if (dados) { juntarPesq(); if (document.getElementById('pend-total')) telaPendencias(); }  // chegou depois da tela
 }).catch(e => console.error('pesquisa_lista.js', e));

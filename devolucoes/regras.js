@@ -479,7 +479,7 @@ export function buscar(lista, termo) {
 }
 
 // Leitor da busca (operador 10/12): o que a câmera leu → códigos de devolução. CEP, site e pedaço de código não valem.
-const RASTREIO = /BR\d{12}[A-Z0-9](?![A-Z0-9])|[A-Z]{2}\d{9}BR|26\d{4}[A-Z0-9]{8,9}(?![A-Z0-9])/g;
+const RASTREIO = /BR\d{12}[A-Z0-9](?![A-Z0-9])|[A-Z]{2}\d{9}BR|2[6-9](?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])[A-Z0-9]{8,9}(?![A-Z0-9])/g;
 // Etiqueta da Jadlog (operador 17/12): "Pedido 639946979" é o rastreio da volta do TikTok.
 const PEDIDO_NO_TEXTO = /PEDIDO\W{0,3}[A-Z0-9]{9,20}(?![A-Z0-9])/i;
 const PEDIDOS_NO_TEXTO = /PEDIDO\W{0,3}([A-Z0-9]{9,20})(?![A-Z0-9])/g;
@@ -576,8 +576,8 @@ export function juntarLidos(antes, novos) {
 }
 
 // Imagem colada pelo admin (operador 17/12): entre os códigos lidos, o que parece de devolução. Shopee BR…, Correios XX#########BR
-// e o 26… vêm antes; depois iMile (33 + 11 dígitos) e ML (11 dígitos); depois outro número; nada conhecido: o texto como veio.
-const PESO = c => /^(BR\d{12}[A-Z0-9]|[A-Z]{2}\d{9}BR|26\d{4}[A-Z0-9]{8,9})$/.test(c) ? 4 : /^(33\d{11}|\d{11})$/.test(c) ? 3 : 2;
+// e o da Shopee (26…, 27…) vêm antes; depois iMile (33 + 11 dígitos) e ML (11 dígitos); depois outro número; nada conhecido: o texto como veio.
+const PESO = c => /^(BR\d{12}[A-Z0-9]|[A-Z]{2}\d{9}BR|2[6-9](?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])[A-Z0-9]{8,9})$/.test(c) ? 4 : /^(33\d{11}|\d{11})$/.test(c) ? 3 : 2;
 export function melhorLido(lidos) {
   let melhor = null, peso = 0;
   for (const { texto, formato } of lidos || []) {

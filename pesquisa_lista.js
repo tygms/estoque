@@ -139,6 +139,8 @@ export function criarListaPesquisa({ h, post, dataBr, cartaoInteiro, gruposMarge
 
   // Operador 17/12: escolher A, B, C (ou Outro, escrevendo) e salvar; sai daqui como respondida e o Claude olha depois.
   async function salvar(p, r) {
+    const comprida = String(r.texto || '').trim().length > 1500;  // 29/12: antes o fim da resposta era cortado sem dizer
+    if (comprida) { r.erro = `Sua resposta tem ${r.texto.trim().length} letras e cabem 1500. Encurte e salve de novo.`; r.pintar(); return; }
     const v = valorDecisao(p.id, r.outro ? '' : r.letra, r.texto);
     if (!v) { r.erro = r.outro ? 'Escreva a resposta.' : 'Escolha uma opção.'; r.pintar(); return; }
     r.salvando = true; r.erro = ''; r.pintar();

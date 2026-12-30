@@ -198,6 +198,20 @@
         : el("img", { src: url, alt: a.rotulo, class: "midia-anexo" }));
     } catch (e) { caixa.replaceChildren(el("p", { class: "alerta" }, "Não abriu (" + e.message + "): veja no Drive, no fim do cartão.")); }
   }
+  // Foto da entrega (operador 29/12): abre sozinha no cartão de anexar evidência, para ele não aprovar sem ver. Cada uma baixa uma vez.
+  const fotosAbertas = {};
+  function areaFotos(f) {
+    return el("div", { class: "anexos-disputa" }, el("div", { class: "label" }, "Foto da entrega: veja antes de aprovar"),
+      ...f.fotos.map(x => { const caixa = el("div", { class: "ver-anexo" });
+        if (x.file_id) {
+          caixa.append(el("p", { class: "ref" }, "abrindo a foto…"));
+          (fotosAbertas[x.file_id] = fotosAbertas[x.file_id] || assets.baixar(x.file_id)).then(url =>
+            caixa.replaceChildren(el("a", { href: url, target: "_blank" }, el("img", { src: url, alt: "Foto da entrega", class: "midia-anexo" }))))
+            .catch(e => { delete fotosAbertas[x.file_id]; caixa.replaceChildren(el("p", { class: "alerta" }, "A foto não abriu (" + e.message + "). Atualize a página antes de aprovar.")); });
+        }
+        return el("div", { class: "anexo-disputa" }, x.aviso ? el("p", { class: "alerta" }, x.aviso) : null, caixa); }),
+      f.aviso ? el("p", { class: "alerta" }, f.aviso) : null);
+  }
   function areaAnexosDisputa(doc, parte, dec) {
     const p = perfilDe(doc), caixa = el("div", { class: "anexos-disputa" }), max = p.max_anexos_disputa;
     const desenhar = aviso => {
@@ -272,7 +286,9 @@
     const convite = Logica.textoConvite(parte);
     if (convite) faixa.append(el("p", { class: "ref" }, el("b", {}, "Vai junto: "), convite, " (enviado logo depois do texto)"));
     const comAnexos = Logica.ehDisputaComAnexos(doc, parte);
-    if (parte.midia && parte.midia.length && !comAnexos) faixa.append(el("p", { class: "ref" }, el("b", {}, "Imagem que vai junto: "), parte.midia.join(", "), " (o envio sobe junto com o texto)"));
+    const fotos = Logica.fotosDaEntrega(parte);
+    if (fotos) faixa.append(areaFotos(fotos));
+    else if (parte.midia && parte.midia.length && !comAnexos) faixa.append(el("p", { class: "ref" }, el("b", {}, "Imagem que vai junto: "), parte.midia.join(", "), " (o envio sobe junto com o texto)"));
     if (comAnexos) faixa.append(areaAnexosDisputa(doc, parte, dec));
     const comImagens = Logica.aceitaImagens(parte);
     if (comImagens) faixa.append(areaImagens(parte.uid, dec, cx.box));
@@ -788,7 +804,10 @@
     const r = await post("pv_gravar", { caso_id, dados });
     const a = decisoesDe.get(caso_id) || []; a.push({ em: r.em, caso_id, dados }); decisoesDe.set(caso_id, a); montarDocs();
   } }) };
-  assets = { upload: arquivo => new Promise((ok, falha) => {
+  assets = { baixar: file_id => post("baixar", { file_id }).then(r => {
+    if (!/^image\/(jpeg|png)$/.test(r.tipo || "")) throw new Error("não é foto");
+    return URL.createObjectURL(new Blob([Uint8Array.from(atob(r.base64), c => c.charCodeAt(0))], { type: r.tipo })); }),
+  upload: arquivo => new Promise((ok, falha) => {
     if (!["image/png", "image/jpeg"].includes(arquivo.type)) return falha(new Error("use imagem PNG ou JPG"));
     const ler = new FileReader();
     ler.onload = () => { const b64 = String(ler.result).split(",")[1];
