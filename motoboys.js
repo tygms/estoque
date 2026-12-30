@@ -4,9 +4,9 @@
 // (`dados.robos.motoboys`). Falha seguida de entregue tira a marca, mas fica na linha do tempo. Só admin.
 
 export const FILTROS_MOTOBOY = [
-  ['falha', '❌ Falhou na entrega'], ['em_rota', '🛵 Saiu e não consta entregue'], ['devolvido', '↩️ Entregue e depois devolvido'],
-  ['nao_saiu', '🚫 Não saiu (cobrado)'], ['pacote_a_voltar', '📦 Pacote a voltar'], ['evidencia', '📸 Evidência pedida'],
-  ['desconto', '💸 Descontado / creditado'], ['falhou_antes', '✅ Falhou e depois entregue'],
+  ['falha', '❌ Falhou na entrega'], ['em_rota', '🛵 Saiu e não consta entregue'], ['devolvido', '↩️ Devolução ou reembolso na loja'],
+  ['nao_saiu', '🚫 Não saiu: a conferir'], ['pacote_a_voltar', '📦 Aguardando motoboy devolver o pacote'], ['evidencia', '📸 Foto da entrega pedida'],
+  ['desconto', '💸 Desconto: falta descontar, descontado ou creditado'], ['falhou_antes', '✅ Falhou e depois entregue'],
   ['historico', '🗄️ Histórico (antes do corte)'], ['todos', 'Todos'],
 ];
 export const ROTULO_MOTOBOY = { em_rota: 'saiu', entregue: 'entregue', falha: 'falhou na entrega', devolvido: 'devolvido', nao_saiu: 'não saiu' };
@@ -26,7 +26,17 @@ export function filtrarMotoboys(m, filtro = 'falha', busca = '') {
 }
 export const tituloMotoboy = p => `${p.pedido} · ${LOJA[p.p] || p.p}${p.rastreio ? ` · ${p.rastreio}` : ''}`;
 // A marca do pedido (o que pede olhar agora); sem marca, o status de agora
-export const situacaoMotoboy = p => p.marca || (p.status ? `${ROTULO_MOTOBOY[p.status] || p.status}${p.desde ? ` em ${p.desde.slice(8, 10)}/${p.desde.slice(5, 7)}` : ''}` : 'sem leitura');
+// (29/12) linha encerrada na planilha principal ("Não cobrar dos motoboys") vem sem marca: mostra a situação dela, sem vermelho.
+// Devolvido: o Mac manda o texto verdadeiro em `rotulo` (reembolsado sem devolver o produto não é "entregue e depois devolvido").
+export const situacaoMotoboy = p => p.marca || p.situacao || (p.status ? `${(p.status === 'devolvido' && p.rotulo) || ROTULO_MOTOBOY[p.status] || p.status}${p.desde ? ` em ${p.desde.slice(8, 10)}/${p.desde.slice(5, 7)}` : ''}` : 'sem leitura');
+// O que não coube na tela aparece contado; linha aberta da planilha principal entra sempre.
+export function foraDoPainel(m) {
+  const n = (m && m.fora) || 0;
+  if (!n) return '';
+  const nomes = Object.fromEntries(FILTROS_MOTOBOY), por = Object.entries(m.fora_por_filtro || {}).map(([k, v]) => `${v} em "${(nomes[k] || k).replace(/^\S+ /, '')}"`);
+  return `${n} pedido(s) não couberam nesta tela${por.length ? ` (${por.join(', ')})` : ''}. São os mais antigos; nenhum com linha aberta na planilha principal ficou de fora.`
+    .replace('nenhum com linha aberta na planilha principal ficou de fora', (m.fora_abertas || []).length ? `com linha aberta de fora: ${m.fora_abertas.join(', ')}` : 'nenhum com linha aberta na planilha principal ficou de fora');
+}
 // Linha do tempo, o mais novo em cima: "09/12 · falhou na entrega · texto" (nota sem status: só o texto)
 export const linhaTempoMotoboy = p => (p.hist || []).map(([dia, st, txt]) => [dia, st ? ROTULO_MOTOBOY[st] || st : '', txt].filter(Boolean).join(' · '));
 // Operador 14/12 (noite): o painel é índice; a cobrança é pela devolução lacrada e pelos Chamados de lacradas (lado motoboys).
